@@ -193,3 +193,74 @@ final class GlucoseInsightRefreshRequests {
         return fresh
     }
 }
+
+/// What the family says about the insight from LoopFollow: a thumbs up or down on the assessment
+/// of now or the AI's points, yes or no to something the AI learned, or a fact to remember. Each is
+/// an «Insight Feedback» treatment that Loop reads after a loop and removes.
+@MainActor
+final class GlucoseInsightFeedbackInbox {
+    static let eventType = "Insight Feedback"
+    static let maximumAge: TimeInterval = .hours(24)
+
+    struct Message: Equatable {
+        enum Action: String {
+            case rateNow = "now"
+            case rateText = "text"
+            case accept
+            case dismiss
+            case note
+        }
+
+        var id: String
+        var action: Action
+        var helpful: Bool?
+        var comment: String?
+        /// The assessment or learned fact it is about.
+        var target: String?
+        var text: String?
+    }
+
+    private var handled: Set<String> = []
+
+    nonisolated static func message(from treatment: [String: Any]) -> Message? {
+        guard let id = treatment["_id"] as? String,
+              let action = (treatment["action"] as? String).flatMap(Message.Action.init(rawValue:))
+        else { return nil }
+        func text(_ key: String) -> String? {
+            (treatment[key] as? String).map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500)) }.flatMap { $0.isEmpty ? nil : $0 }
+        }
+        return Message(id: id, action: action, helpful: treatment["helpful"] as? Bool, comment: text("comment"), target: text("target"), text: text("text"))
+    }
+
+    /// The messages not yet handled, oldest first; they are removed from Nightscout.
+    func pending(now: Date) async -> [Message] {
+        guard let credentials = try? KeychainManager().getNightscoutCredentials(), !credentials.apiSecret.isEmpty else { return [] }
+        let secretHash = Insecure.SHA1.hash(data: Data(credentials.apiSecret.utf8)).map { String(format: "%02x", $0) }.joined()
+        var components = URLComponents(url: credentials.siteURL.appendingPathComponent("api/v1/treatments.json"), resolvingAgainstBaseURL: false)!
+        components.queryItems = [
+            URLQueryItem(name: "find[eventType]", value: Self.eventType),
+            URLQueryItem(name: "find[created_at][$gte]", value: ISO8601DateFormatter().string(from: now.addingTimeInterval(-Self.maximumAge))),
+            URLQueryItem(name: "count", value: "20"),
+        ]
+        var request = URLRequest(url: components.url!)
+        request.timeoutInterval = 20
+        request.setValue(secretHash, forHTTPHeaderField: "api-secret")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) == true,
+              let treatments = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]]
+        else { return [] }
+
+        let messages = treatments.reversed().compactMap(Self.message(from:))
+        for id in treatments.compactMap({ $0["_id"] as? String }) {
+            var delete = URLRequest(url: credentials.siteURL.appendingPathComponent("api/v1/treatments/\(id)"))
+            delete.httpMethod = "DELETE"
+            delete.timeoutInterval = 20
+            delete.setValue(secretHash, forHTTPHeaderField: "api-secret")
+            _ = try? await URLSession.shared.data(for: delete)
+        }
+        let fresh = messages.filter { !handled.contains($0.id) }
+        handled.formUnion(messages.map(\.id))
+        return fresh
+    }
+}

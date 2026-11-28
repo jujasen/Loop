@@ -268,4 +268,15 @@ final class InsightAnalysisTests: XCTestCase {
         XCTAssertTrue(user.contains("\"kindergarten_days\":[\"mandag\",\"tirsdag\",\"onsdag\",\"torsdag\",\"fredag\"]"))
         XCTAssertTrue(user.contains("\"late_bolus_meals\":[]"))
     }
+
+    func testFeedbackFromLoopFollowIsRead() throws {
+        let rate = try XCTUnwrap(GlucoseInsightFeedbackInbox.message(from: ["_id": "a1", "action": "now", "helpful": false, "comment": "  Han var i bursdag  ", "target": "abc"]))
+        XCTAssertEqual(rate.action, .rateNow)
+        XCTAssertEqual(rate.helpful, false)
+        XCTAssertEqual(rate.comment, "Han var i bursdag")
+        XCTAssertEqual(rate.target, "abc")
+        XCTAssertEqual(GlucoseInsightFeedbackInbox.message(from: ["_id": "a2", "action": "note", "text": "Svømming på onsdager"])?.text, "Svømming på onsdager")
+        XCTAssertNil(GlucoseInsightFeedbackInbox.message(from: ["_id": "a3", "action": "delete everything"]))
+        XCTAssertNil(GlucoseInsightFeedbackInbox.message(from: ["action": "now"]), "no id")
+    }
 }

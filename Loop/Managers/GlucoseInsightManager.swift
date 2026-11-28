@@ -47,6 +47,7 @@ final class GlucoseInsightManager: ObservableObject {
     private var lastDataAttempt: Date?
     private let uploader = GlucoseInsightUploader()
     private let refreshRequests = GlucoseInsightRefreshRequests()
+    private let feedbackInbox = GlucoseInsightFeedbackInbox()
     private var lastRequestCheck: Date?
     /// The work started last, so a pull to refresh can wait for it.
     private var running: Task<Void, Never>?
@@ -191,6 +192,10 @@ final class GlucoseInsightManager: ObservableObject {
         let now = Date()
         guard now.timeIntervalSince(lastRequestCheck ?? .distantPast) >= .minutes(2) else { return }
         lastRequestCheck = now
+        for message in await feedbackInbox.pending(now: now) {
+            log.default("Insight feedback from LoopFollow: %{public}@", message.action.rawValue)
+            apply(message)
+        }
         guard let request = await refreshRequests.pending(now: now) else { return }
         log.default("LoopFollow asked for a fresh insight (%{public}@)", request)
         updateIfDue(force: true, manual: true)
@@ -379,8 +384,39 @@ final class GlucoseInsightManager: ObservableObject {
         defaults.insightProfile = profile
     }
 
-    /// The family's word on the assessment of now.
-    func rateNow(helpful: Bool, comment: String?) {
+    /// What was said in LoopFollow.
+    private func apply(_ message: GlucoseInsightFeedbackInbox.Message) {
+        switch message.action {
+        case .rateNow:
+            rateNow(helpful: message.helpful ?? false, comment: message.comment, assessmentID: message.target)
+        case .rateText:
+            rateText(helpful: message.helpful ?? false, comment: message.comment)
+        case .accept:
+            if let note = profile.proposed.first(where: { $0.id == message.target }) { acceptLearned(note) }
+        case .dismiss:
+            if let note = profile.proposed.first(where: { $0.id == message.target }) { dismissLearned(note) }
+        case .note:
+            guard let text = message.text, !profile.notes.contains(where: { $0.text == text }) else { return }
+            var profile = self.profile
+            profile.notes.append(InsightProfile.Note(text: text, source: .family, date: Date()))
+            updateProfile(profile)
+        }
+    }
+
+    /// The family's word on the assessment of now, or on an earlier one by its id (from LoopFollow).
+    func rateNow(helpful: Bool, comment: String?, assessmentID: String? = nil) {
+        // One that was logged; otherwise the one shown now, which LoopFollow may have seen by an older id.
+        if let assessmentID, status.assessment?.id != assessmentID, let index = assessments.firstIndex(where: { $0.id == assessmentID }) {
+            let feedback = InsightNowAssessment.Feedback(helpful: helpful, comment: comment?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty, date: Date())
+            assessments[index].feedback = feedback
+            defaults.insightAssessments = assessments
+            let rated = assessments[index]
+            defaults.insightFeedback.append(InsightFeedbackNote(date: Date(), about: "nå", shown: [InsightNowText.title(rated), InsightNowText.detail(rated)].compactMap { $0 }.joined(separator: " "), helpful: helpful, comment: feedback.comment))
+            var status = self.status
+            status.accuracy = InsightAssessor.accuracy(assessments, now: Date())
+            publish(status)
+            return
+        }
         guard var current = status.assessment else { return }
         let feedback = InsightNowAssessment.Feedback(helpful: helpful, comment: comment?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty, date: Date())
         if let index = assessments.lastIndex(where: { $0.kind == current.kind && $0.date <= current.date && current.date.timeIntervalSince($0.date) < .hours(1) }) {
