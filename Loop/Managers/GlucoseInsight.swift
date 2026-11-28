@@ -257,6 +257,13 @@ struct GlucoseInsightStatus: Codable, Equatable {
     var todayText: GlucoseInsightText?
     var dataUpdatedAt: Date?
     var lastError: String?
+    /// Since 28 November 2026: the patterns worked out in code, the AI's headline and points, the
+    /// assessment of now and how the assessments have gone, and what the family has said about him.
+    var analysis: InsightAnalysisReport? = nil
+    var ai: InsightAIText? = nil
+    var assessment: InsightNowAssessment? = nil
+    var accuracy: InsightAccuracy? = nil
+    var profile: InsightProfile? = nil
 }
 
 // MARK: - Working it out

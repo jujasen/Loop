@@ -12,6 +12,9 @@
 		FA006001000000000000000B /* GlucoseInsightNightscout.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA006001000000000000000C /* GlucoseInsightNightscout.swift */; };
 		FA0060010000000000000001 /* GlucoseInsight.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0060010000000000000002 /* GlucoseInsight.swift */; };
 		FA0060010000000000000003 /* GlucoseInsightManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0060010000000000000004 /* GlucoseInsightManager.swift */; };
+		FB00C0012811000000000605 /* InsightWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0012811000000000606 /* InsightWriter.swift */; };
+		FB00C0012811000000000603 /* InsightAssessment.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0012811000000000604 /* InsightAssessment.swift */; };
+		FB00C0012811000000000601 /* InsightAnalysis.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0012811000000000602 /* InsightAnalysis.swift */; };
 		FA0060010000000000000005 /* NightscoutHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0060010000000000000006 /* NightscoutHistoryStore.swift */; };
 		FB0080010000000000000301 /* EveningWatchViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0080010000000000000302 /* EveningWatchViews.swift */; };
 		FB00C0010000000000000301 /* LowWatchViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000302 /* LowWatchViews.swift */; };
@@ -22,6 +25,7 @@
 		FB0090010000000000000401 /* ManualDoseLogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0090010000000000000402 /* ManualDoseLogTests.swift */; };
 		FB00A0010000000000000401 /* BGChartDeviceChangeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00A0010000000000000402 /* BGChartDeviceChangeTests.swift */; };
 		FA0060010000000000000009 /* GlucoseInsightTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA006001000000000000000A /* GlucoseInsightTests.swift */; };
+		FB00C0012811000000000701 /* InsightAnalysisTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0012811000000000702 /* InsightAnalysisTests.swift */; };
 		FA0040010000000000000001 /* FatProteinBoost.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0040010000000000000002 /* FatProteinBoost.swift */; };
 		FB0060010000000000000001 /* FavoriteFoodUsage.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0060010000000000000002 /* FavoriteFoodUsage.swift */; };
 		FB0070030000000000000009 /* PumpDeliveryFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0070030000000000000010 /* PumpDeliveryFixtures.swift */; };
@@ -822,6 +826,9 @@
 		FA006001000000000000000C /* GlucoseInsightNightscout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlucoseInsightNightscout.swift; sourceTree = "<group>"; };
 		FA0060010000000000000002 /* GlucoseInsight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlucoseInsight.swift; sourceTree = "<group>"; };
 		FA0060010000000000000004 /* GlucoseInsightManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlucoseInsightManager.swift; sourceTree = "<group>"; };
+		FB00C0012811000000000606 /* InsightWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightWriter.swift; sourceTree = "<group>"; };
+		FB00C0012811000000000604 /* InsightAssessment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightAssessment.swift; sourceTree = "<group>"; };
+		FB00C0012811000000000602 /* InsightAnalysis.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightAnalysis.swift; sourceTree = "<group>"; };
 		FA0060010000000000000006 /* NightscoutHistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightscoutHistoryStore.swift; sourceTree = "<group>"; };
 		FB0080010000000000000302 /* EveningWatchViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EveningWatchViews.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000302 /* LowWatchViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LowWatchViews.swift; sourceTree = "<group>"; };
@@ -832,6 +839,7 @@
 		FB0090010000000000000402 /* ManualDoseLogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualDoseLogTests.swift; sourceTree = "<group>"; };
 		FB00A0010000000000000402 /* BGChartDeviceChangeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BGChartDeviceChangeTests.swift; sourceTree = "<group>"; };
 		FA006001000000000000000A /* GlucoseInsightTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlucoseInsightTests.swift; sourceTree = "<group>"; };
+		FB00C0012811000000000702 /* InsightAnalysisTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightAnalysisTests.swift; sourceTree = "<group>"; };
 		FA0040010000000000000002 /* FatProteinBoost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FatProteinBoost.swift; sourceTree = "<group>"; };
 		FB0060010000000000000002 /* FavoriteFoodUsage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoriteFoodUsage.swift; sourceTree = "<group>"; };
 		FB0070030000000000000010 /* PumpDeliveryFixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PumpDeliveryFixtures.swift; sourceTree = "<group>"; };
@@ -1692,6 +1700,7 @@
 				FB0090010000000000000702 /* RemoteMealBolusTests.swift */,
 				FB00A0010000000000000402 /* BGChartDeviceChangeTests.swift */,
 				FA006001000000000000000A /* GlucoseInsightTests.swift */,
+				FB00C0012811000000000702 /* InsightAnalysisTests.swift */,
 				FA0021010000000000000004 /* CarbFoodLabelTests.swift */,
 				C650897E395CC0BE3FB14F18 /* RemoteTherapySettingsTests.swift */,
 				A9FBA436B65D340522DB7E92 /* RemoteCarbEditTests.swift */,
@@ -2180,6 +2189,9 @@
 				FA0050010000000000000004 /* AIDoseAdvisor.swift */,
 				FA0060010000000000000002 /* GlucoseInsight.swift */,
 				FA0060010000000000000004 /* GlucoseInsightManager.swift */,
+				FB00C0012811000000000606 /* InsightWriter.swift */,
+				FB00C0012811000000000604 /* InsightAssessment.swift */,
+				FB00C0012811000000000602 /* InsightAnalysis.swift */,
 				FA0060010000000000000006 /* NightscoutHistoryStore.swift */,
 				FA006001000000000000000C /* GlucoseInsightNightscout.swift */,
 				FA0040010000000000000004 /* FavoriteNutritionAssessor.swift */,
@@ -3649,6 +3661,9 @@
 				FA0050010000000000000003 /* AIDoseAdvisor.swift in Sources */,
 				FA0060010000000000000001 /* GlucoseInsight.swift in Sources */,
 				FA0060010000000000000003 /* GlucoseInsightManager.swift in Sources */,
+				FB00C0012811000000000605 /* InsightWriter.swift in Sources */,
+				FB00C0012811000000000603 /* InsightAssessment.swift in Sources */,
+				FB00C0012811000000000601 /* InsightAnalysis.swift in Sources */,
 				FA0060010000000000000005 /* NightscoutHistoryStore.swift in Sources */,
 				FA006001000000000000000B /* GlucoseInsightNightscout.swift in Sources */,
 				FA0040010000000000000003 /* FavoriteNutritionAssessor.swift in Sources */,
@@ -3967,6 +3982,7 @@
 				FB0090010000000000000701 /* RemoteMealBolusTests.swift in Sources */,
 				FB00A0010000000000000401 /* BGChartDeviceChangeTests.swift in Sources */,
 				FA0060010000000000000009 /* GlucoseInsightTests.swift in Sources */,
+				FB00C0012811000000000701 /* InsightAnalysisTests.swift in Sources */,
 				FA0021010000000000000003 /* CarbFoodLabelTests.swift in Sources */,
 				BD1206B9B83F9E39D186A15D /* RemoteTherapySettingsTests.swift in Sources */,
 				7E4B231F2C40125FD8712E3B /* RemoteCarbEditTests.swift in Sources */,

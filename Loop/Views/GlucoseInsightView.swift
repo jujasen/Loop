@@ -2,7 +2,9 @@
 //  GlucoseInsightView.swift
 //  Loop
 //
-//  The insight tab: what today and the weeks behind show, as the AI dose advice reads it.
+//  The insight tab, rebuilt 28 November 2026: now against the times most like it, the AI's few
+//  points, today's meals, the patterns on kindergarten and home days, settings suggestions with
+//  the days behind them, how the assessments have gone, and what the family has said about him.
 //
 
 import LoopKitUI
@@ -19,32 +21,35 @@ struct GlucoseInsightView: View {
         UserDefaults.standard.aiDoseAdviceSettings.isEnabled && AIChat.shared != nil
     }
 
-    @State private var showsDetails = false
     /// The suggestion waiting for a yes before it is turned on.
     @State private var confirming: GlucoseInsightSuggestion?
     @State private var working: GlucoseInsightSuggestion?
     @State private var failures: [GlucoseInsightSuggestion: String] = [:]
+    /// What a "not helpful" is about, while the family says why.
+    @State private var complaint: InsightComplaint?
 
-    private var todayText: GlucoseInsightText? {
-        status.todayText.flatMap { Calendar.current.isDateInToday($0.createdAt) ? $0 : nil }
-    }
-
-    private var today: GlucoseInsightToday? {
-        status.today.flatMap { Calendar.current.isDateInToday($0.computedAt) ? $0 : nil }
+    private var assessment: InsightNowAssessment? {
+        status.assessment.flatMap { Date().timeIntervalSince($0.date) < .minutes(20) ? $0 : nil }
     }
 
     var body: some View {
         NavigationView {
             List {
                 nowSection
+                if let text = status.ai {
+                    textSection(text)
+                }
                 todaySection
-                weekSection
+                if let analysis = status.analysis {
+                    patternSections(analysis)
+                }
                 // Checked against the settings now: what has been done already is not suggested again.
                 let suggestions = manager.suggestionsNow().filter { $0.state != .changed || manager.activation(for: $0) != nil }
                 if !suggestions.isEmpty {
                     suggestionsSection(suggestions)
                 }
-                detailsSection
+                accuracySection
+                aboutSection
                 updateSection
             }
             .insetGroupedListStyle()
@@ -65,7 +70,16 @@ struct GlucoseInsightView: View {
                     manager.updateIfDue(force: true)
                 }
             }
+            .sheet(item: $complaint) { complaint in
+                InsightComplaintSheet(complaint: complaint) { comment in
+                    switch complaint {
+                    case .now: manager.rateNow(helpful: false, comment: comment)
+                    case .text: manager.rateText(helpful: false, comment: comment)
+                    }
+                }
+            }
         }
+        .navigationViewStyle(.stack)
     }
 
     // MARK: Now
@@ -73,33 +87,109 @@ struct GlucoseInsightView: View {
     @ViewBuilder
     private var nowSection: some View {
         Section {
-            if let text = todayText, let now = text.now {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(now)
-                        .font(.body.weight(.semibold))
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let action = text.action {
-                        Label {
-                            Text(action).font(.subheadline).fixedSize(horizontal: false, vertical: true)
-                        } icon: {
-                            Image(systemName: "hand.point.right.fill").foregroundColor(.orange)
-                        }
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            if let assessment {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label {
+                        Text(InsightNowText.title(assessment)).font(.headline)
+                    } icon: {
+                        Image(systemName: Self.symbol(assessment.kind)).foregroundColor(Self.color(assessment.kind))
                     }
-                    Text(text.createdAt.formatted(date: .omitted, time: .shortened))
-                        .font(.caption2)
+                    Text(InsightNowText.situation(assessment))
+                        .font(.subheadline.monospacedDigit())
                         .foregroundColor(.secondary)
+                    if assessment.without != nil || assessment.with != nil {
+                        OutcomeComparison(assessment: assessment)
+                    } else if let detail = InsightNowText.detail(assessment) {
+                        Text(detail).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let loop = InsightNowText.loop(assessment) {
+                        Text(loop).font(.subheadline.weight(.medium))
+                    }
+                    FeedbackButtons(feedback: assessment.feedback, onHelpful: { manager.rateNow(helpful: true, comment: nil) }, onNotHelpful: { complaint = .now })
                 }
                 .padding(.vertical, 4)
-            } else if aiEnabled {
-                Text("The AI looks at the situation every half hour from 06:00.", comment: "Shown before the AI has written about the situation now")
+            } else {
+                Text("Worked out after each loop, from the times most like now in the last four weeks.", comment: "Insight now: shown before the first assessment")
                     .font(.footnote)
                     .foregroundColor(.secondary)
             }
         } header: {
             Text("Now", comment: "Header of the situation now in the glucose insight")
+        } footer: {
+            if assessment?.without != nil {
+                Text("Times like now: glucose within 1.5, the same direction, about as much insulin on board, the same time of day ±3 h, no meal right after. Loop's recommendation is what to go by.", comment: "Insight now: what the comparison is built on")
+            }
+        }
+    }
+
+    static func symbol(_ kind: InsightNowAssessment.Kind) -> String {
+        switch kind {
+        case .low: return "arrow.down.circle.fill"
+        case .inRange: return "checkmark.circle.fill"
+        case .correctionHelps: return "arrow.up.circle.fill"
+        case .comesDown: return "arrow.down.right.circle.fill"
+        case .mixed: return "arrow.left.arrow.right.circle.fill"
+        case .tooFew: return "questionmark.circle.fill"
+        }
+    }
+
+    static func color(_ kind: InsightNowAssessment.Kind) -> Color {
+        switch kind {
+        case .low: return .red
+        case .inRange: return .green
+        case .correctionHelps: return .orange
+        case .comesDown: return .green
+        case .mixed, .tooFew: return .secondary
+        }
+    }
+
+    // MARK: The AI's points
+
+    private func textSection(_ text: InsightAIText) -> some View {
+        Section {
+            if !text.headline.isEmpty {
+                Text(text.headline)
+                    .font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(text.highlights, id: \.self) { highlight in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Image(systemName: Self.symbol(highlight.tone))
+                        .foregroundColor(Self.color(highlight.tone))
+                    VStack(alignment: .leading, spacing: 2) {
+                        if !highlight.title.isEmpty {
+                            Text(highlight.title).font(.subheadline.weight(.semibold))
+                        }
+                        Text(highlight.detail)
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            FeedbackButtons(feedback: text.feedback, onHelpful: { manager.rateText(helpful: true, comment: nil) }, onNotHelpful: { complaint = .text })
+        } header: {
+            Text("Most Important", comment: "Insight: header of the AI's points")
+        } footer: {
+            Text(String(format: NSLocalizedString("Written by AI %@ from the numbers below and what you have told it.", comment: "Insight: when the AI's points were written (1: day and time)"),
+                        text.createdAt.formatted(.dateTime.weekday(.abbreviated).hour().minute())))
+        }
+    }
+
+    static func symbol(_ tone: InsightAIText.Highlight.Tone) -> String {
+        switch tone {
+        case .good: return "checkmark.circle.fill"
+        case .watch: return "eye.circle.fill"
+        case .problem: return "exclamationmark.circle.fill"
+        }
+    }
+
+    static func color(_ tone: InsightAIText.Highlight.Tone) -> Color {
+        switch tone {
+        case .good: return .green
+        case .watch: return .orange
+        case .problem: return .red
         }
     }
 
@@ -107,51 +197,59 @@ struct GlucoseInsightView: View {
 
     @ViewBuilder
     private var todaySection: some View {
+        let today = status.today.flatMap { Calendar.current.isDateInToday($0.computedAt) ? $0 : nil }
+        let meals = (status.analysis?.todayMeals ?? []).filter { Calendar.current.isDateInToday($0.date) }
         Section {
-            if let text = todayText {
-                Text(text.summary)
-                    .font(.subheadline)
-                    .fixedSize(horizontal: false, vertical: true)
-                InsightList(title: String(localized: "Why", comment: "Glucose insight: heading of the causes of how today is going"), lines: text.causes ?? [], symbol: "magnifyingglass", color: .orange)
-                InsightList(title: String(localized: "Do This", comment: "Glucose insight: heading of what to do for more time in range"), lines: text.fixes ?? [], symbol: "target", color: .green)
-            }
             if let today, let period = today.period {
                 PeriodRow(period: period, hoursAboveTen: today.hoursAboveTen)
-            } else if todayText == nil {
+            }
+            ForEach(meals, id: \.date) { meal in
+                EpisodeRow(meal: meal)
+            }
+            if today == nil && meals.isEmpty {
                 Text("No numbers yet. They are read from Nightscout.", comment: "Shown when the glucose insight has no data yet")
                     .font(.footnote)
                     .foregroundColor(.secondary)
             }
         } header: {
-            Text("Today", comment: "Header of today's section in the glucose insight")
+            if let kind = status.analysis?.todayKind {
+                Text(kind == .kindergarten ? String(localized: "Today · Kindergarten Day", comment: "Insight: header of today on a kindergarten day") : String(localized: "Today · Home Day", comment: "Insight: header of today on a home day"))
+            } else {
+                Text("Today", comment: "Header of today's section in the glucose insight")
+            }
         }
     }
 
-    // MARK: This week
+    // MARK: Patterns
 
     @ViewBuilder
-    private var weekSection: some View {
-        Section {
-            if let text = status.longTermText {
-                Text(text.summary)
-                    .font(.subheadline)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let trend = text.trend, !trend.isEmpty {
-                    Label {
-                        Text(trend).font(.footnote).fixedSize(horizontal: false, vertical: true)
-                    } icon: {
-                        Image(systemName: "chart.line.uptrend.xyaxis").foregroundColor(.purple)
-                    }
+    private func patternSections(_ analysis: InsightAnalysisReport) -> some View {
+        // A part of the day seen on only a day or two says nothing yet.
+        let kindergarten = analysis.slots.filter { $0.dayKind == .kindergarten && $0.days >= 3 }
+        let home = analysis.slots.filter { $0.dayKind == .home && $0.days >= 3 }
+        if !kindergarten.isEmpty {
+            Section {
+                ForEach(kindergarten) { SlotRow(slot: $0) }
+            } header: {
+                Text(String(format: NSLocalizedString("Kindergarten Days · %d", comment: "Insight: header of the meal patterns on kindergarten days (1: days)"), analysis.kindergartenDays))
+            } footer: {
+                Text("Each meal is followed until the next one starts. The dots are the last days, oldest first: glucose then, green under 10, orange over 10, red over 13.", comment: "Insight: how the meal patterns are read")
+            }
+        }
+        if !home.isEmpty {
+            Section {
+                ForEach(home) { SlotRow(slot: $0) }
+                if let nights = analysis.nights {
+                    LabeledValue(
+                        label: String(localized: "Nights without food", comment: "Insight: nights without carbs"),
+                        value: String(format: NSLocalizedString("rose %1$d · fell %2$d · low %3$d of %4$d", comment: "Insight: nights that rose, fell and went low (1: rose)(2: fell)(3: low)(4: nights)"), nights.rising, nights.falling, nights.lowNights, nights.nights)
+                    )
                 }
-                InsightList(title: String(localized: "For More Time in Range", comment: "Glucose insight: heading of the week's concrete measures"), lines: text.fixes ?? [], symbol: "target", color: .green)
-            } else if aiEnabled {
-                Text("The AI looks at the week each night after 04:00.", comment: "Shown before the AI has written about the week")
-                    .font(.footnote)
-                    .foregroundColor(.secondary)
+            } header: {
+                Text(String(format: NSLocalizedString("Home Days · %d", comment: "Insight: header of the meal patterns on home days (1: days)"), analysis.homeDays))
             }
-            if let week = status.longTerm?.last7Days {
-                LabeledValue(label: String(localized: "Last 7 days", comment: "Glucose insight: last seven days"), value: periodSummary(week))
-            }
+        }
+        Section {
             if let days = status.longTerm?.recentDays, days.count >= 3 {
                 RecentDaysRow(days: days)
             }
@@ -161,8 +259,15 @@ struct GlucoseInsightView: View {
                     value: weeks.map { "\($0.period.timeInRangePercent)" }.joined(separator: " → ") + " %"
                 )
             }
+            let timing = analysis.bolusTiming
+            if timing.entries > 0 {
+                LabeledValue(
+                    label: String(localized: "Bolus as the food was entered", comment: "Insight: share of carb entries with a bolus at the entry"),
+                    value: "\(timing.withBolusAtEntry) / \(timing.entries)"
+                )
+            }
         } header: {
-            Text("This Week", comment: "Header of the week section in the glucose insight")
+            Text("Days and Weeks", comment: "Insight: header of time in range day by day and week by week")
         }
     }
 
@@ -185,7 +290,7 @@ struct GlucoseInsightView: View {
         } header: {
             Text("Suggested Settings", comment: "Header of the suggested therapy settings changes in the glucose insight")
         } footer: {
-            Text("Only patterns seen on at least three days. Talk it over with the diabetes team before changing anything.", comment: "Footer of the suggested therapy settings changes in the glucose insight")
+            Text("Found in the patterns above, not by the AI: a meal over 10 at the next meal on at least half of five or more days without lows, or nights that keep rising or falling. After a change, only the days after it count.", comment: "Insight: how settings suggestions are found")
         }
         .alert(
             Text("Activate Suggestion?", comment: "Title of the confirmation before an insight suggestion changes a setting"),
@@ -224,74 +329,81 @@ struct GlucoseInsightView: View {
         return ([intro, ""] + lines + ["", outro]).joined(separator: "\n")
     }
 
-    // MARK: Details
+    // MARK: How it has gone
 
-    private var detailsSection: some View {
+    @ViewBuilder
+    private var accuracySection: some View {
+        if let accuracy = status.accuracy, !accuracy.lines.isEmpty || accuracy.helpful + accuracy.notHelpful > 0 {
+            Section {
+                ForEach(accuracy.lines, id: \.kind) { line in
+                    LabeledValue(
+                        label: InsightNowText.kindName(line.kind),
+                        value: String(format: NSLocalizedString("%1$d · right %2$d · wrong %3$d", comment: "Insight accuracy: assessments of a kind, right and wrong (1: count)(2: right)(3: wrong)"), line.count, line.right, line.wrong)
+                    )
+                }
+                if accuracy.helpful + accuracy.notHelpful > 0 {
+                    LabeledValue(
+                        label: String(localized: "Your rating", comment: "Insight accuracy: the family's thumbs up and down"),
+                        value: "👍 \(accuracy.helpful) · 👎 \(accuracy.notHelpful)"
+                    )
+                }
+                NavigationLink {
+                    AssessmentLogView(assessments: manager.assessments)
+                } label: {
+                    Text("All Assessments", comment: "Insight: link to the assessments of now with what followed")
+                }
+            } header: {
+                Text("How It Has Gone · 14 Days", comment: "Insight: header of how the assessments of now have gone")
+            } footer: {
+                Text("Each assessment is checked three hours later against what happened. Your comments go to the AI next time.", comment: "Insight accuracy: how assessments are checked")
+            }
+        }
+    }
+
+    // MARK: About him
+
+    private var aboutSection: some View {
         Section {
-            DisclosureGroup(isExpanded: $showsDetails) {
-                if let text = todayText {
-                    hints(text.doseHints)
-                }
-                if let today, let deviation = today.forecastDeviationMmol {
+            ForEach(manager.profile.proposed) { note in
+                VStack(alignment: .leading, spacing: 8) {
                     Label {
-                        Text(deviationText(deviation)).font(.subheadline)
+                        Text(note.text).font(.subheadline).fixedSize(horizontal: false, vertical: true)
                     } icon: {
-                        Image(systemName: deviation > 0 ? "arrow.up.right" : deviation < 0 ? "arrow.down.right" : "equal")
-                            .foregroundColor(abs(deviation) >= 1 ? .orange : .secondary)
+                        Image(systemName: "sparkles").foregroundColor(.purple)
                     }
-                }
-                if let today {
-                    ForEach(today.meals, id: \.date) { meal in
-                        MealRow(meal: meal)
-                    }
-                }
-                if let text = status.longTermText {
-                    ForEach(text.points, id: \.self) { point in
-                        Text(verbatim: "• \(point)")
-                            .font(.footnote)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    hints(text.doseHints)
-                }
-                if let longTerm = status.longTerm {
-                    ForEach(longTerm.dayparts, id: \.name) { part in
-                        DaypartRow(part: part)
-                    }
-                    if !longTerm.advice.isEmpty {
-                        let accepted = longTerm.advice.filter(\.accepted)
-                        LabeledValue(
-                            label: String(localized: "AI doses shown / used", comment: "Glucose insight: AI doses shown and used"),
-                            value: "\(longTerm.advice.count) / \(accepted.count)"
-                        )
-                        ForEach(longTerm.advice.suffix(5).reversed(), id: \.date) { record in
-                            AdviceRow(record: record)
+                    HStack {
+                        Button {
+                            manager.acceptLearned(note)
+                        } label: {
+                            Text("That's Right", comment: "Insight: accept a fact the AI has learned").frame(maxWidth: .infinity)
                         }
+                        .buttonStyle(.bordered)
+                        .tint(.green)
+                        Button {
+                            manager.dismissLearned(note)
+                        } label: {
+                            Text("Not Right", comment: "Insight: dismiss a fact the AI has learned").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
                     }
                 }
+                .padding(.vertical, 4)
+            }
+            NavigationLink {
+                InsightProfileView(manager: manager)
             } label: {
-                Text("Show Details", comment: "Disclosure for the details behind the glucose insight")
+                LabeledValue(
+                    label: String(localized: "What It Knows About Him", comment: "Insight: link to the family's facts and kindergarten days"),
+                    value: "\(manager.profile.notes.count)"
+                )
+            }
+        } header: {
+            Text("About Him", comment: "Insight: header of what the family has told the insight")
+        } footer: {
+            if !manager.profile.proposed.isEmpty {
+                Text("The AI has noticed this. It is only used once you say it is right.", comment: "Insight: footer under facts the AI proposes")
             }
         }
-    }
-
-    private func hints(_ hints: [String]) -> some View {
-        ForEach(hints, id: \.self) { hint in
-            Label {
-                Text(hint).font(.footnote).fixedSize(horizontal: false, vertical: true)
-            } icon: {
-                Image(systemName: "lightbulb").foregroundColor(.purple)
-            }
-        }
-    }
-
-    private func deviationText(_ deviation: Double) -> String {
-        if deviation >= 1 || deviation <= -1 {
-            let value = mmol(abs(deviation))
-            return deviation > 0
-                ? String(format: NSLocalizedString("Loop is forecasting %@ mmol/L lower than usual today: more insulin is needed than usual.", comment: "Glucose insight: today's forecast deviation, more insulin needed (1: signed mmol/L)"), value)
-                : String(format: NSLocalizedString("Loop is forecasting %@ mmol/L higher than usual today: less insulin is needed than usual.", comment: "Glucose insight: today's forecast deviation, less insulin needed (1: signed mmol/L)"), value)
-        }
-        return String(format: NSLocalizedString("Loop's forecast is about as usual today (%@ mmol/L).", comment: "Glucose insight: today's forecast deviation is small (1: signed mmol/L)"), signed(deviation))
     }
 
     // MARK: Updating
@@ -339,11 +451,6 @@ struct GlucoseInsightView: View {
             }
         }
     }
-
-    private func periodSummary(_ period: GlucoseInsightPeriod) -> String {
-        String(format: NSLocalizedString("%1$d %% in range · %2$@ mean · %3$d lows", comment: "Glucose insight: a period's summary (1: percent in range)(2: mean mmol/L)(3: low episodes)"),
-               period.timeInRangePercent, mmol(period.meanMmol), period.lowEpisodes)
-    }
 }
 
 // MARK: - Rows
@@ -352,13 +459,361 @@ private func mmol(_ value: Double) -> String {
     value.formatted(.number.precision(.fractionLength(1)))
 }
 
-private func signed(_ value: Double) -> String {
-    (value > 0 ? "+" : value < 0 ? "−" : "") + mmol(abs(value))
-}
-
 private func clock(_ seconds: TimeInterval) -> String {
     let minutes = Int(seconds / 60)
     return String(format: "%02d:%02d", minutes / 60, minutes % 60)
+}
+
+private func endColor(_ value: Double?) -> Color {
+    guard let value else { return Color.secondary.opacity(0.25) }
+    if value < 3.9 { return .red }
+    if value > 13 { return .red.opacity(0.75) }
+    if value > 10 { return .orange }
+    return .green
+}
+
+enum InsightComplaint: String, Identifiable {
+    case now
+    case text
+
+    var id: String { rawValue }
+}
+
+/// Thumbs up and down, and what was said.
+private struct FeedbackButtons: View {
+    let feedback: InsightNowAssessment.Feedback?
+    let onHelpful: () -> Void
+    let onNotHelpful: () -> Void
+
+    var body: some View {
+        HStack(spacing: 16) {
+            if let feedback {
+                Label {
+                    Text(feedback.helpful ? String(localized: "You found this helpful", comment: "Insight feedback given: helpful") : String(localized: "You found this wrong", comment: "Insight feedback given: not helpful"))
+                } icon: {
+                    Image(systemName: feedback.helpful ? "hand.thumbsup.fill" : "hand.thumbsdown.fill")
+                }
+                .font(.footnote)
+                .foregroundColor(.secondary)
+                if let comment = feedback.comment {
+                    Text(verbatim: "«\(comment)»").font(.footnote).foregroundColor(.secondary).lineLimit(2)
+                }
+            } else {
+                Button(action: onHelpful) {
+                    Label { Text("Helpful", comment: "Insight feedback button") } icon: { Image(systemName: "hand.thumbsup") }
+                }
+                Button(action: onNotHelpful) {
+                    Label { Text("Wrong", comment: "Insight feedback button: the assessment or text was wrong") } icon: { Image(systemName: "hand.thumbsdown") }
+                }
+            }
+            Spacer()
+        }
+        .font(.footnote)
+        .buttonStyle(.borderless)
+    }
+}
+
+/// What followed the times like now, without and with a correction, side by side.
+private struct OutcomeComparison: View {
+    let assessment: InsightNowAssessment
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            column(
+                title: String(localized: "Without more insulin", comment: "Insight now: column for similar times without a correction"),
+                group: assessment.without
+            )
+            column(
+                title: String(localized: "With a correction", comment: "Insight now: column for similar times with a correction"),
+                // One time says nothing.
+                group: assessment.with.flatMap { $0.count >= 2 ? $0 : nil }
+            )
+        }
+    }
+
+    private func column(title: String, group: InsightOutcomeGroup?) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption.weight(.semibold)).foregroundColor(.secondary)
+            if let group {
+                Text(String(format: NSLocalizedString("%1$@ after 2 h", comment: "Insight now: median glucose two hours on (1: glucose)"), mmol(group.median2h)))
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .foregroundColor(endColor(group.median2h))
+                Text(String(format: NSLocalizedString("over 10: %1$d of %2$d", comment: "Insight now: times over 10 two hours on (1: times)(2: of)"), group.over10, group.count))
+                    .font(.caption.monospacedDigit())
+                Text(String(format: NSLocalizedString("under 4: %1$d of %2$d", comment: "Insight now: times under 4 within three hours (1: times)(2: of)"), group.under4, group.count))
+                    .font(.caption.monospacedDigit())
+                    .foregroundColor(group.under4 > 0 ? .red : .primary)
+                if let units = group.medianUnits {
+                    Text(String(format: NSLocalizedString("median %@ U given", comment: "Insight now: median correction given (1: units)"), InsightNowText.units(units)))
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            } else {
+                Text("Too few times", comment: "Insight now: fewer than two similar times in this column")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(8)
+        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+}
+
+/// A meal today: when, what, how much, and how glucose went until the next meal.
+private struct EpisodeRow: View {
+    let meal: InsightMealEpisode
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(meal.date.formatted(date: .omitted, time: .shortened)).font(.subheadline.monospacedDigit())
+                Text(meal.slotName).font(.subheadline.weight(.semibold))
+                Spacer()
+                Text(verbatim: "\(Int(meal.carbsGrams)) g · \(InsightNowText.units(meal.bolusUnits)) E")
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundColor(.secondary)
+            }
+            if !meal.foods.isEmpty {
+                Text(meal.foods.joined(separator: " + ")).font(.caption).foregroundColor(.secondary).lineLimit(1)
+            }
+            curve.font(.footnote.monospacedDigit())
+        }
+        .padding(.vertical, 1)
+    }
+
+    private var curve: Text {
+        var text = Text(verbatim: meal.startMmol.map(mmol) ?? "–")
+        if let peak = meal.peakMmol {
+            text = text + Text(verbatim: "  ↑ \(mmol(peak))").foregroundColor(.secondary)
+        }
+        if meal.end <= Date() {
+            let label = meal.endIsNextMeal ? String(localized: "at next meal", comment: "Insight: glucose when the next meal started") : String(localized: "after 3 h", comment: "Insight: glucose three hours after a meal")
+            text = text + Text(verbatim: "  →  ") + Text(verbatim: "\(meal.endMmol.map(mmol) ?? "–") ").foregroundColor(endColor(meal.endMmol)).bold() + Text(verbatim: label).foregroundColor(.secondary)
+        } else {
+            text = text + Text(verbatim: "  · ") + Text("still going", comment: "Glucose insight: a meal less than four hours ago").foregroundColor(.secondary)
+        }
+        if meal.wentLow, let lowest = meal.lowestMmol {
+            text = text + Text(verbatim: "  ⚠︎ \(mmol(lowest))").foregroundColor(.red)
+        }
+        return text
+    }
+}
+
+/// A meal over the last weeks: how often it ends high or goes low, with a dot per day.
+private struct SlotRow: View {
+    let slot: InsightSlotSummary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(slot.slotName).font(.subheadline.weight(.semibold))
+                Text(slot.timeLabel).font(.subheadline.monospacedDigit()).foregroundColor(.secondary)
+                Spacer()
+                HStack(spacing: 3) {
+                    ForEach(Array(slot.recentEnds.enumerated()), id: \.offset) { _, end in
+                        Circle().fill(endColor(end)).frame(width: 9, height: 9)
+                    }
+                }
+            }
+            summary
+                .font(.caption)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 2)
+    }
+
+    private var summary: Text {
+        let endsAt = slot.endsAtNextMeal ? String(localized: "at the next meal", comment: "Insight: a meal pattern, glucose when the next meal starts") : String(localized: "after 3 h", comment: "Insight: glucose three hours after a meal")
+        var text = Text(String(format: NSLocalizedString("Over 10 %1$@ %2$d of %3$d days", comment: "Insight: a meal pattern (1: at the next meal or after 3 h)(2: days)(3: of days)"), endsAt, slot.endHighDays, slot.days))
+            .foregroundColor(slot.endHighDays * 2 >= slot.days && slot.days >= InsightAnalysis.minimumSlotDays ? .orange : .primary)
+        if let end = slot.medianEndMmol {
+            text = text + Text(verbatim: " (\(mmol(end)))").foregroundColor(.secondary)
+        }
+        text = text + Text(verbatim: " · ") + Text(String(format: NSLocalizedString("low %d", comment: "Insight: days a meal was followed by a low (1: days)"), slot.lowDays))
+            .foregroundColor(slot.lowDays > 0 ? .red : .secondary)
+        // Small snacks with a sliver of insulin give numbers like 50 g/U that mean nothing.
+        if let given = slot.medianGramsPerUnit, given <= 40 {
+            let ratio = { (value: Double) in value.formatted(.number.precision(.fractionLength(0...1))) }
+            let line = slot.settingGramsPerUnit.map {
+                String(format: NSLocalizedString("given %1$@ g/U, set %2$@", comment: "Insight: carbs per unit actually given for a meal, and the carb ratio in Loop (1: given)(2: setting)"), ratio(given), ratio($0))
+            } ?? String(format: NSLocalizedString("given %@ g/U", comment: "Insight: carbs per unit actually given for a meal (1: g/U)"), ratio(given))
+            text = text + Text(verbatim: " · ") + Text(line).foregroundColor(.secondary)
+        }
+        return text
+    }
+}
+
+/// The assessments of now, newest first, with what followed and what was said.
+private struct AssessmentLogView: View {
+    let assessments: [InsightNowAssessment]
+
+    var body: some View {
+        List {
+            ForEach(assessments.reversed()) { assessment in
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(assessment.date.formatted(.dateTime.weekday(.abbreviated).hour().minute())).font(.subheadline.monospacedDigit())
+                        Text(InsightNowText.title(assessment)).font(.subheadline.weight(.semibold))
+                        Spacer()
+                        if let outcome = assessment.outcome {
+                            Text(InsightNowText.verdict(outcome.verdict))
+                                .font(.caption.weight(.semibold))
+                                .foregroundColor(outcome.verdict == .right ? .green : outcome.verdict == .wrong ? .red : .secondary)
+                        }
+                    }
+                    Text(InsightNowText.situation(assessment)).font(.caption.monospacedDigit()).foregroundColor(.secondary)
+                    if let outcome = assessment.outcome {
+                        Text(String(format: NSLocalizedString("Then: %1$@ after 2 h, lowest %2$@ · %3$@ U given · %4$@ g eaten", comment: "Insight: what followed an assessment (1: glucose after 2 h)(2: lowest)(3: correction)(4: carbs)"),
+                                    outcome.after2h.map(mmol) ?? "–", outcome.lowest3h.map(mmol) ?? "–", InsightNowText.units(outcome.correctionUnits), outcome.carbsGrams.formatted(.number.precision(.fractionLength(0)))))
+                            .font(.caption.monospacedDigit())
+                    }
+                    if let feedback = assessment.feedback {
+                        Text(verbatim: (feedback.helpful ? "👍" : "👎") + (feedback.comment.map { " «\($0)»" } ?? ""))
+                            .font(.caption)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        }
+        .insetGroupedListStyle()
+        .navigationTitle(Text("All Assessments", comment: "Insight: link to the assessments of now with what followed"))
+    }
+}
+
+/// Why something was wrong, in the family's words, for the AI to take into account.
+private struct InsightComplaintSheet: View {
+    let complaint: InsightComplaint
+    let save: (String?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var comment = ""
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section {
+                    TextField(String(localized: "For example: he was at a birthday party", comment: "Insight feedback: placeholder for why it was wrong"), text: $comment, axis: .vertical)
+                        .lineLimit(3...6)
+                } header: {
+                    Text("What Was Wrong?", comment: "Insight feedback: header of the comment")
+                } footer: {
+                    Text("Optional. It is kept with the assessment and given to the AI next time.", comment: "Insight feedback: what happens to the comment")
+                }
+            }
+            .navigationTitle(Text("Wrong", comment: "Insight feedback button: the assessment or text was wrong"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(String(localized: "Cancel", comment: "Cancel button")) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(String(localized: "Save", comment: "Insight feedback: save the comment")) {
+                        save(comment.isEmpty ? nil : comment)
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
+/// Kindergarten days and meal times, and the facts the insight takes as given.
+struct InsightProfileView: View {
+    @ObservedObject var manager: GlucoseInsightManager
+    @State private var profile = InsightProfile()
+    @State private var loaded = false
+    @State private var newNote = ""
+
+    private static let weekdays: [(day: Int, name: String)] = {
+        let symbols = Calendar.current.shortWeekdaySymbols
+        // Monday first.
+        return [2, 3, 4, 5, 6, 7, 1].map { ($0, symbols[$0 - 1]) }
+    }()
+
+    var body: some View {
+        List {
+            Section {
+                HStack(spacing: 6) {
+                    ForEach(Self.weekdays, id: \.day) { weekday in
+                        let isOn = profile.kindergartenWeekdays.contains(weekday.day)
+                        Button {
+                            if isOn {
+                                profile.kindergartenWeekdays.removeAll { $0 == weekday.day }
+                            } else {
+                                profile.kindergartenWeekdays.append(weekday.day)
+                            }
+                        } label: {
+                            Text(weekday.name.prefix(2).capitalized)
+                                .font(.footnote.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 32)
+                                .background(isOn ? Color.accentColor.opacity(0.2) : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
+                                .foregroundColor(isOn ? .accentColor : .secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                ForEach($profile.kindergartenMeals) { $meal in
+                    HStack {
+                        TextField(String(localized: "Meal", comment: "Insight profile: name of a kindergarten meal"), text: $meal.name)
+                        DatePicker("", selection: Binding(
+                            get: { Calendar.current.date(bySettingHour: meal.minuteOfDay / 60, minute: meal.minuteOfDay % 60, second: 0, of: Date()) ?? Date() },
+                            set: { meal.minuteOfDay = InsightAnalysis.minuteOfDay($0, calendar: .current) }
+                        ), displayedComponents: .hourAndMinute)
+                        .labelsHidden()
+                    }
+                }
+                .onDelete { profile.kindergartenMeals.remove(atOffsets: $0) }
+                Button {
+                    profile.kindergartenMeals.append(InsightProfile.MealSlot(id: "kg-" + UUID().uuidString.prefix(8), name: String(localized: "Meal", comment: "Insight profile: name of a kindergarten meal"), minuteOfDay: 12 * 60))
+                } label: {
+                    Text("Add Meal", comment: "Insight profile: add a kindergarten meal")
+                }
+            } header: {
+                Text("Kindergarten", comment: "Insight profile: header of kindergarten days and meals")
+            } footer: {
+                Text("A day counts as a kindergarten day when it is one of these days and he eats at two or more of these times (±45 min). Other days are home days.", comment: "Insight profile: how kindergarten days are found")
+            }
+
+            Section {
+                ForEach(profile.notes) { note in
+                    Label {
+                        Text(note.text).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: note.source == .learned ? "sparkles" : "person.fill").foregroundColor(note.source == .learned ? .purple : .secondary)
+                    }
+                }
+                .onDelete { profile.notes.remove(atOffsets: $0) }
+                HStack {
+                    TextField(String(localized: "Something it should know", comment: "Insight profile: placeholder for a new fact"), text: $newNote, axis: .vertical)
+                    Button {
+                        profile.notes.append(InsightProfile.Note(text: newNote.trimmingCharacters(in: .whitespacesAndNewlines), source: .family, date: Date()))
+                        newNote = ""
+                    } label: {
+                        Image(systemName: "plus.circle.fill")
+                    }
+                    .disabled(newNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            } header: {
+                Text("What It Knows About Him", comment: "Insight: link to the family's facts and kindergarten days")
+            } footer: {
+                Text("The AI takes these as given and never says anything against them. ✨ are things it noticed that you said were right. Swipe to remove.", comment: "Insight profile: what the facts are used for")
+            }
+        }
+        .insetGroupedListStyle()
+        .navigationTitle(Text("About Him", comment: "Insight: header of what the family has told the insight"))
+        .onAppear {
+            if !loaded {
+                profile = manager.profile
+                loaded = true
+            }
+        }
+        .onDisappear {
+            if profile != manager.profile {
+                manager.updateProfile(profile)
+            }
+        }
+    }
 }
 
 private struct SuggestionRow: View {
@@ -502,145 +957,6 @@ private struct PeriodRow: View {
             Text(label).font(.caption).foregroundColor(.secondary)
         }
         .frame(maxWidth: .infinity)
-    }
-}
-
-private struct MealRow: View {
-    let meal: GlucoseInsightMeal
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(meal.date.formatted(date: .omitted, time: .shortened)).font(.subheadline.monospacedDigit())
-                Text(meal.foods.isEmpty ? "🍽" : meal.foods.joined(separator: " + ")).font(.subheadline).lineLimit(1)
-                Spacer()
-                Text(verbatim: "\(Int(meal.carbsGrams)) g · \(meal.bolusUnits.formatted(.number.precision(.fractionLength(0...2)))) E")
-                    .font(.subheadline).foregroundColor(.secondary)
-            }
-            Text(curve)
-                .font(.footnote)
-                .foregroundColor(.secondary)
-        }
-    }
-
-    private var curve: String {
-        var parts: [String] = []
-        if let start = meal.startMmol { parts.append(mmol(start)) }
-        if let peak = meal.peakMmol { parts.append("↑ " + mmol(peak)) }
-        if let after = meal.after3hMmol { parts.append("3 t " + mmol(after)) }
-        if let lowest = meal.lowestWithin4hMmol, lowest < 3.9 { parts.append("⚠︎ " + mmol(lowest)) }
-        var text = parts.joined(separator: " → ")
-        let flags = meal.flags.filter { $0 != .unfinished }
-        if !flags.isEmpty {
-            text += " · " + flags.map(Self.flagText).joined(separator: ", ")
-        }
-        if meal.flags.contains(.unfinished) {
-            text += " · " + String(localized: "still going", comment: "Glucose insight: a meal less than four hours ago")
-        }
-        return text
-    }
-
-    static func flagText(_ flag: GlucoseInsightMeal.Flag) -> String {
-        switch flag {
-        case .extraCarbs: return String(localized: "extra carbs", comment: "Glucose insight meal flag")
-        case .correction: return String(localized: "correction", comment: "Glucose insight meal flag")
-        case .treatedLow: return String(localized: "treated low", comment: "Glucose insight meal flag")
-        case .startedLow: return String(localized: "started low", comment: "Glucose insight meal flag")
-        case .unfinished: return String(localized: "still going", comment: "Glucose insight: a meal less than four hours ago")
-        }
-    }
-}
-
-private struct DaypartRow: View {
-    let part: GlucoseInsightDaypart
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(part.name.capitalized).font(.subheadline.weight(.semibold))
-                Spacer()
-                if let week = part.last7Days, let month = part.last30Days {
-                    Text(String(format: NSLocalizedString("%1$d %% · 30 d %2$d %%", comment: "Glucose insight: time in range last 7 and 30 days (1: 7 days)(2: 30 days)"), week.timeInRangePercent, month.timeInRangePercent))
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                }
-            }
-            details
-                .font(.caption)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.vertical, 2)
-    }
-}
-
-extension DaypartRow {
-    /// One line of text that wraps as a sentence, with the worrying numbers in colour.
-    private var details: Text {
-        var parts: [Text] = []
-        if let error = part.loopForecastError2hMmol {
-            parts.append(Text(verbatim: "Loop\u{00A0}2\u{00A0}t\u{00A0}\(signed(error))").foregroundColor(abs(error) >= 1.5 ? .orange : .secondary))
-        }
-        if part.cleanMeals > 0 {
-            parts.append(Text(String(format: NSLocalizedString("%d meals", comment: "Glucose insight: clean meals in a part of the day"), part.cleanMeals)).foregroundColor(.secondary))
-            if let low = part.lowAfterMealPercent {
-                parts.append(Text(String(format: NSLocalizedString("low after %d %%", comment: "Glucose insight: share of meals followed by a low"), low)).foregroundColor(low >= 20 ? .red : .secondary))
-            }
-            if let high = part.highAt3hPercent {
-                parts.append(Text(String(format: NSLocalizedString(">10 at 3 h %d %%", comment: "Glucose insight: share of meals above 10 three hours on"), high)).foregroundColor(high >= 40 ? .orange : .secondary))
-            }
-        }
-        guard let first = parts.first else { return Text(verbatim: "") }
-        return parts.dropFirst().reduce(first) { $0 + Text(verbatim: "  ·  ").foregroundColor(.secondary) + $1 }
-    }
-}
-
-private struct AdviceRow: View {
-    let record: GlucoseInsightAdvice
-
-    var body: some View {
-        HStack {
-            Text(record.date.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
-                .font(.footnote.monospacedDigit())
-            Spacer()
-            Text(verbatim: "AI \(record.suggestedUnits.formatted(.number.precision(.fractionLength(0...2)))) / Loop \((record.loopUnits ?? 0).formatted(.number.precision(.fractionLength(0...2)))) E")
-                .font(.footnote)
-                .foregroundColor(record.accepted ? .purple : .secondary)
-            if let after = record.after3hMmol {
-                Text(verbatim: "→ \(mmol(after))")
-                    .font(.footnote)
-                    .foregroundColor(.secondary)
-            }
-            if let lowest = record.lowestWithin4hMmol, lowest < 3.9 {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundColor(.red).font(.footnote)
-            }
-        }
-    }
-}
-
-/// A short headed list: the causes of today, or what to do.
-private struct InsightList: View {
-    let title: String
-    let lines: [String]
-    let symbol: String
-    let color: Color
-
-    var body: some View {
-        if !lines.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title)
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(.secondary)
-                    .textCase(.uppercase)
-                ForEach(lines, id: \.self) { line in
-                    Label {
-                        Text(line).font(.subheadline).fixedSize(horizontal: false, vertical: true)
-                    } icon: {
-                        Image(systemName: symbol).foregroundColor(color)
-                    }
-                }
-            }
-            .padding(.vertical, 2)
-        }
     }
 }
 

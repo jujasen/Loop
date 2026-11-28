@@ -22,6 +22,8 @@ struct NightscoutTreatment: Codable, Equatable {
     var insulin: Double?
     var foodType: String?
     var isAutomatic: Bool
+    /// How long the carbs take, for carbs on board in the insight; absent in older files.
+    var absorptionMinutes: Double? = nil
 }
 
 /// What Loop forecast at `date`: glucose then, and in one and two hours.
@@ -121,7 +123,8 @@ extension NightscoutHistory {
                 carbs: (carbs ?? 0) > 0 ? carbs : nil,
                 insulin: (insulin ?? 0) > 0 ? insulin : nil,
                 foodType: (treatment["foodType"] as? String).flatMap { $0.isEmpty ? nil : $0 },
-                isAutomatic: (treatment["automatic"] as? Bool) ?? false
+                isAutomatic: (treatment["automatic"] as? Bool) ?? false,
+                absorptionMinutes: (treatment["absorptionTime"] as? NSNumber)?.doubleValue
             )
         }
     }

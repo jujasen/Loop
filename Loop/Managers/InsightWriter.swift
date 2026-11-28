@@ -1,0 +1,327 @@
+//
+//  InsightWriter.swift
+//  Loop
+//
+//  The AI's part of the insight: a headline and at most three points, from numbers worked out in
+//  code (`InsightAnalysis`), what the family has said about him (`InsightProfile`) and how the
+//  assessments have gone. It does not judge "now" and does not invent settings changes; both are
+//  done in code. It may propose lasting facts it has learned, which the family confirms.
+//
+
+import Foundation
+
+struct InsightAIText: Codable, Equatable {
+    struct Highlight: Codable, Equatable, Hashable {
+        enum Tone: String, Codable {
+            case good
+            case watch
+            case problem
+        }
+
+        var title: String
+        var detail: String
+        var tone: Tone
+    }
+
+    var headline: String
+    var highlights: [Highlight]
+    var createdAt: Date
+    /// Written by the deep model at night.
+    var deep: Bool
+    var feedback: InsightNowAssessment.Feedback?
+}
+
+/// Something the family said about the insight, kept for the AI to take into account.
+struct InsightFeedbackNote: Codable, Equatable {
+    var date: Date
+    /// "nå" or "innsikt".
+    var about: String
+    /// What it was about, as shown.
+    var shown: String
+    var helpful: Bool
+    var comment: String?
+}
+
+extension UserDefaults {
+    private static let insightAssessmentsKey = "com.loopkit.Loop.insightAssessments"
+    private static let insightFeedbackKey = "com.loopkit.Loop.insightFeedback"
+
+    var insightAssessments: [InsightNowAssessment] {
+        get {
+            guard let data = data(forKey: Self.insightAssessmentsKey) else { return [] }
+            return (try? JSONDecoder().decode([InsightNowAssessment].self, from: data)) ?? []
+        }
+        set { set(try? JSONEncoder().encode(newValue), forKey: Self.insightAssessmentsKey) }
+    }
+
+    var insightFeedback: [InsightFeedbackNote] {
+        get {
+            guard let data = data(forKey: Self.insightFeedbackKey) else { return [] }
+            return (try? JSONDecoder().decode([InsightFeedbackNote].self, from: data)) ?? []
+        }
+        set { set(try? JSONEncoder().encode(Array(newValue.suffix(40))), forKey: Self.insightFeedbackKey) }
+    }
+}
+
+struct InsightWriter {
+    let chat: AIChat
+
+    struct Result {
+        var text: InsightAIText
+        var learned: [String]
+    }
+
+    struct Input: Encodable {
+        struct Profile: Encodable {
+            var kindergartenDays: [String]
+            var kindergartenMeals: [String]
+            var notes: [String]
+        }
+
+        struct Slot: Encodable {
+            var dayKind: String
+            var meal: String
+            var time: String
+            var days: Int
+            var endsAt: String
+            var endHighDays: Int
+            var lowDays: Int
+            var medianStartMmol: Double?
+            var medianPeakMmol: Double?
+            var medianEndMmol: Double?
+            var medianCarbsGrams: Double?
+            var medianGramsPerUnitGiven: Double?
+            var carbRatioSetting: Double?
+            var lastDaysEndMmol: [Double?]
+        }
+
+        struct Meal: Encodable {
+            var time: String
+            var meal: String
+            var foods: [String]
+            var carbsGrams: Double
+            var bolusUnits: Double
+            var startMmol: Double?
+            var peakMmol: Double?
+            var endMmol: Double?
+            var endsAt: String
+            var lowestMmol: Double?
+        }
+
+        struct Recommendation: Encodable {
+            var setting: String
+            var hours: String
+            var current: Double
+            var proposed: Double
+            var reason: String
+            var stateNow: String
+        }
+
+        struct BolusTiming: Encodable {
+            var mealEntries: Int
+            var withBolusAtEntry: Int
+            var lateBolusMeals: [String]
+        }
+
+        struct Accuracy: Encodable {
+            var kind: String
+            var count: Int
+            var right: Int
+            var wrong: Int
+        }
+
+        struct Feedback: Encodable {
+            var date: String
+            var about: String
+            var shown: String
+            var helpful: Bool
+            var comment: String?
+        }
+
+        var localTime: String
+        var todayIs: String
+        var profile: Profile
+        var kindergartenDaysSeen: Int
+        var homeDaysSeen: Int
+        var slots: [Slot]
+        var nights: InsightNights?
+        var bolusTiming: BolusTiming
+        var recommendations: [Recommendation]
+        var todayMeals: [Meal]
+        var today: GlucoseInsightToday?
+        var recentDays: [GlucoseInsightDay]
+        var weeks: [GlucoseInsightWeek]
+        var nowAssessment: String?
+        var assessmentAccuracy: [Accuracy]
+        var familyFeedback: [Feedback]
+    }
+
+    static func input(analysis: InsightAnalysisReport, profile: InsightProfile, longTerm: GlucoseInsightLongTerm?, today: GlucoseInsightToday?, recommendations: [GlucoseInsightSuggestion], assessment: InsightNowAssessment?, accuracy: InsightAccuracy?, feedback: [InsightFeedbackNote], now: Date) -> Input {
+        let weekdayNames = ["", "søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"]
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "nb_NO")
+        formatter.dateFormat = "EEE d. MMM HH:mm"
+
+        return Input(
+            localTime: GlucoseInsightWriter.localTime(now),
+            todayIs: analysis.todayKind == .kindergarten ? "barnehagedag" : "hjemmedag",
+            profile: Input.Profile(
+                kindergartenDays: profile.kindergartenWeekdays.sorted { ($0 + 5) % 7 < ($1 + 5) % 7 }.compactMap { (1...7).contains($0) ? weekdayNames[$0] : nil },
+                kindergartenMeals: profile.sortedMeals.map { "\($0.name) \(InsightAnalysis.clock($0.minuteOfDay))" },
+                notes: profile.notes.map(\.text)
+            ),
+            kindergartenDaysSeen: analysis.kindergartenDays,
+            homeDaysSeen: analysis.homeDays,
+            slots: analysis.slots.map {
+                Input.Slot(
+                    dayKind: $0.dayKind == .kindergarten ? "barnehagedag" : "hjemmedag",
+                    meal: $0.slotName,
+                    time: $0.timeLabel,
+                    days: $0.days,
+                    endsAt: $0.endsAtNextMeal ? "ved neste måltid" : "3 timer etter",
+                    endHighDays: $0.endHighDays,
+                    lowDays: $0.lowDays,
+                    medianStartMmol: $0.medianStartMmol,
+                    medianPeakMmol: $0.medianPeakMmol,
+                    medianEndMmol: $0.medianEndMmol,
+                    medianCarbsGrams: $0.medianCarbsGrams,
+                    medianGramsPerUnitGiven: $0.medianGramsPerUnit,
+                    carbRatioSetting: $0.settingGramsPerUnit,
+                    lastDaysEndMmol: $0.recentEnds
+                )
+            },
+            nights: analysis.nights,
+            bolusTiming: Input.BolusTiming(
+                mealEntries: analysis.bolusTiming.entries,
+                withBolusAtEntry: analysis.bolusTiming.withBolusAtEntry,
+                lateBolusMeals: analysis.bolusTiming.lateMeals.suffix(5).map { formatter.string(from: $0) }
+            ),
+            recommendations: recommendations.map {
+                Input.Recommendation(
+                    setting: $0.setting.rawValue,
+                    hours: "\(String(format: "%02d", $0.startHour))–\(String(format: "%02d", $0.endHour))",
+                    current: $0.current,
+                    proposed: $0.proposed,
+                    reason: $0.reason,
+                    stateNow: $0.state?.rawValue ?? "open"
+                )
+            },
+            todayMeals: analysis.todayMeals.map {
+                Input.Meal(
+                    time: InsightAnalysis.clock(InsightAnalysis.minuteOfDay($0.date, calendar: .current)),
+                    meal: $0.slotName,
+                    foods: $0.foods,
+                    carbsGrams: $0.carbsGrams,
+                    bolusUnits: $0.bolusUnits,
+                    startMmol: $0.startMmol,
+                    peakMmol: $0.peakMmol,
+                    endMmol: $0.end <= now ? $0.endMmol : nil,
+                    endsAt: $0.endIsNextMeal ? "ved neste måltid" : "3 timer etter",
+                    lowestMmol: $0.lowestMmol
+                )
+            },
+            today: today.map { today in
+                var today = today
+                today.meals = []
+                return today
+            },
+            recentDays: longTerm?.recentDays ?? [],
+            weeks: longTerm?.weeks ?? [],
+            nowAssessment: assessment.map { [InsightNowText.title($0), InsightNowText.detail($0)].compactMap { $0 }.joined(separator: " ") },
+            assessmentAccuracy: (accuracy?.lines ?? []).map { Input.Accuracy(kind: InsightNowText.kindName($0.kind), count: $0.count, right: $0.right, wrong: $0.wrong) },
+            familyFeedback: feedback.suffix(10).map { Input.Feedback(date: formatter.string(from: $0.date), about: $0.about, shown: $0.shown, helpful: $0.helpful, comment: $0.comment) }
+        )
+    }
+
+    func write(_ input: Input, deep: Bool, now: Date) async throws -> Result {
+        let body = try GlucoseInsightWriter.requestBody(system: Self.prompt, input: input, reasoning: deep ? "high" : "medium", schema: Self.schema)
+        return try Self.parse(try await chat.send(body, timeout: deep ? 300 : 120, tier: deep ? .deep : .fast), deep: deep, now: now)
+    }
+
+    static func parse(_ data: Data, deep: Bool, now: Date) throws -> Result {
+        struct Completion: Decodable {
+            struct Choice: Decodable {
+                struct Message: Decodable { var content: String? }
+                var message: Message
+            }
+            var choices: [Choice]
+        }
+        struct Answer: Decodable {
+            struct Highlight: Decodable {
+                var title: String
+                var detail: String
+                var tone: String
+            }
+            var headline: String
+            var highlights: [Highlight]
+            var learned: [String]?
+        }
+        guard let content = (try? JSONDecoder().decode(Completion.self, from: data))?.choices.first?.message.content?.data(using: .utf8),
+              let answer = try? JSONDecoder().decode(Answer.self, from: content)
+        else {
+            throw AIDoseAdvisor.AdviceError.unreadableResponse
+        }
+        let highlights = answer.highlights.prefix(3).compactMap { highlight -> InsightAIText.Highlight? in
+            let title = highlight.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let detail = highlight.detail.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty || !detail.isEmpty else { return nil }
+            return InsightAIText.Highlight(title: title, detail: detail, tone: InsightAIText.Highlight.Tone(rawValue: highlight.tone) ?? .watch)
+        }
+        let learned = (answer.learned ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.prefix(2)
+        return Result(
+            text: InsightAIText(headline: answer.headline.trimmingCharacters(in: .whitespacesAndNewlines), highlights: Array(highlights), createdAt: now, deep: deep),
+            learned: Array(learned)
+        )
+    }
+
+    static let schema: [String: Any] = [
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["headline", "highlights", "learned"],
+        "properties": [
+            "headline": ["type": "string"],
+            "highlights": [
+                "type": "array",
+                "items": [
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["title", "detail", "tone"],
+                    "properties": [
+                        "title": ["type": "string"],
+                        "detail": ["type": "string"],
+                        "tone": ["type": "string", "enum": ["good", "watch", "problem"]] as [String: Any],
+                    ] as [String: Any],
+                ] as [String: Any],
+            ] as [String: Any],
+            "learned": ["type": "array", "items": ["type": "string"]] as [String: Any],
+        ] as [String: Any],
+    ]
+
+    static let prompt = """
+        Du hjelper foreldrene til Walter, et lite barn med type 1-diabetes som bruker Loop (automatisk insulin, Omnipod DASH), å se mønstre i blodsukkeret over flere dager. De leser det du skriver på telefonen mellom alt annet, så det må være kort og konkret.
+
+        Hva du får (alt er regnet ut i appen og er riktig; ikke regn om, og ikke finn på tall):
+        - profile: det familien har fortalt om Walter. Notes er fakta. Si aldri noe som strider mot dem.
+        - slots: hvert måltid over de siste tre ukene, delt i barnehagedager og hjemmedager. På barnehagedager kommer måltidene til faste tider, så hvert måltid følges til neste måltid starter (ends_at). end_high_days: dager over 10 ved slutten. low_days: dager under 3,9 før slutten. last_days_end_mmol: blodsukker ved slutten, en per dag, eldste først. median_grams_per_unit_given: karbo per enhet som faktisk ble gitt, mot carb_ratio_setting i Loop.
+        - nights: netter uten mat (00:30 til 05:30).
+        - bolus_timing: hvor mange matføringer som fikk bolus idet maten ble lagt inn, og måltider med sen bolus.
+        - recommendations: innstillingsendringer appen selv har funnet støtte for i dagene over. Du kan forklare dem, men aldri foreslå andre innstillingsendringer enn disse.
+        - today, today_meals, recent_days (14 dager) og weeks (4 uker).
+        - now_assessment: det appen viser om situasjonen akkurat nå. Den har du ikke ansvar for.
+        - assessment_accuracy og family_feedback: hvordan appens vurderinger har truffet, og hva familien har sagt om det du og appen har skrevet. Har familien sagt at noe er feil eller unyttig, skal du ikke gjenta det.
+
+        Regler:
+        - Se etter mønstre over flere dager, aldri én enkelt dag. Hvert punkt skal si hvor mange av hvor mange dager det gjelder, og hvilket måltid og klokkeslett.
+        - Skill barnehagedager fra hjemmedager. Ender et barnehagemåltid høyt ved neste måltid, starter neste måltid høyt. Si hvilket måltid kjeden starter i.
+        - Bolusen gis når maten legges inn. Si aldri at bolusen kom sent eller bør gis tidligere, med mindre bolus_timing.late_bolus_meals har måltider, og nevn da bare dem.
+        - Skriv aldri «ikke gi mer insulin», «vent» eller andre råd om hva som skal gjøres akkurat nå. Det viser appen selv ut fra tidligere lignende situasjoner.
+        - Er det en recommendation, er den som regel det viktigste punktet: forklar mønsteret bak den med tallene.
+        - Et lite barn er svært følsomt for insulin; ta lave like alvorlig som høye.
+        - Norsk, nøytralt bokmål. Ingen innledning, ingen forbehold, ingen generelle diabetesråd, ingen «snakk med diabetesteamet».
+
+        Svar med:
+        - headline: det viktigste akkurat nå i dagene som har vært, maks 14 ord.
+        - highlights: 0–3 punkter, det viktigste først. title: maks 6 ord. detail: maks 30 ord, med tall og antall dager. tone: problem (bør gjøres noe med), watch (verdt å følge) eller good (går bra; høyst ett slikt punkt).
+        - learned: 0–2 varige fakta om Walter som du ser på minst tre dager og som ikke står i notes fra før, skrevet som et faktum (for eksempel «På barnehagedager er han ofte over 10 ved mellommåltidet kl. 14.»). Tom liste når ingenting er nytt.
+        """
+}

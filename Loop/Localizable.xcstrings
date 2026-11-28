@@ -1,6 +1,858 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Worked out after each loop, from the times most like now in the last four weeks." : {
+      "comment" : "Insight now: shown before the first assessment",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regnes ut etter hver Loop-runde, fra gangene som ligner mest på nå de siste fire ukene."
+          }
+        }
+      }
+    },
+    "Times like now: glucose within 1.5, the same direction, about as much insulin on board, the same time of day ±3 h, no meal right after. Loop's recommendation is what to go by." : {
+      "comment" : "Insight now: what the comparison is built on",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ganger som ligner: BS innen 1,5, samme retning, omtrent like mye insulin om bord, samme tid på døgnet ±3 t, og ikke mat rett etter. Det er Loops anbefaling som gjelder."
+          }
+        }
+      }
+    },
+    "Most Important" : {
+      "comment" : "Insight: header of the AI's points",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viktigst"
+          }
+        }
+      }
+    },
+    "Written by AI %@ from the numbers below and what you have told it." : {
+      "comment" : "Insight: when the AI's points were written (1: day and time)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skrevet av AI %@ fra tallene under og det dere har fortalt."
+          }
+        }
+      }
+    },
+    "Today · Kindergarten Day" : {
+      "comment" : "Insight: header of today on a kindergarten day",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I dag · barnehagedag"
+          }
+        }
+      }
+    },
+    "Today · Home Day" : {
+      "comment" : "Insight: header of today on a home day",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I dag · hjemmedag"
+          }
+        }
+      }
+    },
+    "Kindergarten Days · %d" : {
+      "comment" : "Insight: header of the meal patterns on kindergarten days (1: days)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barnehagedager · %d"
+          }
+        }
+      }
+    },
+    "Each meal is followed until the next one starts. The dots are the last days, oldest first: glucose then, green under 10, orange over 10, red over 13." : {
+      "comment" : "Insight: how the meal patterns are read",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hvert måltid følges til neste måltid starter. Prikkene er de siste dagene, eldste først: BS da, grønn under 10, oransje over 10, rød over 13."
+          }
+        }
+      }
+    },
+    "Nights without food" : {
+      "comment" : "Insight: nights without carbs",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Netter uten mat"
+          }
+        }
+      }
+    },
+    "rose %1$d · fell %2$d · low %3$d of %4$d" : {
+      "comment" : "Insight: nights that rose, fell and went low (1: rose)(2: fell)(3: low)(4: nights)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "steg %1$d · falt %2$d · lavt %3$d av %4$d"
+          }
+        }
+      }
+    },
+    "Home Days · %d" : {
+      "comment" : "Insight: header of the meal patterns on home days (1: days)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hjemmedager · %d"
+          }
+        }
+      }
+    },
+    "Bolus as the food was entered" : {
+      "comment" : "Insight: share of carb entries with a bolus at the entry",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bolus idet maten ble lagt inn"
+          }
+        }
+      }
+    },
+    "Days and Weeks" : {
+      "comment" : "Insight: header of time in range day by day and week by week",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dager og uker"
+          }
+        }
+      }
+    },
+    "Found in the patterns above, not by the AI: a meal over 10 at the next meal on at least half of five or more days without lows, or nights that keep rising or falling. After a change, only the days after it count." : {
+      "comment" : "Insight: how settings suggestions are found",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Funnet i mønstrene over, ikke av AI-en: et måltid som er over 10 ved neste måltid minst halvparten av fem eller flere dager uten lave, eller netter som stadig stiger eller faller. Etter en endring teller bare dagene etterpå."
+          }
+        }
+      }
+    },
+    "%1$d · right %2$d · wrong %3$d" : {
+      "comment" : "Insight accuracy: assessments of a kind, right and wrong (1: count)(2: right)(3: wrong)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$d · riktig %2$d · feil %3$d"
+          }
+        }
+      }
+    },
+    "Your rating" : {
+      "comment" : "Insight accuracy: the family's thumbs up and down",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deres vurdering"
+          }
+        }
+      }
+    },
+    "All Assessments" : {
+      "comment" : "Insight: link to the assessments of now with what followed",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle vurderinger"
+          }
+        }
+      }
+    },
+    "How It Has Gone · 14 Days" : {
+      "comment" : "Insight: header of how the assessments of now have gone",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hvordan det har truffet · 14 dager"
+          }
+        }
+      }
+    },
+    "Each assessment is checked three hours later against what happened. Your comments go to the AI next time." : {
+      "comment" : "Insight accuracy: how assessments are checked",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hver vurdering sjekkes tre timer etterpå mot det som skjedde. Kommentarene deres går til AI-en neste gang."
+          }
+        }
+      }
+    },
+    "That's Right" : {
+      "comment" : "Insight: accept a fact the AI has learned",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det stemmer"
+          }
+        }
+      }
+    },
+    "Not Right" : {
+      "comment" : "Insight: dismiss a fact the AI has learned",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stemmer ikke"
+          }
+        }
+      }
+    },
+    "What It Knows About Him" : {
+      "comment" : "Insight: link to the family's facts and kindergarten days",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det den vet om ham"
+          }
+        }
+      }
+    },
+    "About Him" : {
+      "comment" : "Insight: header of what the family has told the insight",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Om ham"
+          }
+        }
+      }
+    },
+    "The AI has noticed this. It is only used once you say it is right." : {
+      "comment" : "Insight: footer under facts the AI proposes",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dette har AI-en lagt merke til. Det brukes først når dere sier at det stemmer."
+          }
+        }
+      }
+    },
+    "You found this helpful" : {
+      "comment" : "Insight feedback given: helpful",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dere syntes dette var nyttig"
+          }
+        }
+      }
+    },
+    "You found this wrong" : {
+      "comment" : "Insight feedback given: not helpful",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dere syntes dette var feil"
+          }
+        }
+      }
+    },
+    "Helpful" : {
+      "comment" : "Insight feedback button",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nyttig"
+          }
+        }
+      }
+    },
+    "Wrong" : {
+      "comment" : "Insight feedback button: the assessment or text was wrong",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feil"
+          }
+        }
+      }
+    },
+    "Without more insulin" : {
+      "comment" : "Insight now: column for similar times without a correction",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uten mer insulin"
+          }
+        }
+      }
+    },
+    "With a correction" : {
+      "comment" : "Insight now: column for similar times with a correction",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Med korreksjon"
+          }
+        }
+      }
+    },
+    "%1$@ after 2 h" : {
+      "comment" : "Insight now: median glucose two hours on (1: glucose)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ etter 2 t"
+          }
+        }
+      }
+    },
+    "over 10: %1$d of %2$d" : {
+      "comment" : "Insight now: times over 10 two hours on (1: times)(2: of)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "over 10: %1$d av %2$d"
+          }
+        }
+      }
+    },
+    "under 4: %1$d of %2$d" : {
+      "comment" : "Insight now: times under 4 within three hours (1: times)(2: of)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "under 4: %1$d av %2$d"
+          }
+        }
+      }
+    },
+    "median %@ U given" : {
+      "comment" : "Insight now: median correction given (1: units)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "median %@ E gitt"
+          }
+        }
+      }
+    },
+    "Too few times" : {
+      "comment" : "Insight now: fewer than two similar times in this column",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For få ganger"
+          }
+        }
+      }
+    },
+    "at next meal" : {
+      "comment" : "Insight: glucose when the next meal started",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ved neste måltid"
+          }
+        }
+      }
+    },
+    "after 3 h" : {
+      "comment" : "Insight: glucose three hours after a meal",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "etter 3 t"
+          }
+        }
+      }
+    },
+    "at the next meal" : {
+      "comment" : "Insight: a meal pattern, glucose when the next meal starts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ved neste måltid"
+          }
+        }
+      }
+    },
+    "Over 10 %1$@ %2$d of %3$d days" : {
+      "comment" : "Insight: a meal pattern (1: at the next meal or after 3 h)(2: days)(3: of days)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Over 10 %1$@ %2$d av %3$d dager"
+          }
+        }
+      }
+    },
+    "low %d" : {
+      "comment" : "Insight: days a meal was followed by a low (1: days)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lavt %d"
+          }
+        }
+      }
+    },
+    "given %1$@ g/U, set %2$@" : {
+      "comment" : "Insight: carbs per unit actually given for a meal, and the carb ratio in Loop (1: given)(2: setting)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "gitt %1$@ g/E, innstilt %2$@"
+          }
+        }
+      }
+    },
+    "given %@ g/U" : {
+      "comment" : "Insight: carbs per unit actually given for a meal (1: g/U)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "gitt %@ g/E"
+          }
+        }
+      }
+    },
+    "Then: %1$@ after 2 h, lowest %2$@ · %3$@ U given · %4$@ g eaten" : {
+      "comment" : "Insight: what followed an assessment (1: glucose after 2 h)(2: lowest)(3: correction)(4: carbs)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Så: %1$@ etter 2 t, lavest %2$@ · %3$@ E gitt · %4$@ g spist"
+          }
+        }
+      }
+    },
+    "For example: he was at a birthday party" : {
+      "comment" : "Insight feedback: placeholder for why it was wrong",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For eksempel: han var i bursdag"
+          }
+        }
+      }
+    },
+    "What Was Wrong?" : {
+      "comment" : "Insight feedback: header of the comment",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hva var feil?"
+          }
+        }
+      }
+    },
+    "Optional. It is kept with the assessment and given to the AI next time." : {
+      "comment" : "Insight feedback: what happens to the comment",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valgfritt. Det lagres med vurderingen og gis til AI-en neste gang."
+          }
+        }
+      }
+    },
+    "Meal" : {
+      "comment" : "Insight profile: name of a kindergarten meal",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Måltid"
+          }
+        }
+      }
+    },
+    "Kindergarten" : {
+      "comment" : "Insight profile: header of kindergarten days and meals",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barnehage"
+          }
+        }
+      }
+    },
+    "A day counts as a kindergarten day when it is one of these days and he eats at two or more of these times (±45 min). Other days are home days." : {
+      "comment" : "Insight profile: how kindergarten days are found",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En dag regnes som barnehagedag når den er en av disse dagene og han spiser ved to eller flere av disse tidene (±45 min). Andre dager er hjemmedager."
+          }
+        }
+      }
+    },
+    "Something it should know" : {
+      "comment" : "Insight profile: placeholder for a new fact",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noe den bør vite"
+          }
+        }
+      }
+    },
+    "The AI takes these as given and never says anything against them. ✨ are things it noticed that you said were right. Swipe to remove." : {
+      "comment" : "Insight profile: what the facts are used for",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI-en tar dette som gitt og sier aldri noe som strider mot det. ✨ er ting den la merke til og dere sa stemte. Sveip for å fjerne."
+          }
+        }
+      }
+    },
+    "No insulin now" : {
+      "comment" : "Insight now: glucose is low or heading low",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikke insulin nå"
+          }
+        }
+      }
+    },
+    "In range, nothing to do" : {
+      "comment" : "Insight now: glucose is in range",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I målområdet, ingenting å gjøre"
+          }
+        }
+      }
+    },
+    "A correction has helped before" : {
+      "comment" : "Insight now: like this before, glucose mostly stayed high without more insulin",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Korreksjon har hjulpet før"
+          }
+        }
+      }
+    },
+    "Usually comes down by itself" : {
+      "comment" : "Insight now: like this before, glucose mostly came down without more insulin",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kommer vanligvis ned av seg selv"
+          }
+        }
+      }
+    },
+    "Has gone both ways before" : {
+      "comment" : "Insight now: like this before, glucose sometimes stayed high and sometimes came down",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Har gått begge veier før"
+          }
+        }
+      }
+    },
+    "Few times like this before" : {
+      "comment" : "Insight now: too few similar moments to go by",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Få ganger som dette før"
+          }
+        }
+      }
+    },
+    "%1$@ %2$@ · %3$@ U on board · %4$@ g carbs on board" : {
+      "comment" : "Insight now: the situation (1: glucose)(2: arrow)(3: insulin on board)(4: carbs on board)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ %2$@ · %3$@ E om bord · %4$@ g karbo om bord"
+          }
+        }
+      }
+    },
+    "Glucose is under 5, falling, or Loop forecasts under 4. The low watch follows it." : {
+      "comment" : "Insight now: why no insulin",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BS er under 5, faller, eller Loop spår under 4. Lavvakten følger med."
+          }
+        }
+      }
+    },
+    "Only %d times like this in the last four weeks. Go by Loop's recommendation and the high watch." : {
+      "comment" : "Insight now: too few similar moments (1: count)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bare %d ganger som dette de siste fire ukene. Gå etter Loops anbefaling og høyvakten."
+          }
+        }
+      }
+    },
+    "Without more insulin: over 10 two hours later %1$d of %2$d times (median %3$@)." : {
+      "comment" : "Insight now: what followed similar moments without a correction (1: times over 10)(2: times)(3: median glucose two hours on)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uten mer insulin: over 10 to timer etter %1$d av %2$d ganger (median %3$@)."
+          }
+        }
+      }
+    },
+    "With a correction (median %1$@ U): median %2$@ two hours later, under 4 %3$d of %4$d times." : {
+      "comment" : "Insight now: what followed similar moments with a correction (1: units)(2: median glucose)(3: times under 4)(4: times)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Med korreksjon (median %1$@ E): median %2$@ to timer etter, under 4 %3$d av %4$d ganger."
+          }
+        }
+      }
+    },
+    "Loop recommends %@ U now." : {
+      "comment" : "Insight now: Loop's recommended bolus (1: units)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop anbefaler %@ E nå."
+          }
+        }
+      }
+    },
+    "Loop recommends no bolus now." : {
+      "comment" : "Insight now: Loop recommends nothing",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop anbefaler ingen bolus nå."
+          }
+        }
+      }
+    },
+    "No insulin (low)" : {
+      "comment" : "Insight accuracy: kind of assessment",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikke insulin (lavt)"
+          }
+        }
+      }
+    },
+    "Correction helps" : {
+      "comment" : "Insight accuracy: kind of assessment",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Korreksjon hjelper"
+          }
+        }
+      }
+    },
+    "Comes down by itself" : {
+      "comment" : "Insight accuracy: kind of assessment",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kommer ned av seg selv"
+          }
+        }
+      }
+    },
+    "Both ways" : {
+      "comment" : "Insight accuracy: kind of assessment",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Begge veier"
+          }
+        }
+      }
+    },
+    "Too few" : {
+      "comment" : "Insight accuracy: kind of assessment",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For få"
+          }
+        }
+      }
+    },
+    "Right" : {
+      "comment" : "Insight assessment outcome",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riktig"
+          }
+        }
+      }
+    },
+    "Can't tell" : {
+      "comment" : "Insight assessment outcome",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uklart"
+          }
+        }
+      }
+    },
     "Watch" : {
       "comment" : "Title of the screen with the high and low watch, and its toolbar button",
       "extractionState" : "manual",

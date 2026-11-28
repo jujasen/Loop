@@ -237,20 +237,20 @@ final class GlucoseInsightTests: XCTestCase {
         XCTAssertFalse(GlucoseInsightSchedule.dueWork(status: status(dataAt: monday(4, 20), longTermTextAt: written, now: monday(4, 20)), attempts: failed, aiEnabled: true, lastDataAttempt: nil, now: monday(4, 20), calendar: calendar).longTermText, "a retry waits half an hour")
     }
 
-    func testTodaysTextIsWrittenInTheMorningAndThenEveryHalfHour() {
+    func testTodaysTextIsWrittenInTheMorningAndThenEveryTwoHours() {
         let attempts = GlucoseInsightAttempts()
         func due(_ status: GlucoseInsightStatus, _ now: Date, _ attempts: GlucoseInsightAttempts = GlucoseInsightAttempts()) -> Bool {
             GlucoseInsightSchedule.dueWork(status: status, attempts: attempts, aiEnabled: true, lastDataAttempt: nil, now: now, calendar: calendar).todayText
         }
-        XCTAssertFalse(due(status(dataAt: monday(5), longTermTextAt: monday(4, 5), now: monday(5)), monday(5)), "not before 06")
-        XCTAssertTrue(due(status(dataAt: monday(6, 5), longTermTextAt: monday(4, 5), todayTextAt: monday(21, dayOffset: -1), now: monday(6, 5)), monday(6, 5)))
-        XCTAssertFalse(due(status(dataAt: monday(7, 20), longTermTextAt: monday(4, 5), todayTextAt: monday(7), now: monday(7, 20)), monday(7, 20)), "not within half an hour of the last")
-        XCTAssertTrue(due(status(dataAt: monday(7, 30), longTermTextAt: monday(4, 5), todayTextAt: monday(7), now: monday(7, 30)), monday(7, 30)), "half an hour on, for the situation now")
-        XCTAssertFalse(due(status(dataAt: monday(23, 10), longTermTextAt: monday(4, 5), todayTextAt: monday(22, 30), now: monday(23, 10)), monday(23, 10)), "not after 23")
+        XCTAssertFalse(due(status(dataAt: monday(6, 30), longTermTextAt: monday(4, 5), now: monday(6, 30)), monday(6, 30)), "not before 07")
+        XCTAssertTrue(due(status(dataAt: monday(7, 5), longTermTextAt: monday(4, 5), todayTextAt: monday(21, dayOffset: -1), now: monday(7, 5)), monday(7, 5)))
+        XCTAssertFalse(due(status(dataAt: monday(8, 30), longTermTextAt: monday(4, 5), todayTextAt: monday(7), now: monday(8, 30)), monday(8, 30)), "not within two hours of the last")
+        XCTAssertTrue(due(status(dataAt: monday(9), longTermTextAt: monday(4, 5), todayTextAt: monday(7), now: monday(9)), monday(9)), "two hours on")
+        XCTAssertFalse(due(status(dataAt: monday(22, 10), longTermTextAt: monday(4, 5), todayTextAt: monday(20), now: monday(22, 10)), monday(22, 10)), "not after 22")
 
         var spent = attempts
-        for half in 0..<GlucoseInsightSchedule.maximumFastCallsPerDay { spent.record(.quick, at: monday(6).addingTimeInterval(.minutes(Double(half) * 20)), calendar: calendar) }
-        XCTAssertFalse(due(status(dataAt: monday(22), longTermTextAt: monday(4, 5), todayTextAt: monday(7), now: monday(22)), monday(22), spent), "a ceiling a day")
+        for half in 0..<GlucoseInsightSchedule.maximumFastCallsPerDay { spent.record(.fast, at: monday(6).addingTimeInterval(.minutes(Double(half) * 20)), calendar: calendar) }
+        XCTAssertFalse(due(status(dataAt: monday(21), longTermTextAt: monday(4, 5), todayTextAt: monday(7), now: monday(21)), monday(21), spent), "a ceiling a day")
     }
 
     func testAttemptsStartAgainEachDay() {

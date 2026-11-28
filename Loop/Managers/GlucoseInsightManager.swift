@@ -28,6 +28,14 @@ final class GlucoseInsightManager: ObservableObject {
     @Published private(set) var sharing: GlucoseInsightSharing?
     /// Suggestions turned on from the insight, newest last.
     @Published private(set) var activations: [GlucoseInsightActivation]
+    /// What the family has said about him; used from the next look.
+    @Published private(set) var profile: InsightProfile
+    /// The assessments of now, two weeks of them, with what followed.
+    @Published private(set) var assessments: [InsightNowAssessment]
+    /// Every reading in the history with what followed it, for comparing now with.
+    private var moments: [InsightMoment] = []
+    private var buildingMoments = false
+    private var lastAssessmentShared: Date?
 
     private let log = OSLog(category: "GlucoseInsightManager")
     private let store: NightscoutHistoryStore
@@ -52,6 +60,8 @@ final class GlucoseInsightManager: ObservableObject {
         try? FileManager.default.createDirectory(at: self.fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         status = (try? Data(contentsOf: self.fileURL)).flatMap { try? JSONDecoder().decode(GlucoseInsightStatus.self, from: $0) } ?? GlucoseInsightStatus()
         activations = defaults.glucoseInsightActivations
+        profile = defaults.insightProfile
+        assessments = defaults.insightAssessments
         uploader.onResult = { [weak self] in self?.sharing = $0 }
     }
 
@@ -65,6 +75,7 @@ final class GlucoseInsightManager: ObservableObject {
             Task { @MainActor in
                 self?.updateIfDue()
                 self?.shareIfSettingsChanged()
+                await self?.updateAssessment()
                 await self?.checkRefreshRequest()
             }
         }
@@ -94,8 +105,9 @@ final class GlucoseInsightManager: ObservableObject {
             due.data = true
         }
         let attempts = defaults.glucoseInsightAttempts.on(now)
-        let forceToday = (force || manual) && aiEnabled
-            && now.timeIntervalSince(status.todayText?.createdAt ?? .distantPast) >= (manual ? .minutes(2) : .minutes(10))
+        // Opening the tab reads Nightscout; only pulling down (or LoopFollow asking) has the AI write again.
+        let forceToday = manual && aiEnabled
+            && now.timeIntervalSince(status.ai?.createdAt ?? .distantPast) >= .minutes(2)
             && attempts.fast < GlucoseInsightSchedule.maximumFastCallsPerDay
             && GlucoseInsightSchedule.todayHours.contains(Calendar.current.component(.hour, from: now))
         if manual, aiEnabled, status.longTerm != nil,
@@ -124,29 +136,53 @@ final class GlucoseInsightManager: ObservableObject {
     /// The weeks' text was written before it was asked about the trend, or suggests a setting that
     /// has been changed since.
     private var longTermTextIsOutdated: Bool {
-        guard let text = status.longTermText else { return true }
-        if text.trend == nil { return true }
-        let therapy = GlucoseInsightTherapy.dayparts(settings(), on: Date())
-        return GlucoseInsight.withStates(text.suggestions ?? [], therapy: therapy).contains { $0.state != .open && $0.state != nil }
+        status.ai == nil || status.longTermText == nil
     }
 
-    /// Suggestions as the settings are now: shown that way here and shared that way with LoopFollow.
+    /// The suggestions worked out from the patterns, as the settings are now: shown that way here
+    /// and shared that way with LoopFollow.
     func suggestionsNow() -> [GlucoseInsightSuggestion] {
-        GlucoseInsight.withStates(status.longTermText?.suggestions ?? [], therapy: GlucoseInsightTherapy.dayparts(settings(), on: Date()))
+        suggestionsNow(status)
+    }
+
+    private func suggestionsNow(_ status: GlucoseInsightStatus) -> [GlucoseInsightSuggestion] {
+        (status.analysis?.recommendations ?? status.longTermText?.suggestions ?? []).map { suggestion in
+            var suggestion = suggestion
+            suggestion.state = state(of: suggestion)
+            return suggestion
+        }
+    }
+
+    /// How the setting stands against the suggestion now, read from the schedule in the middle
+    /// of the suggestion's hours.
+    private func state(of suggestion: GlucoseInsightSuggestion) -> GlucoseInsightSuggestion.State? {
+        guard let items = scheduleItems(for: suggestion.setting)?.sorted(by: { $0.startTime < $1.startTime }), let first = items.first else { return nil }
+        let middle = TimeInterval((suggestion.startHour + suggestion.endHour) * 1800)
+        let now = items.last { $0.startTime <= middle }?.value ?? first.value
+        let step: Double
+        switch suggestion.setting {
+        case .carbRatio: step = 0.25
+        case .insulinSensitivity: step = 0.05
+        case .basalRate: step = 0.025
+        }
+        if abs(now - suggestion.current) <= step { return .open }
+        if abs(now - suggestion.proposed) <= step { return .done }
+        return .changed
     }
 
     /// Shares again when a setting a suggestion is about has been changed, so LoopFollow stops
     /// showing a suggestion that has been carried out.
     private func shareIfSettingsChanged() {
-        guard !isUpdating, let suggestions = status.longTermText?.suggestions, !suggestions.isEmpty else { return }
+        guard !isUpdating, !suggestionsNow().isEmpty else { return }
         uploader.upload(statusToShare(status), aiEnabled: aiEnabled, usage: defaults.aiUsage(on: Date()))
     }
 
     private func statusToShare(_ status: GlucoseInsightStatus) -> GlucoseInsightStatus {
         var shared = status
-        if let suggestions = status.longTermText?.suggestions {
-            shared.longTermText?.suggestions = GlucoseInsight.withStates(suggestions, therapy: GlucoseInsightTherapy.dayparts(settings(), on: Date()))
-        }
+        let suggestions = suggestionsNow(status)
+        shared.longTermText?.suggestions = suggestions
+        shared.analysis?.recommendations = suggestions
+        shared.profile = profile
         return shared
     }
 
@@ -175,6 +211,7 @@ final class GlucoseInsightManager: ObservableObject {
                 status.today = GlucoseInsight.today(history: history, now: now)
                 status.dataUpdatedAt = now
                 status.lastError = nil
+                await analyze(history, into: &status, now: now)
             } catch {
                 log.error("Reading Nightscout failed: %{public}@", String(describing: error))
                 status.lastError = error.localizedDescription
@@ -184,37 +221,191 @@ final class GlucoseInsightManager: ObservableObject {
 
         // The numbers may just have arrived, so what is due is looked at again.
         let aiDue = GlucoseInsightSchedule.dueWork(status: status, attempts: defaults.glucoseInsightAttempts, aiEnabled: aiEnabled, lastDataAttempt: lastDataAttempt, now: now)
-        guard let chat = AIChat.shared else { return }
-        let writer = GlucoseInsightWriter(chat: chat)
-        let profile = defaults.aiDoseAdviceSettings.childProfile
-        let therapy = GlucoseInsightTherapy.dayparts(settings(), on: now)
+        guard let chat = AIChat.shared, aiEnabled, let analysis = status.analysis else { return }
+        let deep = aiDue.longTermText || due.longTermText
+        guard deep || aiDue.todayText || forceToday else { return }
 
-        if aiDue.longTermText || due.longTermText, let longTerm = status.longTerm {
-            defaults.glucoseInsightAttempts.record(.deep, at: now)
-            do {
-                status.longTermText = try await writer.longTerm(longTerm, today: status.today, therapy: therapy, childProfile: profile, now: now)
-                status.lastError = nil
-            } catch {
-                log.error("Long-term insight failed: %{public}@", String(describing: error))
-                status.lastError = error.localizedDescription
+        defaults.glucoseInsightAttempts.record(deep ? .deep : .fast, at: now)
+        do {
+            let input = InsightWriter.input(
+                analysis: analysis,
+                profile: profile,
+                longTerm: status.longTerm,
+                today: status.today,
+                recommendations: suggestionsNow(status),
+                assessment: status.assessment,
+                accuracy: status.accuracy,
+                feedback: defaults.insightFeedback,
+                now: now
+            )
+            let result = try await InsightWriter(chat: chat).write(input, deep: deep, now: now)
+            status.ai = result.text
+            // The older fields, for LoopFollow until it shows the new insight, and the dose advice.
+            let points = result.text.highlights.map { $0.title.isEmpty ? $0.detail : "\($0.title): \($0.detail)" }
+            let old = GlucoseInsightText(summary: result.text.headline, points: points, doseHints: Self.slotHints(analysis), createdAt: now, now: status.assessment.map(InsightNowText.title), suggestions: suggestionsNow(status), trend: "", fixes: points)
+            status.todayText = old
+            if deep || status.longTermText == nil {
+                status.longTermText = old
             }
+            learn(result.learned)
+            status.profile = profile
+            status.lastError = nil
+        } catch {
+            log.error("Insight text failed: %{public}@", String(describing: error))
+            status.lastError = error.localizedDescription
+        }
+        publish(status)
+    }
+
+    /// The slots as short lines, for the dose advice.
+    static func slotHints(_ analysis: InsightAnalysisReport) -> [String] {
+        analysis.slots.filter { $0.days >= InsightAnalysis.minimumSlotDays }.prefix(8).map { slot in
+            let kind = slot.dayKind == .kindergarten ? "barnehagedag" : "hjemmedag"
+            let ratio = slot.medianGramsPerUnit.map { " Gitt median \(InsightAnalysis.text($0)) g/E" + (slot.settingGramsPerUnit.map { " mot innstilt \(InsightAnalysis.text($0))." } ?? ".") } ?? ""
+            return "\(slot.slotName) (\(kind), \(slot.timeLabel)): over 10 \(slot.endsAtNextMeal ? "ved neste måltid" : "etter 3 t") \(slot.endHighDays) av \(slot.days) dager, lavt \(slot.lowDays).\(ratio)"
+        }
+    }
+
+    // MARK: The numbers in code
+
+    private func analyze(_ history: NightscoutHistory, into status: inout GlucoseInsightStatus, now: Date) async {
+        let settings = settings()
+        let startOfDay = Calendar.current.startOfDay(for: now)
+        let carbRatioAt: (Int) -> Double? = { minute in settings?.carbRatioSchedule?.value(at: startOfDay.addingTimeInterval(TimeInterval(minute * 60))) }
+        let basalAt: (Int) -> Double? = { minute in settings?.basalRateSchedule?.value(at: startOfDay.addingTimeInterval(TimeInterval(minute * 60))) }
+        let seen = noteSettingsChanges(now: now)
+        let profile = self.profile
+        let analysis = await Task.detached(priority: .utility) {
+            (InsightAnalysis.report(history: history, profile: profile, carbRatioAt: carbRatioAt, basalAt: basalAt, carbRatioSince: seen.carbRatioSince, basalSince: seen.basalSince, now: now),
+             InsightMoments.moments(history: history))
+        }.value
+        status.analysis = analysis.0
+        moments = analysis.1
+
+        // What followed the assessments whose three hours are over.
+        assessments = assessments.map { assessment in
+            guard assessment.outcome == nil else { return assessment }
+            var checked = assessment
+            checked.outcome = InsightAssessor.outcome(of: assessment, history: history, now: now)
+            return checked
+        }
+        defaults.insightAssessments = assessments
+        status.accuracy = InsightAssessor.accuracy(assessments, now: now)
+        status.profile = profile
+        status.longTermText?.suggestions = analysis.0.recommendations
+    }
+
+    /// When the carb ratio and basal schedules were last seen to change.
+    private func noteSettingsChanges(now: Date) -> InsightSettingsSeen {
+        var seen = defaults.insightSettingsSeen
+        let carbRatio = scheduleItems(for: .carbRatio)?.map(GlucoseInsightActivation.Item.init) ?? []
+        let basal = scheduleItems(for: .basalRate)?.map(GlucoseInsightActivation.Item.init) ?? []
+        if !carbRatio.isEmpty, carbRatio != seen.carbRatio {
+            if !seen.carbRatio.isEmpty { seen.carbRatioSince = now }
+            seen.carbRatio = carbRatio
+        }
+        if !basal.isEmpty, basal != seen.basal {
+            if !seen.basal.isEmpty { seen.basalSince = now }
+            seen.basal = basal
+        }
+        defaults.insightSettingsSeen = seen
+        return seen
+    }
+
+    /// Compares now with the moments most like it, after each loop. Shared when it says
+    /// something new, or every half hour.
+    private func updateAssessment() async {
+        if moments.isEmpty {
+            guard !buildingMoments else { return }
+            buildingMoments = true
+            let history = await store.history()
+            moments = await Task.detached(priority: .utility) { InsightMoments.moments(history: history) }.value
+            buildingMoments = false
+        }
+        let now = Date()
+        guard !moments.isEmpty, let loop = await LoopNow.current(), let assessment = InsightAssessor.assess(now: loop, moments: moments, date: now) else { return }
+        let logged = InsightAssessor.logging(assessment, in: assessments, now: now)
+        if logged != assessments {
+            assessments = logged
+            defaults.insightAssessments = logged
+        }
+        var status = self.status
+        let isNew = status.assessment?.kind != assessment.kind
+        status.assessment = assessment
+        status.todayText?.now = InsightNowText.title(assessment)
+        if isNew || now.timeIntervalSince(lastAssessmentShared ?? .distantPast) >= .minutes(30) {
+            lastAssessmentShared = now
+            publish(status)
+        } else {
+            self.status = status
+        }
+    }
+
+    // MARK: What the family says
+
+    func updateProfile(_ profile: InsightProfile) {
+        self.profile = profile
+        defaults.insightProfile = profile
+        // The patterns depend on the kindergarten days and times: worked out again from what is on the phone.
+        Task {
+            let history = await store.history()
+            var status = self.status
+            await analyze(history, into: &status, now: Date())
             publish(status)
         }
+    }
 
-        if aiDue.todayText || forceToday, let today = status.today {
-            defaults.glucoseInsightAttempts.record(.quick, at: now)
-            do {
-                let loopNow = await LoopNow.current()
-                // A day that is going badly, or a fresh look someone asked for, gets the stronger model.
-                let tier: AIChat.Tier = manual || GlucoseInsight.isOffDay(today, longTerm: status.longTerm) ? .fast : .quick
-                status.todayText = try await writer.today(today, now: loopNow, longTerm: status.longTerm, longTermText: status.longTermText, therapy: therapy, childProfile: profile, now: now, tier: tier)
-                status.lastError = nil
-            } catch {
-                log.error("Today's insight failed: %{public}@", String(describing: error))
-                status.lastError = error.localizedDescription
-            }
-            publish(status)
+    func acceptLearned(_ note: InsightProfile.Note) {
+        var profile = self.profile
+        profile.proposed.removeAll { $0.id == note.id }
+        profile.notes.append(InsightProfile.Note(text: note.text, source: .learned, date: Date()))
+        updateProfile(profile)
+    }
+
+    func dismissLearned(_ note: InsightProfile.Note) {
+        var profile = self.profile
+        profile.proposed.removeAll { $0.id == note.id }
+        profile.dismissed = Array((profile.dismissed + [note.text]).suffix(30))
+        updateProfile(profile)
+    }
+
+    private func learn(_ texts: [String]) {
+        let known = Set((profile.notes.map(\.text) + profile.proposed.map(\.text) + profile.dismissed).map { $0.lowercased() })
+        let fresh = texts.filter { !known.contains($0.lowercased()) }
+        guard !fresh.isEmpty else { return }
+        var profile = self.profile
+        profile.proposed = Array((profile.proposed + fresh.map { InsightProfile.Note(text: $0, source: .learned, date: Date()) }).suffix(5))
+        self.profile = profile
+        defaults.insightProfile = profile
+    }
+
+    /// The family's word on the assessment of now.
+    func rateNow(helpful: Bool, comment: String?) {
+        guard var current = status.assessment else { return }
+        let feedback = InsightNowAssessment.Feedback(helpful: helpful, comment: comment?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty, date: Date())
+        if let index = assessments.lastIndex(where: { $0.kind == current.kind && $0.date <= current.date && current.date.timeIntervalSince($0.date) < .hours(1) }) {
+            assessments[index].feedback = feedback
+        } else {
+            current.feedback = feedback
+            assessments.append(current)
         }
+        defaults.insightAssessments = assessments
+        defaults.insightFeedback.append(InsightFeedbackNote(date: Date(), about: "nå", shown: [InsightNowText.title(current), InsightNowText.detail(current)].compactMap { $0 }.joined(separator: " "), helpful: helpful, comment: feedback.comment))
+        var status = self.status
+        status.assessment?.feedback = feedback
+        status.accuracy = InsightAssessor.accuracy(assessments, now: Date())
+        publish(status)
+    }
+
+    /// The family's word on the AI's headline and points.
+    func rateText(helpful: Bool, comment: String?) {
+        guard let text = status.ai else { return }
+        let feedback = InsightNowAssessment.Feedback(helpful: helpful, comment: comment?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty, date: Date())
+        defaults.insightFeedback.append(InsightFeedbackNote(date: Date(), about: "innsikt", shown: ([text.headline] + text.highlights.map { "\($0.title): \($0.detail)" }).joined(separator: " | "), helpful: helpful, comment: feedback.comment))
+        var status = self.status
+        status.ai?.feedback = feedback
+        status.accuracy = InsightAssessor.accuracy(assessments, now: Date())
+        publish(status)
     }
 
     private func publish(_ status: GlucoseInsightStatus) {
@@ -243,9 +434,11 @@ final class GlucoseInsightManager: ObservableObject {
         let daypart = GlucoseInsight.daypartName(date, calendar: .current)
         return AIDoseStatusContext(
             dataAgeMinutes: status.dataUpdatedAt.map { Int(date.timeIntervalSince($0) / 60) },
-            longTermSummary: status.longTermText?.summary,
-            longTermPoints: status.longTermText?.points ?? [],
-            longTermDoseHints: status.longTermText?.doseHints ?? [],
+            longTermSummary: status.ai?.headline ?? status.longTermText?.summary,
+            longTermPoints: status.ai.map { $0.highlights.map { "\($0.title): \($0.detail)" } } ?? status.longTermText?.points ?? [],
+            longTermDoseHints: status.analysis.map(Self.slotHints) ?? status.longTermText?.doseHints ?? [],
+            familyNotes: profile.notes.map(\.text),
+            nowAssessment: status.assessment.flatMap { Calendar.current.isDate($0.date, inSameDayAs: date) && date.timeIntervalSince($0.date) < .minutes(30) ? [InsightNowText.title($0), InsightNowText.detail($0), InsightNowText.withCorrection($0)].compactMap { $0 }.joined(separator: " ") : nil },
             todaySummary: status.todayText.flatMap { Calendar.current.isDate($0.createdAt, inSameDayAs: date) ? $0.summary : nil },
             todayDoseHints: status.todayText.flatMap { Calendar.current.isDate($0.createdAt, inSameDayAs: date) ? $0.doseHints : nil } ?? [],
             daypartNow: longTerm?.dayparts.first { $0.name == daypart },
@@ -262,16 +455,17 @@ enum GlucoseInsightSchedule {
 
     /// Nightscout is read again after this long.
     static let dataInterval: TimeInterval = .minutes(30)
-    /// Today's text, with the situation right now, is written again this often through the day.
-    static let todayTextInterval: TimeInterval = .minutes(30)
+    /// The AI's points are written again this often through the day; "now" is worked out in code
+    /// after every loop instead.
+    static let todayTextInterval: TimeInterval = .hours(2)
     /// The night's look at the weeks behind is written after this hour.
     static let nightlyHour = 4
     /// The fast model writes about today between these hours.
-    static let todayHours = 6..<23
+    static let todayHours = 7..<22
     /// The most calls a day for the insight; the dose advice is not counted here.
     static let maximumDeepCallsPerDay = 2
-    /// Today's text goes to the cheapest model (`AIChat.Tier.quick`), so it can be written often.
-    static let maximumFastCallsPerDay = 40
+    /// Through the day the fast model writes, every two hours and when asked for.
+    static let maximumFastCallsPerDay = 12
     /// After a failed call, the next try waits this long.
     static let retryInterval: TimeInterval = .minutes(30)
 
@@ -325,6 +519,10 @@ struct AIDoseStatusContext: Encodable {
     var longTermSummary: String?
     var longTermPoints: [String]
     var longTermDoseHints: [String]
+    /// What the family has said about him, to be taken as given.
+    var familyNotes: [String] = []
+    /// The insight's assessment of now from the moments most like it.
+    var nowAssessment: String?
     var todaySummary: String?
     var todayDoseHints: [String]
     var daypartNow: GlucoseInsightDaypart?
@@ -764,4 +962,29 @@ struct GlucoseInsightWriter {
         - fixes: 0–3 konkrete tiltak for resten av dagen og i morgen som gir mer tid i målområdet, hver med hva, når og hvor mye (maks 25 ord). Bygg på causes og ukas tiltak. Aldri mer insulin når det har vært føling i dag eller blodsukkeret er under 5. Tom liste når dagen er som vanlig og ingenting er å hente.
         - dose_hints: 0–2 hint for resten av dagen. Tom liste når dagen er som vanlig.
         """
+}
+
+/// When the carb ratio and basal schedules were last seen to change, so suggestions only count
+/// the days after.
+struct InsightSettingsSeen: Codable, Equatable {
+    var carbRatio: [GlucoseInsightActivation.Item] = []
+    var carbRatioSince: Date?
+    var basal: [GlucoseInsightActivation.Item] = []
+    var basalSince: Date?
+}
+
+extension UserDefaults {
+    private static let insightSettingsSeenKey = "com.loopkit.Loop.insightSettingsSeen"
+
+    var insightSettingsSeen: InsightSettingsSeen {
+        get {
+            guard let data = data(forKey: Self.insightSettingsSeenKey) else { return InsightSettingsSeen() }
+            return (try? JSONDecoder().decode(InsightSettingsSeen.self, from: data)) ?? InsightSettingsSeen()
+        }
+        set { set(try? JSONEncoder().encode(newValue), forKey: Self.insightSettingsSeenKey) }
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
 }
