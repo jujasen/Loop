@@ -1,6 +1,126 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Watch" : {
+      "comment" : "Title of the screen with the high and low watch, and its toolbar button",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vakt"
+          }
+        }
+      }
+    },
+    "Activity" : {
+      "comment" : "Watch screen: header above the suggestions and doses of both watches",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktivitet"
+          }
+        }
+      }
+    },
+    "Nothing in the last seven days" : {
+      "comment" : "Watch screen: no suggestions or doses from either watch",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingenting de siste sju dagene"
+          }
+        }
+      }
+    },
+    "Suggestions and doses from both watches, newest first. Each reading the high watch looked at is under What It Has Done." : {
+      "comment" : "Watch screen: footer under the activity",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forslag og doser fra begge vaktene, nyeste først. Hver måling høyvakten så på, finner du under Hva den har gjort."
+          }
+        }
+      }
+    },
+    "Suggests around the clock" : {
+      "comment" : "Watch screen: the high watch suggests all day",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foreslår hele døgnet"
+          }
+        }
+      }
+    },
+    "Suggests %1$@–%2$@" : {
+      "comment" : "Watch screen: the high watch suggests in the evening (1: from)(2: to)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foreslår %1$@–%2$@"
+          }
+        }
+      }
+    },
+    "Gives itself %1$@–%2$@, suggests the rest of the day" : {
+      "comment" : "Watch screen: the high watch doses in the evening and suggests the rest of the day (1: from)(2: to)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gir selv %1$@–%2$@, foreslår resten av døgnet"
+          }
+        }
+      }
+    },
+    "Gives itself %1$@–%2$@" : {
+      "comment" : "Watch screen: the high watch doses in the evening (1: from)(2: to)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gir selv %1$@–%2$@"
+          }
+        }
+      }
+    },
+    "Suggests fast carbs, with sound at night" : {
+      "comment" : "Watch screen: the low watch is on and sounds at night",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foreslår rask karbo, med lyd om natten"
+          }
+        }
+      }
+    },
+    "Suggests fast carbs, silent at night" : {
+      "comment" : "Watch screen: the low watch is on and silent at night",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foreslår rask karbo, lydløst om natten"
+          }
+        }
+      }
+    },
     "%@ min ago" : {
       "comment" : "How long ago the glucose shown was measured, under the glucose value, e.g. 2:15 min ago (1: minutes:seconds)",
       "extractionState" : "manual",

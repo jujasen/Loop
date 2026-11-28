@@ -15,6 +15,7 @@
 		FA0060010000000000000005 /* NightscoutHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0060010000000000000006 /* NightscoutHistoryStore.swift */; };
 		FB0080010000000000000301 /* EveningWatchViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0080010000000000000302 /* EveningWatchViews.swift */; };
 		FB00C0010000000000000301 /* LowWatchViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000302 /* LowWatchViews.swift */; };
+		FB00C0012811000000000501 /* WatchesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0012811000000000502 /* WatchesView.swift */; };
 		FA0060010000000000000007 /* GlucoseInsightView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0060010000000000000008 /* GlucoseInsightView.swift */; };
 		FB0080010000000000000401 /* EveningWatchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0080010000000000000402 /* EveningWatchTests.swift */; };
 		FB00C0010000000000000401 /* LowWatchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000402 /* LowWatchTests.swift */; };
@@ -824,6 +825,7 @@
 		FA0060010000000000000006 /* NightscoutHistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightscoutHistoryStore.swift; sourceTree = "<group>"; };
 		FB0080010000000000000302 /* EveningWatchViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EveningWatchViews.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000302 /* LowWatchViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LowWatchViews.swift; sourceTree = "<group>"; };
+		FB00C0012811000000000502 /* WatchesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchesView.swift; sourceTree = "<group>"; };
 		FA0060010000000000000008 /* GlucoseInsightView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlucoseInsightView.swift; sourceTree = "<group>"; };
 		FB0080010000000000000402 /* EveningWatchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EveningWatchTests.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000402 /* LowWatchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LowWatchTests.swift; sourceTree = "<group>"; };
@@ -2108,6 +2110,7 @@
 				FA0050010000000000000008 /* AIDoseAdviceViews.swift */,
 				FB0080010000000000000302 /* EveningWatchViews.swift */,
 				FB00C0010000000000000302 /* LowWatchViews.swift */,
+				FB00C0012811000000000502 /* WatchesView.swift */,
 				FA0060010000000000000008 /* GlucoseInsightView.swift */,
 				431A8C3F1EC6E8AB00823B9C /* CircleMaskView.swift */,
 				A9A056B224B93C62007CF06D /* CriticalEventLogExportView.swift */,
@@ -3617,6 +3620,7 @@
 				FA0050010000000000000007 /* AIDoseAdviceViews.swift in Sources */,
 				FB0080010000000000000301 /* EveningWatchViews.swift in Sources */,
 				FB00C0010000000000000301 /* LowWatchViews.swift in Sources */,
+				FB00C0012811000000000501 /* WatchesView.swift in Sources */,
 				FA0060010000000000000007 /* GlucoseInsightView.swift in Sources */,
 				4F11D3C020DCBEEC006E072C /* GlucoseBackfillRequestUserInfo.swift in Sources */,
 				89E267FC2292456700A3F2AF /* FeatureFlags.swift in Sources */,

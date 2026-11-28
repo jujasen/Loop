@@ -55,7 +55,6 @@ final class StatusTableViewController: LoopChartsTableViewController {
         tableView.register(AlertPermissionsDisabledWarningCell.self, forCellReuseIdentifier: AlertPermissionsDisabledWarningCell.className)
         tableView.register(MuteAlertsWarningCell.self, forCellReuseIdentifier: MuteAlertsWarningCell.className)
         tableView.register(BolusRecoveryBannerCell.self, forCellReuseIdentifier: BolusRecoveryBannerCell.className)
-        tableView.register(EveningWatchCell.self, forCellReuseIdentifier: EveningWatchCell.className)
         tableView.register(LowWatchCell.self, forCellReuseIdentifier: LowWatchCell.className)
         tableView.register(ChartDetailsHeaderCell.self, forCellReuseIdentifier: ChartDetailsHeaderCell.className)
         tableView.register(ChartDetailsNavigationCell.self, forCellReuseIdentifier: ChartDetailsNavigationCell.className)
@@ -165,21 +164,14 @@ final class StatusTableViewController: LoopChartsTableViewController {
             }
             .store(in: &cancellables)
 
-        // The evening watch's card, in its own section above the charts.
-        eveningWatchCard = EveningWatchManager.shared.card
+        // The high watch has no card on Home any more (Julia, 28 November 2026): an open
+        // suggestion marks the watch button in the toolbar, and is answered behind it.
         EveningWatchManager.shared.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 // objectWillChange fires before the change; read it on the next turn.
                 DispatchQueue.main.async {
-                    guard let self else { return }
-                    let card = EveningWatchManager.shared.card
-                    guard card != self.eveningWatchCard else { return }
-                    self.eveningWatchCard = card
-                    guard self.isViewLoaded else { return }
-                    self.tableView.reloadSections(IndexSet(integer: Section.eveningWatch.rawValue), with: .automatic)
-                    self.tableView.reloadSections(IndexSet(integer: Section.charts.rawValue), with: .none)
-                    self.updateScrollEnabled()
+                    self?.updateWatchItem()
                 }
             }
             .store(in: &cancellables)
@@ -190,6 +182,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
             .sink { [weak self] _ in
                 DispatchQueue.main.async {
                     guard let self else { return }
+                    self.updateWatchItem()
                     let open = LowWatchManager.shared.open
                     guard open != self.lowWatchSuggestion else { return }
                     self.lowWatchSuggestion = open
@@ -388,6 +381,9 @@ final class StatusTableViewController: LoopChartsTableViewController {
     /// In place of the pre-meal button, which was not used: the glucose insight.
     private lazy var insightItem = makeToolbarItem(title: NSLocalizedString("Insight", comment: "The label of the glucose insight button"), image: UIImage(systemName: "sparkles"), tintColor: .systemPurple, action: #selector(presentGlucoseInsight))
     private lazy var workoutItem = makeToolbarItem(title: NSLocalizedString("Workout Targets", comment: "The label of the workout mode toggle button"), image: UIImage.workoutImage(selected: false), tintColor: .glucoseTintColor, action: #selector(toggleWorkoutMode(_:)))
+    /// In place of the workout presets, which were not used (Julia, 28 November 2026): the high
+    /// and low watch, what they are doing and have done, and their settings.
+    private lazy var watchItem = makeToolbarItem(title: NSLocalizedString("Watch", comment: "Title of the screen with the high and low watch, and its toolbar button"), image: UIImage(systemName: "binoculars"), tintColor: .glucoseTintColor, action: #selector(presentWatches))
 
     private func makeToolbarItem(title: String, image: UIImage?, tintColor: UIColor, action: Selector) -> UIBarButtonItem {
         let item = UIBarButtonItem(image: image, style: .plain, target: self, action: action)
@@ -402,7 +398,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
         }
 
         if #available(iOS 26, *) {
-            toolbarItems = [carbsItem, insightItem, bolusItem, workoutItem, settingsItem]
+            toolbarItems = [carbsItem, insightItem, bolusItem, watchItem, settingsItem]
         } else {
             toolbarItems = [
                 carbsItem,
@@ -411,14 +407,14 @@ final class StatusTableViewController: LoopChartsTableViewController {
                 flexibleSpace(),
                 bolusItem,
                 flexibleSpace(),
-                workoutItem,
+                watchItem,
                 flexibleSpace(),
                 settingsItem
             ]
         }
 #if compiler(>=6.4)
         if #available(iOS 27, *) {
-            for item in [carbsItem, insightItem, bolusItem, workoutItem, settingsItem] {
+            for item in [carbsItem, insightItem, bolusItem, watchItem, settingsItem] {
                 item.isPaddingRemoved = true
             }
             settingsItem.visibilityPriority = .high
@@ -436,6 +432,18 @@ final class StatusTableViewController: LoopChartsTableViewController {
         updateToggleItem(preMealItem, image: UIImage.preMealImage(selected: preMealSelected), selected: preMealSelected, isEnabled: preMealModeAllowed)
         let workoutSelected = workoutMode == true && workoutModeAllowed
         updateToggleItem(workoutItem, image: UIImage.workoutImage(selected: workoutSelected), selected: workoutSelected, isEnabled: workoutModeAllowed)
+        updateWatchItem()
+    }
+
+    /// A dot on the watch button while either watch has a suggestion waiting.
+    private func updateWatchItem() {
+        let waiting = EveningWatchManager.shared.card?.isSuggestion == true || LowWatchManager.shared.open != nil
+        watchItem.image = UIImage(systemName: waiting ? "binoculars.fill" : "binoculars")
+        watchItem.tintColor = waiting ? .systemOrange : .glucoseTintColor
+        if #available(iOS 26, *) {
+            watchItem.badge = waiting ? .indicator() : nil
+        }
+        watchItem.accessibilityValue = waiting ? NSLocalizedString("Suggestion waiting", comment: "Accessibility value of the watch button while a suggestion waits") : nil
     }
 
     private func updateToggleItem(_ item: UIBarButtonItem, image: UIImage?, selected: Bool, isEnabled: Bool) {
@@ -987,10 +995,9 @@ final class StatusTableViewController: LoopChartsTableViewController {
         case alertWarning
         case hud
         case status
-        /// The low watch: fast carbs to enter or decline.
+        /// The low watch: fast carbs to enter or decline. The high watch has no card here: it
+        /// is behind the watch button in the toolbar.
         case lowWatch
-        /// The evening watch: a suggestion to review or decline, or what it has done tonight.
-        case eveningWatch
         case charts
         /// Outcome of the last manual bolus, shown while it is in flight and after it failed.
         /// Last on purpose: it sits under the statistics rather than pushing the glucose chart
@@ -1049,18 +1056,18 @@ final class StatusTableViewController: LoopChartsTableViewController {
     // content does end up taller than the screen.
     private static let minimumMainChartHeight: CGFloat = 180
     private static let smallChartRowHeight: CGFloat = 60
-    /// Julia (26 November 2026): the chart must get plenty of room. The plot keeps at least this
-    /// (LoopFollow's Home gives it about 210 pt); with a card or banner above, the screen scrolls
-    /// instead of the chart shrinking.
-    private static let minimumMainChartInCardHeight: CGFloat = 230
+    /// Julia (28 November 2026): everything down to the statistics fits above the toolbar
+    /// without scrolling; "Insulin & Carbohydrates" and what is under it may sit below. The chart
+    /// takes what is left, and only scrolls the screen below this (very large text, or a card
+    /// from the low watch on a small phone). On 26 November it kept at least 230 pt, which put
+    /// the statistics under the toolbar.
+    private static let minimumMainChartInCardHeight: CGFloat = 130
     /// The chart card's title row with the 3/6/12/24 h control, and its padding.
     private static let chartCardHeaderHeight: CGFloat = 40
     private static let statsRowHeight: CGFloat = 100
     private static let detailsHeaderRowHeight: CGFloat = 44
     private static let statusRowEstimatedHeight: CGFloat = 54
     private static let bannerRowEstimatedHeight: CGFloat = 74
-    private static let eveningWatchSuggestionRowEstimatedHeight: CGFloat = 170
-    private static let eveningWatchRowEstimatedHeight: CGFloat = 52
     private static let lowWatchRowEstimatedHeight: CGFloat = 190
 
     /// Rows whose content is text grow with the text size chosen in iOS Settings, so a
@@ -1224,9 +1231,6 @@ final class StatusTableViewController: LoopChartsTableViewController {
     /// is the one that crashes). This only changes in the same turn as the reload that
     /// tells the table about it, so the data source and the table never disagree.
     private var bolusRecoveryAttempt: ManualBolusRecovery.Attempt?
-
-    /// While there is something to show. A snapshot for the same reason as `bolusRecoveryAttempt`.
-    private var eveningWatchCard: EveningWatchCardContent?
 
     /// The low watch's open suggestion, a snapshot for the same reason.
     private var lowWatchSuggestion: LowWatchAction?
@@ -1452,8 +1456,6 @@ final class StatusTableViewController: LoopChartsTableViewController {
         switch Section(rawValue: section)! {
         case .bolusRecovery:
             return bolusRecoveryAttempt != nil ? 1 : 0
-        case .eveningWatch:
-            return eveningWatchCard != nil ? 1 : 0
         case .lowWatch:
             return lowWatchSuggestion != nil ? 1 : 0
         case .alertWarning:
@@ -1703,28 +1705,6 @@ final class StatusTableViewController: LoopChartsTableViewController {
         }
     }
 
-    /// The evening watch: an open suggestion with its buttons, or what it has done tonight.
-    private class EveningWatchCell: UITableViewCell {
-        func configure(card: EveningWatchCardContent, onReview: @escaping (EveningWatchAction) -> Void, onDecline: @escaping (EveningWatchAction) -> Void) {
-            selectionStyle = .none
-            backgroundColor = .clear
-            if #available(iOS 16.0, *) {
-                contentConfiguration = UIHostingConfiguration {
-                    EveningWatchCard(card: card, onReview: onReview, onDecline: onDecline)
-                        .padding(.vertical, 12)
-                        .padding(.horizontal)
-                        .background(CardBackground())
-                }
-                .margins(.horizontal, HomeLayout.horizontalMargin)
-                .margins(.vertical, HomeLayout.verticalMargin)
-            } else {
-                var content = defaultContentConfiguration()
-                content.text = card.open.map { EveningWatchText.suggestionTitle($0) + " " + EveningWatchText.reason($0) } ?? EveningWatchText.symbol + " " + EveningWatchText.name
-                contentConfiguration = content
-            }
-        }
-    }
-
     /// The low watch: an open suggestion of fast carbs with its buttons.
     private class LowWatchCell: UITableViewCell {
         func configure(action: LowWatchAction, onEnter: @escaping (LowWatchAction) -> Void, onDecline: @escaping (LowWatchAction) -> Void) {
@@ -1820,16 +1800,6 @@ final class StatusTableViewController: LoopChartsTableViewController {
                     action: action,
                     onEnter: { [weak self] action in self?.enterLowWatchCarbs(action.id) },
                     onDecline: { action in LowWatchManager.shared.decline(action.id) }
-                )
-            }
-            return cell
-        case .eveningWatch:
-            let cell = tableView.dequeueReusableCell(withIdentifier: EveningWatchCell.className, for: indexPath) as! EveningWatchCell
-            if let card = eveningWatchCard {
-                cell.configure(
-                    card: card,
-                    onReview: { [weak self] action in self?.reviewEveningWatchSuggestion(action.id) },
-                    onDecline: { action in EveningWatchManager.shared.decline(action.id) }
                 )
             }
             return cell
@@ -2085,7 +2055,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
                     cell.setSubtitleLabel(label: nil)
                 }
             }
-        case .hud, .status, .alertWarning, .bolusRecovery, .eveningWatch, .lowWatch:
+        case .hud, .status, .alertWarning, .bolusRecovery, .lowWatch:
             break
         }
     }
@@ -2113,8 +2083,8 @@ final class StatusTableViewController: LoopChartsTableViewController {
 
             switch chartRow {
             case .glucose:
-                // The main chart takes whatever the fixed-height rows leave, so
-                // a collapsed screen fills exactly once and never scrolls.
+                // The main chart takes whatever the rows down to the statistics leave, so they
+                // all fit above the toolbar. "Insulin & Carbohydrates" starts under it.
                 var remaining = availableSize
                 if shouldShowStatus {
                     remaining -= Self.statusRowEstimatedHeight
@@ -2123,15 +2093,14 @@ final class StatusTableViewController: LoopChartsTableViewController {
                     remaining -= Self.bannerRowEstimatedHeight
                 }
                 if let attempt = bolusRecoveryAttempt {
+                    // The banner sits under "Insulin & Carbohydrates", so both have to fit.
                     remaining -= BolusRecoveryBannerCell.estimatedHeight(for: attempt, width: tableView.bounds.width)
-                }
-                if let card = eveningWatchCard {
-                    remaining -= UIFontMetrics(forTextStyle: .body).scaledValue(for: card.isSuggestion ? Self.eveningWatchSuggestionRowEstimatedHeight : Self.eveningWatchRowEstimatedHeight)
+                    remaining -= fixedChartRowHeight(.detailsHeader)
                 }
                 if lowWatchSuggestion != nil {
                     remaining -= UIFontMetrics(forTextStyle: .body).scaledValue(for: Self.lowWatchRowEstimatedHeight)
                 }
-                for row in visibleChartRows where row != .glucose {
+                for row in visibleChartRows.prefix(while: { $0 != .detailsHeader }) where row != .glucose {
                     remaining -= fixedChartRowHeight(row)
                 }
                 // The card also holds its title with the span control and the small chart.
@@ -2145,7 +2114,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
             case .iob, .dose, .cob:
                 return max(106, 0.21 * availableSize)
             }
-        case .hud, .status, .alertWarning, .bolusRecovery, .eveningWatch, .lowWatch:
+        case .hud, .status, .alertWarning, .bolusRecovery, .lowWatch:
             return UITableView.automaticDimension
         }
     }
@@ -2155,7 +2124,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
         case .bolusRecovery:
             tableView.deselectRow(at: indexPath, animated: true)
             bolusRecoveryBannerTapped()
-        case .eveningWatch, .lowWatch:
+        case .lowWatch:
             tableView.deselectRow(at: indexPath, animated: true)
         case .alertWarning:
             if alertPermissionsChecker.showWarning {
@@ -2543,6 +2512,21 @@ final class StatusTableViewController: LoopChartsTableViewController {
     
     @IBAction func onSettingsTapped(_ sender: UIBarButtonItem) {
         presentSettings()
+    }
+
+    @objc private func presentWatches() {
+        let hostingController = UIHostingController(rootView: WatchesView(
+            onReview: { [weak self] action in
+                self?.dismiss(animated: true) { self?.reviewEveningWatchSuggestion(action.id) }
+            },
+            onEnter: { [weak self] action in
+                self?.dismiss(animated: true) { self?.enterLowWatchCarbs(action.id) }
+            },
+            onDone: { [weak self] in
+                self?.dismiss(animated: true)
+            }
+        ))
+        present(hostingController, animated: true)
     }
 
     @objc private func presentGlucoseInsight() {
