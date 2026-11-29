@@ -209,6 +209,8 @@ final class GlucoseInsightFeedbackInbox {
             case accept
             case dismiss
             case note
+            /// The set for the coming day (`text`: kindergarten, home or auto), or the sets on or off (on, off).
+            case day
         }
 
         var id: String

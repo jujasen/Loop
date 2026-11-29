@@ -198,15 +198,17 @@ enum InsightAnalysis {
     static let plainEpisode: TimeInterval = .hours(3)
     /// A kindergarten meal entered this close to its time belongs to it.
     static let slotMargin = 45
+    /// From this hour he is at home every day, so meals after it count as home meals.
+    static let homeFromHour = 17
 
     /// Parts of a home day, and of a kindergarten day outside its meals.
     static let homeSlots: [(id: String, name: String, hours: Range<Int>)] = [
         ("night", "Natt", 0..<5),
         ("breakfast", "Frokost", 5..<10),
         ("lunch", "Lunsj", 10..<13),
-        ("afternoon", "Ettermiddag", 13..<16),
-        ("dinner", "Middag", 16..<19),
-        ("evening", "Kveld", 19..<24),
+        ("afternoon", "Ettermiddag", 13..<17),
+        ("dinner", "Middag", 17..<20),
+        ("evening", "Kveld", 20..<24),
     ]
 
     static func mmol(_ mgdl: Double) -> Double { GlucoseInsight.mmol(mgdl) }
@@ -318,7 +320,7 @@ enum InsightAnalysis {
                 aboveSeconds += min(following.date.timeIntervalSince(reading.date), .minutes(10))
             }
 
-            let dayKind = kind(group.start)
+            let dayKind = calendar.component(.hour, from: group.start) >= homeFromHour ? .home : kind(group.start)
             let slot: (id: String, name: String)
             if dayKind == .kindergarten, let kindergarten = kindergartenSlot(group.start, profile: profile, calendar: calendar) {
                 slot = (kindergarten.id, kindergarten.name)
@@ -351,7 +353,7 @@ enum InsightAnalysis {
 
     // MARK: Slots
 
-    static func slotSummaries(_ episodes: [InsightMealEpisode], profile: InsightProfile, carbRatioAt: (Int) -> Double?, now: Date, calendar: Calendar) -> [InsightSlotSummary] {
+    static func slotSummaries(_ episodes: [InsightMealEpisode], profile: InsightProfile, carbRatioAt: (Int) -> Double?, carbRatioFor: ((InsightDayKind, Int) -> Double?)? = nil, now: Date, calendar: Calendar) -> [InsightSlotSummary] {
         let finished = episodes.filter { $0.end <= now }
         let order: [String] = profile.sortedMeals.map(\.id) + homeSlots.map(\.id)
         let grouped = Dictionary(grouping: finished) { "\($0.dayKind.rawValue)|\($0.slotID)" }
@@ -387,7 +389,7 @@ enum InsightAnalysis {
                 medianEndMmol: GlucoseInsight.median(perDay.compactMap(\.endMmol)).map(round1),
                 medianCarbsGrams: GlucoseInsight.median(perDay.map(\.carbsGrams)).map { $0.rounded() },
                 medianGramsPerUnit: GlucoseInsight.median(perDay.compactMap(\.gramsPerUnit)).map(round1),
-                settingGramsPerUnit: carbRatioAt(usualMinute),
+                settingGramsPerUnit: carbRatioFor.map { $0(first.dayKind, usualMinute) } ?? carbRatioAt(usualMinute),
                 endsAtNextMeal: perDay.filter(\.endIsNextMeal).count * 2 >= perDay.count,
                 recentEnds: perDay.suffix(10).map(\.endMmol),
                 firstHour: (minutes.min() ?? usualMinute) / 60,
@@ -439,18 +441,33 @@ enum InsightAnalysis {
 
     // MARK: Suggestions
 
-    /// Settings changes the slots bear out. Loop's schedules are the same every day, so a change
-    /// for kindergarten days is held back when home days at the same hours go low.
-    static func recommendations(slots: [InsightSlotSummary], nights: InsightNights?, carbRatioAt: (Int) -> Double?, basalAt: (Int) -> Double?) -> [GlucoseInsightSuggestion] {
+    /// Settings changes the slots bear out. With one schedule for every day, a change for
+    /// kindergarten days is held back when home days at the same hours go low. With a set for
+    /// each kind of day (`carbRatioFor`), each daytime slot is suggested for its own set, and a
+    /// slot from 17:00 for both, since the evening is the same in both.
+    static func recommendations(slots: [InsightSlotSummary], nights: InsightNights?, carbRatioAt: (Int) -> Double?, basalAt: (Int) -> Double?, carbRatioFor: ((InsightDayKind, Int) -> Double?)? = nil) -> [GlucoseInsightSuggestion] {
         var result: [GlucoseInsightSuggestion] = []
 
         for slot in slots where slot.days >= minimumSlotDays {
-            let startHour = slot.firstHour
-            let endHour = min(24, slot.lastHour + 1)
-            guard startHour < endHour, let current = carbRatioAt((startHour + endHour) * 30), current > 0 else { continue }
+            var startHour = slot.firstHour
+            var endHour = min(24, slot.lastHour + 1)
+            let set: InsightDayKind?
+            if carbRatioFor != nil {
+                if startHour < homeFromHour {
+                    set = slot.dayKind
+                    startHour = max(startHour, Int(DayProfileSettings.dayStart / 3600))
+                    endHour = min(endHour, homeFromHour)
+                } else {
+                    set = nil
+                }
+            } else {
+                set = nil
+            }
+            let minute = (startHour + endHour) * 30
+            guard startHour < endHour, let current = set.flatMap({ kind in carbRatioFor?(kind, minute) }) ?? carbRatioAt(minute), current > 0 else { continue }
             let share = Double(slot.endHighDays) / Double(slot.days)
             let lowShare = Double(slot.lowDays) / Double(slot.days)
-            let otherDays = slots.filter { $0.dayKind != slot.dayKind && $0.firstHour < endHour && $0.lastHour + 1 > startHour }
+            let otherDays = set != nil ? [] : slots.filter { $0.dayKind != slot.dayKind && $0.firstHour < endHour && $0.lastHour + 1 > startHour }
             let otherLows = otherDays.map(\.lowDays).reduce(0, +)
             let endsAt = slot.endsAtNextMeal ? "ved neste måltid" : "3 timer etter"
             let kind = slot.dayKind == .kindergarten ? "barnehagedager" : "hjemmedager"
@@ -459,12 +476,12 @@ enum InsightAnalysis {
                 let proposed = GlucoseInsight.rounded(current * (share >= 0.7 ? 0.85 : 0.9), for: .carbRatio)
                 guard proposed < current else { continue }
                 let reason = "\(slot.slotName) på \(kind): over 10 \(endsAt) \(slot.endHighDays) av \(slot.days) dager (median \(text(slot.medianEndMmol))), lavt \(slot.lowDays) av \(slot.days)."
-                result.append(suggestion(.carbRatio, slot: slot, startHour: startHour, endHour: endHour, current: current, proposed: proposed, reason: reason, evidence: slot.endHighDays))
+                result.append(suggestion(.carbRatio, slot: slot, set: set, startHour: startHour, endHour: endHour, current: current, proposed: proposed, reason: reason, evidence: slot.endHighDays))
             } else if lowShare >= 0.3, slot.lowDays >= 3, slot.endHighDays <= 1 {
                 let proposed = GlucoseInsight.rounded(current * 1.1, for: .carbRatio)
                 guard proposed > current else { continue }
                 let reason = "\(slot.slotName) på \(kind): under 3,9 før neste måltid \(slot.lowDays) av \(slot.days) dager, høyt bare \(slot.endHighDays)."
-                result.append(suggestion(.carbRatio, slot: slot, startHour: startHour, endHour: endHour, current: current, proposed: proposed, reason: reason, evidence: slot.lowDays))
+                result.append(suggestion(.carbRatio, slot: slot, set: set, startHour: startHour, endHour: endHour, current: current, proposed: proposed, reason: reason, evidence: slot.lowDays))
             }
         }
 
@@ -488,8 +505,8 @@ enum InsightAnalysis {
         return result
     }
 
-    private static func suggestion(_ setting: GlucoseInsightSuggestion.Setting, slot: InsightSlotSummary, startHour: Int, endHour: Int, current: Double, proposed: Double, reason: String, evidence: Int) -> GlucoseInsightSuggestion {
-        GlucoseInsightSuggestion(setting: setting, daypart: slot.slotName, startHour: startHour, endHour: endHour, current: current, proposed: proposed, reason: reason, evidenceDays: evidence)
+    private static func suggestion(_ setting: GlucoseInsightSuggestion.Setting, slot: InsightSlotSummary, set: InsightDayKind?, startHour: Int, endHour: Int, current: Double, proposed: Double, reason: String, evidence: Int) -> GlucoseInsightSuggestion {
+        GlucoseInsightSuggestion(setting: setting, daypart: slot.slotName, startHour: startHour, endHour: endHour, current: current, proposed: proposed, reason: reason, evidenceDays: evidence, dayKind: set)
     }
 
     static func text(_ mmol: Double?) -> String {
@@ -500,15 +517,29 @@ enum InsightAnalysis {
 
     /// `carbRatioSince` and `basalSince`: when the setting was last changed. Suggestions only count
     /// the days after, so a change is not followed by another one on the strength of the old days.
-    static func report(history: NightscoutHistory, profile: InsightProfile, carbRatioAt: @escaping (Int) -> Double?, basalAt: @escaping (Int) -> Double?, carbRatioSince: Date? = nil, basalSince: Date? = nil, now: Date, calendar: Calendar = .current) -> InsightAnalysisReport {
+    /// The two sets, when Loop keeps one for kindergarten days and one for home days.
+    struct DaySets {
+        var carbRatioAt: (InsightDayKind, Int) -> Double?
+        /// When each set's carb ratio was last changed; evening meals count as home meals.
+        var carbRatioSince: [InsightDayKind: Date]
+    }
+
+    static func report(history: NightscoutHistory, profile: InsightProfile, carbRatioAt: @escaping (Int) -> Double?, basalAt: @escaping (Int) -> Double?, carbRatioSince: Date? = nil, basalSince: Date? = nil, daySets: DaySets? = nil, now: Date, calendar: Calendar = .current) -> InsightAnalysisReport {
         let start = calendar.startOfDay(for: now.addingTimeInterval(-.hours(24 * Double(days))))
         let all = episodes(history: history, profile: profile, from: start, now: now, calendar: calendar)
-        let slots = slotSummaries(all, profile: profile, carbRatioAt: carbRatioAt, now: now, calendar: calendar)
+        let slots = slotSummaries(all, profile: profile, carbRatioAt: carbRatioAt, carbRatioFor: daySets?.carbRatioAt, now: now, calendar: calendar)
+        let suggestionSlots: [InsightSlotSummary]
+        if let daySets {
+            let counted = all.filter { episode in daySets.carbRatioSince[episode.dayKind].map { episode.date >= $0 } ?? true }
+            suggestionSlots = slotSummaries(counted, profile: profile, carbRatioAt: carbRatioAt, carbRatioFor: daySets.carbRatioAt, now: now, calendar: calendar)
+        } else {
+            suggestionSlots = carbRatioSince.map { since in slotSummaries(all.filter { $0.date >= since }, profile: profile, carbRatioAt: carbRatioAt, now: now, calendar: calendar) } ?? slots
+        }
         let nights = nights(glucose: history.glucose.filter { $0.date >= start }, treatments: history.treatments.filter { $0.date >= start }, now: now, calendar: calendar)
         let byDay = Dictionary(grouping: all) { calendar.startOfDay(for: $0.date) }
         let today = calendar.startOfDay(for: now)
         let past = byDay.filter { $0.key < today }
-        let todayKind = all.last { calendar.isDate($0.date, inSameDayAs: now) }?.dayKind
+        let todayKind = all.first { calendar.isDate($0.date, inSameDayAs: now) && calendar.component(.hour, from: $0.date) < homeFromHour }?.dayKind
             ?? (isKindergartenWeekday(now, profile: profile, calendar: calendar) ? .kindergarten : .home)
 
         return InsightAnalysisReport(
@@ -521,10 +552,11 @@ enum InsightAnalysis {
             bolusTiming: bolusTiming(all, treatments: history.treatments.filter { $0.date >= start }),
             nights: nights,
             recommendations: recommendations(
-                slots: carbRatioSince.map { since in slotSummaries(all.filter { $0.date >= since }, profile: profile, carbRatioAt: carbRatioAt, now: now, calendar: calendar) } ?? slots,
+                slots: suggestionSlots,
                 nights: basalSince.map { since in Self.nights(glucose: history.glucose.filter { $0.date >= max(start, since) }, treatments: history.treatments.filter { $0.date >= start }, now: now, calendar: calendar) } ?? nights,
                 carbRatioAt: carbRatioAt,
-                basalAt: basalAt
+                basalAt: basalAt,
+                carbRatioFor: daySets?.carbRatioAt
             ),
             todayMeals: all.filter { calendar.isDate($0.date, inSameDayAs: now) }
         )

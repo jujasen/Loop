@@ -12,6 +12,7 @@ import SwiftUI
 
 struct GlucoseInsightView: View {
     @ObservedObject var manager: GlucoseInsightManager
+    @ObservedObject private var daySets = DayProfileManager.shared
     /// Off only for looking at made-up numbers.
     var refreshOnAppear = true
     @Environment(\.dismiss) private var dismiss
@@ -48,6 +49,7 @@ struct GlucoseInsightView: View {
                 if !suggestions.isEmpty {
                     suggestionsSection(suggestions)
                 }
+                DayProfilesSection(manager: daySets)
                 accuracySection
                 aboutSection
                 updateSection
@@ -278,6 +280,7 @@ struct GlucoseInsightView: View {
             ForEach(suggestions, id: \.self) { suggestion in
                 SuggestionRow(
                     suggestion: suggestion,
+                    setLabel: setLabel(suggestion),
                     isDone: suggestion.state == .done,
                     activation: manager.activation(for: suggestion),
                     canActivate: manager.preview(suggestion) != nil,
@@ -306,6 +309,12 @@ struct GlucoseInsightView: View {
         }
     }
 
+    /// Which set a suggestion is for, when Loop keeps two.
+    private func setLabel(_ suggestion: GlucoseInsightSuggestion) -> String? {
+        guard daySets.isEnabled else { return nil }
+        return suggestion.dayKind?.setName ?? String(localized: "Both sets", comment: "Glucose insight: a suggestion for the evening or night, which both sets share")
+    }
+
     private func run(_ suggestion: GlucoseInsightSuggestion, _ action: @escaping () async throws -> Void) {
         working = suggestion
         failures[suggestion] = nil
@@ -324,8 +333,18 @@ struct GlucoseInsightView: View {
         let lines = changes.map { change in
             "\(clock(change.start))–\(clock(change.end)):  \(SuggestionRow.value(change.from, suggestion.setting)) → \(SuggestionRow.value(change.to, suggestion.setting)) \(SuggestionRow.unit(suggestion.setting))"
         }
-        let intro = String(format: NSLocalizedString("%@ in Loop's settings changes like this:", comment: "Glucose insight: the confirmation before turning on a suggestion, followed by the changes (1: setting name)"), SuggestionRow.title(suggestion.setting))
-        let outro = String(localized: "Loop uses it from the next loop. You can undo it here as long as no one has changed the setting since.", comment: "Glucose insight: after the changes in the confirmation before turning on a suggestion")
+        var intro = String(format: NSLocalizedString("%@ in Loop's settings changes like this:", comment: "Glucose insight: the confirmation before turning on a suggestion, followed by the changes (1: setting name)"), SuggestionRow.title(suggestion.setting))
+        var outro = String(localized: "Loop uses it from the next loop. You can undo it here as long as no one has changed the setting since.", comment: "Glucose insight: after the changes in the confirmation before turning on a suggestion")
+        if daySets.isEnabled {
+            if let set = suggestion.dayKind {
+                intro = String(format: NSLocalizedString("%1$@ in the %2$@ set changes like this:", comment: "Glucose insight: the confirmation before turning on a suggestion for one of the two sets (1: setting name, 2: set name)"), SuggestionRow.title(suggestion.setting), set.setName)
+                if set != daySets.state.active {
+                    outro = String(localized: "Loop uses it the next time this set is in use. You can undo it here as long as no one has changed the setting since.", comment: "Glucose insight: after the changes when the suggestion is for the set not in use")
+                }
+            } else {
+                intro = String(format: NSLocalizedString("%@ in both sets changes like this:", comment: "Glucose insight: the confirmation before turning on a suggestion for the evening or night, which both sets share (1: setting name)"), SuggestionRow.title(suggestion.setting))
+            }
+        }
         return ([intro, ""] + lines + ["", outro]).joined(separator: "\n")
     }
 
@@ -818,6 +837,8 @@ struct InsightProfileView: View {
 
 private struct SuggestionRow: View {
     let suggestion: GlucoseInsightSuggestion
+    /// The set it is for, when Loop keeps two.
+    var setLabel: String? = nil
     /// The setting already has the proposed value (changed by hand, or from LoopFollow).
     var isDone = false
     let activation: GlucoseInsightActivation?
@@ -829,6 +850,11 @@ private struct SuggestionRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if let setLabel {
+                Text(verbatim: setLabel)
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.secondary)
+            }
             HStack(alignment: .firstTextBaseline) {
                 Text(verbatim: "\(Self.title(suggestion.setting)) \(String(format: "%02d", suggestion.startHour))–\(String(format: "%02d", suggestion.endHour))")
                     .font(.subheadline.weight(.semibold))

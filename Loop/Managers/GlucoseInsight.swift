@@ -180,6 +180,9 @@ struct GlucoseInsightSuggestion: Codable, Hashable {
     var reason: String
     /// The days the pattern behind it was seen on, in the last two weeks.
     var evidenceDays: Int
+    /// The set it is for when Loop keeps one for kindergarten days and one for home days; nil for
+    /// Loop's settings, or for both sets when it is about the evening or night, which they share.
+    var dayKind: InsightDayKind? = nil
     /// How the setting is now, worked out when the insight is shown or shared (see
     /// `GlucoseInsight.state(of:therapy:)`); nil in what the model wrote.
     var state: State? = nil
@@ -264,6 +267,8 @@ struct GlucoseInsightStatus: Codable, Equatable {
     var assessment: InsightNowAssessment? = nil
     var accuracy: InsightAccuracy? = nil
     var profile: InsightProfile? = nil
+    /// Since 29 November 2026: the set for kindergarten days and the one for home days.
+    var dayProfiles: DayProfilesShared? = nil
 }
 
 // MARK: - Working it out
@@ -860,6 +865,7 @@ struct GlucoseInsightActivation: Codable, Equatable {
             && self.suggestion.daypart == suggestion.daypart
             && self.suggestion.current == suggestion.current
             && self.suggestion.proposed == suggestion.proposed
+            && self.suggestion.dayKind == suggestion.dayKind
     }
 }
 

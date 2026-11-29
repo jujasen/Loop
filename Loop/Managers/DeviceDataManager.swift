@@ -479,6 +479,16 @@ final class DeviceDataManager {
                     try await self.servicesManager.applyTherapySettings(change)
                 }
             )
+            DayProfileManager.shared.onChange = { GlucoseInsightManager.shared.shareDayProfiles() }
+            DayProfileManager.shared.onEnabledChange = { GlucoseInsightManager.shared.updateProfile(GlucoseInsightManager.shared.profile) }
+            DayProfileManager.shared.start(
+                settings: { loopManager.settings },
+                apply: { [weak self] change in
+                    guard let self else { throw GlucoseInsightActivationError.unavailable }
+                    try await self.servicesManager.applyTherapySettings(change)
+                },
+                weekdays: { GlucoseInsightManager.shared.profile.kindergartenWeekdays }
+            )
         }
         LoopNow.provider = { [weak self] in await self?.loopNow() }
         ManualDoseLogNightscout.start()

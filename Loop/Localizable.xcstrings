@@ -49519,6 +49519,204 @@
           }
         }
       }
+    },
+    "Keep one set of carb ratio, insulin sensitivity and basal rate for kindergarten days and one for home days. Only 06–17 can differ: from 17:00 both sets are the same. Both start as a copy of the settings now." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ha ett sett med karbofaktor, insulinfølsomhet og basal for barnehagedager og ett for hjemmedager. Bare 06–17 kan være ulikt. Fra 17:00 er settene like. Begge starter som en kopi av innstillingene nå."
+          }
+        }
+      }
+    },
+    "Turn On Two Sets" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slå på to sett"
+          }
+        }
+      }
+    },
+    "Kindergarten and Home Settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Innstillinger for barnehage og hjemme"
+          }
+        }
+      }
+    },
+    "Loop changes to the set for the next day at 17:00, by the kindergarten days under About Him. The numbers in a set only change when someone changes them: in Loop's settings, from LoopFollow, or with a suggestion below." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop bytter til settet for neste dag kl. 17, etter barnehagedagene under «Om ham». Tallene i et sett endres bare når noen endrer dem: i Loops innstillinger, fra LoopFollow eller med et forslag."
+          }
+        }
+      }
+    },
+    "Use One Set?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bruke ett sett?"
+          }
+        }
+      }
+    },
+    "Use One Set" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bruk ett sett"
+          }
+        }
+      }
+    },
+    "Loop keeps the settings in use now. The other set is forgotten." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop beholder innstillingene som er i bruk nå. Det andre settet slettes."
+          }
+        }
+      }
+    },
+    "In use now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I bruk nå"
+          }
+        }
+      }
+    },
+    "Chosen; the weekday says %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valgt. Etter ukedagen skulle det vært %@."
+          }
+        }
+      }
+    },
+    "Follow Weekday" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Følg ukedagen"
+          }
+        }
+      }
+    },
+    "Could not change set: %@. Loop tries again in ten minutes." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klarte ikke å bytte sett: %@. Loop prøver igjen om ti minutter."
+          }
+        }
+      }
+    },
+    "Changes to %@ after the next loop." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bytter til %@ etter neste runde."
+          }
+        }
+      }
+    },
+    "06–17" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "06–17"
+          }
+        }
+      }
+    },
+    "Both sets" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Begge sett"
+          }
+        }
+      }
+    },
+    "%1$@ in the %2$@ set changes like this:" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ i settet %2$@ endres slik:"
+          }
+        }
+      }
+    },
+    "Loop uses it the next time this set is in use. You can undo it here as long as no one has changed the setting since." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop bruker det neste gang settet er i bruk. Du kan angre her så lenge ingen har endret innstillingen siden."
+          }
+        }
+      }
+    },
+    "%@ in both sets changes like this:" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ i begge settene endres slik:"
+          }
+        }
+      }
+    },
+    "Tomorrow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I morgen"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

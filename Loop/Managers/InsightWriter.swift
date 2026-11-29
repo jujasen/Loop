@@ -115,6 +115,8 @@ struct InsightWriter {
             var proposed: Double
             var reason: String
             var stateNow: String
+            /// "barnehage", "hjemme" or "begge" with two sets; nil with one.
+            var forSet: String? = nil
         }
 
         struct BolusTiming: Encodable {
@@ -140,6 +142,8 @@ struct InsightWriter {
 
         var localTime: String
         var todayIs: String
+        /// How Loop's settings are kept: one set, or one for kindergarten days and one for home days.
+        var settingsSets: String? = nil
         var profile: Profile
         var kindergartenDaysSeen: Int
         var homeDaysSeen: Int
@@ -156,7 +160,7 @@ struct InsightWriter {
         var familyFeedback: [Feedback]
     }
 
-    static func input(analysis: InsightAnalysisReport, profile: InsightProfile, longTerm: GlucoseInsightLongTerm?, today: GlucoseInsightToday?, recommendations: [GlucoseInsightSuggestion], assessment: InsightNowAssessment?, accuracy: InsightAccuracy?, feedback: [InsightFeedbackNote], now: Date) -> Input {
+    static func input(analysis: InsightAnalysisReport, profile: InsightProfile, longTerm: GlucoseInsightLongTerm?, today: GlucoseInsightToday?, recommendations: [GlucoseInsightSuggestion], assessment: InsightNowAssessment?, accuracy: InsightAccuracy?, feedback: [InsightFeedbackNote], daySetInUse: InsightDayKind? = nil, now: Date) -> Input {
         let weekdayNames = ["", "søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"]
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "nb_NO")
@@ -165,6 +169,7 @@ struct InsightWriter {
         return Input(
             localTime: GlucoseInsightWriter.localTime(now),
             todayIs: analysis.todayKind == .kindergarten ? "barnehagedag" : "hjemmedag",
+            settingsSets: daySetInUse.map { "To sett i Loop: barnehage og hjemme. 06–17 kan være ulike, 17–06 er like i begge. I bruk nå: \($0 == .kindergarten ? "barnehage" : "hjemme")." },
             profile: Input.Profile(
                 kindergartenDays: profile.kindergartenWeekdays.sorted { ($0 + 5) % 7 < ($1 + 5) % 7 }.compactMap { (1...7).contains($0) ? weekdayNames[$0] : nil },
                 kindergartenMeals: profile.sortedMeals.map { "\($0.name) \(InsightAnalysis.clock($0.minuteOfDay))" },
@@ -203,7 +208,8 @@ struct InsightWriter {
                     current: $0.current,
                     proposed: $0.proposed,
                     reason: $0.reason,
-                    stateNow: $0.state?.rawValue ?? "open"
+                    stateNow: $0.state?.rawValue ?? "open",
+                    forSet: daySetInUse == nil ? nil : ($0.dayKind == .kindergarten ? "barnehage" : $0.dayKind == .home ? "hjemme" : "begge")
                 )
             },
             todayMeals: analysis.todayMeals.map {
@@ -305,7 +311,8 @@ struct InsightWriter {
         - slots: hvert måltid over de siste tre ukene, delt i barnehagedager og hjemmedager. På barnehagedager kommer måltidene til faste tider, så hvert måltid følges til neste måltid starter (ends_at). end_high_days: dager over 10 ved slutten. low_days: dager under 3,9 før slutten. last_days_end_mmol: blodsukker ved slutten, en per dag, eldste først. median_grams_per_unit_given: karbo per enhet som faktisk ble gitt, mot carb_ratio_setting i Loop.
         - nights: netter uten mat (00:30 til 05:30).
         - bolus_timing: hvor mange matføringer som fikk bolus idet maten ble lagt inn, og måltider med sen bolus.
-        - recommendations: innstillingsendringer appen selv har funnet støtte for i dagene over. Du kan forklare dem, men aldri foreslå andre innstillingsendringer enn disse.
+        - recommendations: innstillingsendringer appen selv har funnet støtte for i dagene over. Du kan forklare dem, men aldri foreslå andre innstillingsendringer enn disse. for_set sier hvilket sett endringen gjelder.
+        - settings_sets: når Loop har ett sett innstillinger for barnehagedager og ett for hjemmedager. Da kan dagtiden være ulik, så et mønster på barnehagedager og et motsatt på hjemmedager er ikke lenger en konflikt.
         - today, today_meals, recent_days (14 dager) og weeks (4 uker).
         - now_assessment: det appen viser om situasjonen akkurat nå. Den har du ikke ansvar for.
         - assessment_accuracy og family_feedback: hvordan appens vurderinger har truffet, og hva familien har sagt om det du og appen har skrevet. Har familien sagt at noe er feil eller unyttig, skal du ikke gjenta det.

@@ -157,7 +157,7 @@ final class GlucoseInsightManager: ObservableObject {
     /// How the setting stands against the suggestion now, read from the schedule in the middle
     /// of the suggestion's hours.
     private func state(of suggestion: GlucoseInsightSuggestion) -> GlucoseInsightSuggestion.State? {
-        guard let items = scheduleItems(for: suggestion.setting)?.sorted(by: { $0.startTime < $1.startTime }), let first = items.first else { return nil }
+        guard let items = scheduleItems(for: suggestion.setting, set: suggestion.dayKind)?.sorted(by: { $0.startTime < $1.startTime }), let first = items.first else { return nil }
         let middle = TimeInterval((suggestion.startHour + suggestion.endHour) * 1800)
         let now = items.last { $0.startTime <= middle }?.value ?? first.value
         let step: Double
@@ -184,7 +184,13 @@ final class GlucoseInsightManager: ObservableObject {
         shared.longTermText?.suggestions = suggestions
         shared.analysis?.recommendations = suggestions
         shared.profile = profile
+        shared.dayProfiles = DayProfileManager.shared.shared()
         return shared
+    }
+
+    /// Shares the sets with LoopFollow when they change (a new set in use, a choice, a change in a set).
+    func shareDayProfiles() {
+        uploader.upload(statusToShare(status), aiEnabled: aiEnabled, usage: defaults.aiUsage(on: Date()))
     }
 
     /// LoopFollow asks for a fresh look by putting an «Insight Refresh» treatment in Nightscout.
@@ -241,6 +247,7 @@ final class GlucoseInsightManager: ObservableObject {
                 assessment: status.assessment,
                 accuracy: status.accuracy,
                 feedback: defaults.insightFeedback,
+                daySetInUse: DayProfileManager.shared.isEnabled ? DayProfileManager.shared.state.active : nil,
                 now: now
             )
             let result = try await InsightWriter(chat: chat).write(input, deep: deep, now: now)
@@ -280,8 +287,19 @@ final class GlucoseInsightManager: ObservableObject {
         let basalAt: (Int) -> Double? = { minute in settings?.basalRateSchedule?.value(at: startOfDay.addingTimeInterval(TimeInterval(minute * 60))) }
         let seen = noteSettingsChanges(now: now)
         let profile = self.profile
-        let analysis = await Task.detached(priority: .utility) {
-            (InsightAnalysis.report(history: history, profile: profile, carbRatioAt: carbRatioAt, basalAt: basalAt, carbRatioSince: seen.carbRatioSince, basalSince: seen.basalSince, now: now),
+        var daySets: InsightAnalysis.DaySets?
+        if DayProfileManager.shared.isEnabled {
+            let sets: [InsightDayKind: DayProfileSettings] = [
+                .kindergarten: DayProfileManager.shared.settings(for: .kindergarten),
+                .home: DayProfileManager.shared.settings(for: .home),
+            ].compactMapValues { $0 }
+            daySets = InsightAnalysis.DaySets(
+                carbRatioAt: { kind, minute in sets[kind].flatMap { DayProfileSettings.value(at: TimeInterval(minute * 60), in: $0.carbRatio) } },
+                carbRatioSince: [.kindergarten: seen.kindergartenCarbRatioSince, .home: seen.homeCarbRatioSince].compactMapValues { $0 }
+            )
+        }
+        let analysis = await Task.detached(priority: .utility) { [daySets] in
+            (InsightAnalysis.report(history: history, profile: profile, carbRatioAt: carbRatioAt, basalAt: basalAt, carbRatioSince: seen.carbRatioSince, basalSince: seen.basalSince, daySets: daySets, now: now),
              InsightMoments.moments(history: history))
         }.value
         status.analysis = analysis.0
@@ -304,7 +322,29 @@ final class GlucoseInsightManager: ObservableObject {
     private func noteSettingsChanges(now: Date) -> InsightSettingsSeen {
         var seen = defaults.insightSettingsSeen
         let carbRatio = scheduleItems(for: .carbRatio)?.map(GlucoseInsightActivation.Item.init) ?? []
-        let basal = scheduleItems(for: .basalRate)?.map(GlucoseInsightActivation.Item.init) ?? []
+        var basal = scheduleItems(for: .basalRate)?.map(GlucoseInsightActivation.Item.init) ?? []
+        let days = DayProfileManager.shared
+        if days.isEnabled {
+            // Loop's settings change with the set every day: each set is followed on its own, and
+            // the basal rate only for the evening and night, which the nights are read from.
+            for kind in [InsightDayKind.kindergarten, .home] {
+                guard let items = days.settings(for: kind)?.carbRatio else { continue }
+                let known = kind == .kindergarten ? seen.kindergartenCarbRatio : seen.homeCarbRatio
+                if items != known {
+                    if !known.isEmpty {
+                        if kind == .kindergarten { seen.kindergartenCarbRatioSince = now } else { seen.homeCarbRatioSince = now }
+                    }
+                    if kind == .kindergarten { seen.kindergartenCarbRatio = items } else { seen.homeCarbRatio = items }
+                }
+            }
+            basal = DayProfileSettings.merged(day: [GlucoseInsightActivation.Item(start: 0, value: 0)], rest: basal)
+            if !basal.isEmpty, basal != seen.basal {
+                if !seen.basal.isEmpty { seen.basalSince = now }
+                seen.basal = basal
+            }
+            defaults.insightSettingsSeen = seen
+            return seen
+        }
         if !carbRatio.isEmpty, carbRatio != seen.carbRatio {
             if !seen.carbRatio.isEmpty { seen.carbRatioSince = now }
             seen.carbRatio = carbRatio
@@ -395,6 +435,18 @@ final class GlucoseInsightManager: ObservableObject {
             if let note = profile.proposed.first(where: { $0.id == message.target }) { acceptLearned(note) }
         case .dismiss:
             if let note = profile.proposed.first(where: { $0.id == message.target }) { dismissLearned(note) }
+        case .day:
+            Task {
+                switch message.text {
+                case "kindergarten": await DayProfileManager.shared.choose(.kindergarten)
+                case "home": await DayProfileManager.shared.choose(.home)
+                case "auto": await DayProfileManager.shared.choose(nil)
+                case "on": if !DayProfileManager.shared.isEnabled { await DayProfileManager.shared.enable() }
+                case "off": DayProfileManager.shared.disable()
+                default: break
+                }
+                self.shareDayProfiles()
+            }
         case .note:
             guard let text = message.text, !profile.notes.contains(where: { $0.text == text }) else { return }
             var profile = self.profile
@@ -643,7 +695,11 @@ enum GlucoseInsightActivationError: LocalizedError {
 
 extension GlucoseInsightManager {
     /// The setting's schedule now, in the suggestion's unit (g/U, mmol/L/U or U/h).
-    func scheduleItems(for setting: GlucoseInsightSuggestion.Setting) -> [RepeatingScheduleValue<Double>]? {
+    func scheduleItems(for setting: GlucoseInsightSuggestion.Setting, set: InsightDayKind? = nil) -> [RepeatingScheduleValue<Double>]? {
+        let days = DayProfileManager.shared
+        if days.isEnabled, let set, set != days.state.active {
+            return days.settings(for: set)?.items(for: setting).map(\.scheduleValue)
+        }
         guard let settings = settings() else { return nil }
         switch setting {
         case .carbRatio:
@@ -661,28 +717,27 @@ extension GlucoseInsightManager {
 
     /// What turning the suggestion on would change, or nil when it would change nothing.
     func preview(_ suggestion: GlucoseInsightSuggestion) -> [GlucoseInsightScheduleChange]? {
-        scheduleItems(for: suggestion.setting).flatMap { GlucoseInsight.applying(suggestion, to: $0)?.changes }
+        scheduleItems(for: suggestion.setting, set: suggestion.dayKind).flatMap { GlucoseInsight.applying(suggestion, to: $0)?.changes }
     }
 
     /// The last time this suggestion was turned on, while that is still how the setting is.
     func activation(for suggestion: GlucoseInsightSuggestion) -> GlucoseInsightActivation? {
         guard let activation = activations.last(where: { $0.matches(suggestion) }),
-              let items = scheduleItems(for: suggestion.setting),
+              let items = scheduleItems(for: suggestion.setting, set: suggestion.dayKind),
               items.map(GlucoseInsightActivation.Item.init) == activation.newItems
         else { return nil }
         return activation
     }
 
     func activate(_ suggestion: GlucoseInsightSuggestion) async throws {
-        guard let applyChange else { throw GlucoseInsightActivationError.unavailable }
-        guard let items = scheduleItems(for: suggestion.setting) else { throw GlucoseInsightActivationError.noSchedule }
+        guard let items = scheduleItems(for: suggestion.setting, set: suggestion.dayKind) else { throw GlucoseInsightActivationError.noSchedule }
         guard let result = GlucoseInsight.applying(suggestion, to: items) else { throw GlucoseInsightActivationError.nothingToChange }
 
-        try await applyChange(try Self.change(for: suggestion.setting, items: result.items))
+        try await save(result.items, for: suggestion.setting, set: suggestion.dayKind)
         log.default("Turned on insight suggestion: %{public}@", String(describing: suggestion))
         // As saved, if Loop has it already (the pump may round a basal rate), otherwise as sent.
         let previous = items.map(GlucoseInsightActivation.Item.init)
-        let saved = scheduleItems(for: suggestion.setting)?.map(GlucoseInsightActivation.Item.init)
+        let saved = scheduleItems(for: suggestion.setting, set: suggestion.dayKind)?.map(GlucoseInsightActivation.Item.init)
         let activation = GlucoseInsightActivation(
             suggestion: suggestion,
             date: Date(),
@@ -695,15 +750,28 @@ extension GlucoseInsightManager {
 
     /// Puts the schedule back as it was, if no one has changed it since.
     func undo(_ activation: GlucoseInsightActivation) async throws {
-        guard let applyChange else { throw GlucoseInsightActivationError.unavailable }
-        guard let items = scheduleItems(for: activation.suggestion.setting),
+        guard let items = scheduleItems(for: activation.suggestion.setting, set: activation.suggestion.dayKind),
               items.map(GlucoseInsightActivation.Item.init) == activation.newItems
         else { throw GlucoseInsightActivationError.changedSince }
 
-        try await applyChange(try Self.change(for: activation.suggestion.setting, items: activation.previousItems.map(\.scheduleValue)))
+        try await save(activation.previousItems.map(\.scheduleValue), for: activation.suggestion.setting, set: activation.suggestion.dayKind)
         log.default("Undid insight suggestion: %{public}@", String(describing: activation.suggestion))
         activations.removeAll { $0 == activation }
         defaults.glucoseInsightActivations = activations
+    }
+
+    /// Saves a schedule: in Loop's settings, or in the set not in use now. A change to the
+    /// evening or night goes to both sets, since they share it.
+    private func save(_ items: [RepeatingScheduleValue<Double>], for setting: GlucoseInsightSuggestion.Setting, set: InsightDayKind?) async throws {
+        let days = DayProfileManager.shared
+        if days.isEnabled, let set, set != days.state.active {
+            guard let stored = days.settings(for: set) else { throw GlucoseInsightActivationError.noSchedule }
+            days.store(stored.replacing(setting, with: items.map(GlucoseInsightActivation.Item.init)), for: set)
+            return
+        }
+        guard let applyChange else { throw GlucoseInsightActivationError.unavailable }
+        try await applyChange(try Self.change(for: setting, items: items))
+        days.syncShared()
     }
 
     nonisolated static func change(for setting: GlucoseInsightSuggestion.Setting, items: [RepeatingScheduleValue<Double>]) throws -> RemoteTherapySettingsChange {
@@ -1005,6 +1073,11 @@ struct GlucoseInsightWriter {
 struct InsightSettingsSeen: Codable, Equatable {
     var carbRatio: [GlucoseInsightActivation.Item] = []
     var carbRatioSince: Date?
+    /// With a set for each kind of day.
+    var kindergartenCarbRatio: [GlucoseInsightActivation.Item] = []
+    var kindergartenCarbRatioSince: Date?
+    var homeCarbRatio: [GlucoseInsightActivation.Item] = []
+    var homeCarbRatioSince: Date?
     var basal: [GlucoseInsightActivation.Item] = []
     var basalSince: Date?
 }
