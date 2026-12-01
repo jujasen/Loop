@@ -233,7 +233,7 @@ struct GlucoseInsightView: View {
             Section {
                 ForEach(kindergarten) { SlotRow(slot: $0) }
             } header: {
-                Text(String(format: NSLocalizedString("Kindergarten Days · %d", comment: "Insight: header of the meal patterns on kindergarten days (1: days)"), analysis.kindergartenDays))
+                Text(String(format: NSLocalizedString("Kindergarten Days: %1$d of the last %2$d", comment: "Insight: header of the meal patterns on kindergarten days (1: kindergarten days)(2: days looked at)"), analysis.kindergartenDays, analysis.days))
             } footer: {
                 Text("Each meal is followed until the next one starts. The dots are the last days, oldest first: glucose then, green under 10, orange over 10, red over 13.", comment: "Insight: how the meal patterns are read")
             }
@@ -248,7 +248,7 @@ struct GlucoseInsightView: View {
                     )
                 }
             } header: {
-                Text(String(format: NSLocalizedString("Home Days · %d", comment: "Insight: header of the meal patterns on home days (1: days)"), analysis.homeDays))
+                Text(String(format: NSLocalizedString("Home Days: %1$d of the last %2$d", comment: "Insight: header of the meal patterns on home days (1: home days)(2: days looked at)"), analysis.homeDays, analysis.days))
             }
         }
         Section {
