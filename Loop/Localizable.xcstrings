@@ -133,14 +133,14 @@
         }
       }
     },
-    "Kindergarten Days · %d" : {
-      "comment" : "Insight: header of the meal patterns on kindergarten days (1: days)",
+    "Kindergarten Days: %1$d of the last %2$d" : {
+      "comment" : "Insight: header of the meal patterns on kindergarten days (1: kindergarten days)(2: days looked at)",
       "extractionState" : "manual",
       "localizations" : {
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Barnehagedager · %d"
+            "value" : "Barnehagedager: %1$d av de siste %2$d"
           }
         }
       }
@@ -181,14 +181,14 @@
         }
       }
     },
-    "Home Days · %d" : {
-      "comment" : "Insight: header of the meal patterns on home days (1: days)",
+    "Home Days: %1$d of the last %2$d" : {
+      "comment" : "Insight: header of the meal patterns on home days (1: home days)(2: days looked at)",
       "extractionState" : "manual",
       "localizations" : {
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hjemmedager · %d"
+            "value" : "Hjemmedager: %1$d av de siste %2$d"
           }
         }
       }
