@@ -120,6 +120,24 @@ struct DayProfileSettings: Codable, Equatable {
         return result
     }
 
+    /// The first setting whose evening or night (17:00–06:00) is not `other`'s, or nil when they
+    /// all match. Values a hair apart (a unit converted and back) count as the same.
+    func sharedDiffers(from other: DayProfileSettings) -> GlucoseInsightSuggestion.Setting? {
+        let pairs: [(GlucoseInsightSuggestion.Setting, [Item], [Item])] = [
+            (.carbRatio, carbRatio, other.carbRatio),
+            (.insulinSensitivity, insulinSensitivityMmol, other.insulinSensitivityMmol),
+            (.basalRate, basalRate, other.basalRate),
+        ]
+        for (setting, mine, theirs) in pairs {
+            let times = Set([0, Self.dayEnd] + (mine + theirs).map(\.start)).filter { !Self.inDay($0) }
+            for time in times {
+                guard let a = Self.value(at: time, in: mine), let b = Self.value(at: time, in: theirs) else { continue }
+                if abs(a - b) > max(0.001, abs(b) * 0.005) { return setting }
+            }
+        }
+        return nil
+    }
+
     /// Whether the daytime differs from `other`'s.
     func dayDiffers(from other: DayProfileSettings) -> Bool {
         keepingDay(sharedFrom: other) != other
@@ -226,6 +244,31 @@ struct DayProfilesShared: Codable, Equatable {
     var home: Set?
     var dayStartHour = 6
     var dayEndHour = 17
+    /// Since 1 December 2026: LoopFollow may send a therapy-settings change for one set ("day-set").
+    var remoteEdit = true
+}
+
+enum DayProfileRemoteError: LocalizedError, Equatable {
+    case setsOff
+    case noSet
+    case sharedDiffers(GlucoseInsightSuggestion.Setting)
+
+    var errorDescription: String? {
+        switch self {
+        case .setsOff:
+            return String(localized: "Loop doesn't keep a set for kindergarten days and one for home days now, so nothing was changed.", comment: "Day sets: a change for one set from LoopFollow while the sets are off")
+        case .noSet:
+            return String(localized: "Loop has no settings for this set yet.", comment: "Day sets: a change from LoopFollow for a set Loop has not kept yet")
+        case .sharedDiffers(let setting):
+            let name: String
+            switch setting {
+            case .carbRatio: name = String(localized: "Carb ratio", comment: "Day sets: carb ratio, in an error")
+            case .insulinSensitivity: name = String(localized: "Insulin sensitivity", comment: "Day sets: insulin sensitivity, in an error")
+            case .basalRate: name = String(localized: "Basal rate", comment: "Day sets: basal rate, in an error")
+            }
+            return String(format: String(localized: "%@ from 17:00 to 06:00 is the same in both sets. Change it in the set in use. Nothing was changed.", comment: "Day sets: a change from LoopFollow for the set not in use that changes the shared evening or night (1: setting)"), name)
+        }
+    }
 }
 
 // MARK: - Keeping the sets
@@ -371,6 +414,25 @@ final class DayProfileManager: ObservableObject {
         var state = self.state
         state[kind] = set
         save(state)
+    }
+
+    /// The settings of the set a change from LoopFollow is for, or nil when that set is Loop's settings now.
+    func remoteTarget(_ kind: InsightDayKind) throws -> DayProfileSettings? {
+        guard isEnabled else { throw DayProfileRemoteError.setsOff }
+        guard kind != state.active else { return nil }
+        guard let set = state[kind] else { throw DayProfileRemoteError.noSet }
+        return set
+    }
+
+    /// Keeps a change from LoopFollow for the set not in use, already held to Loop's limits, until Loop
+    /// changes to that set. Only the daytime is the set's own: a change to the shared evening or night
+    /// is refused, so the two sets can't drift apart there.
+    func storeRemote(_ changed: DayProfileSettings, for kind: InsightDayKind) throws {
+        guard isEnabled, let live else { throw DayProfileRemoteError.setsOff }
+        guard kind != state.active else { return }
+        if let setting = changed.sharedDiffers(from: live) { throw DayProfileRemoteError.sharedDiffers(setting) }
+        store(changed.keepingDay(sharedFrom: live), for: kind)
+        log.default("Changed the %{public}@ settings from LoopFollow", kind.rawValue)
     }
 
     /// The other set takes the evening and night from Loop's settings at once (after a change from here).

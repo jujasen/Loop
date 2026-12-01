@@ -49,6 +49,9 @@ final class GlucoseInsightManager: ObservableObject {
     private let refreshRequests = GlucoseInsightRefreshRequests()
     private let feedbackInbox = GlucoseInsightFeedbackInbox()
     private var lastRequestCheck: Date?
+    /// How the last suggestion turned on or undone from LoopFollow went.
+    private var remoteActivation: GlucoseInsightRemoteActivation?
+    static let remoteActivationMaximumAge: TimeInterval = .hours(1)
     /// The work started last, so a pull to refresh can wait for it.
     private var running: Task<Void, Never>?
 
@@ -63,6 +66,7 @@ final class GlucoseInsightManager: ObservableObject {
         activations = defaults.glucoseInsightActivations
         profile = defaults.insightProfile
         assessments = defaults.insightAssessments
+        remoteActivation = defaults.glucoseInsightRemoteActivation
         uploader.onResult = { [weak self] in self?.sharing = $0 }
     }
 
@@ -180,11 +184,17 @@ final class GlucoseInsightManager: ObservableObject {
 
     private func statusToShare(_ status: GlucoseInsightStatus) -> GlucoseInsightStatus {
         var shared = status
-        let suggestions = suggestionsNow(status)
+        let suggestions = suggestionsNow(status).map { suggestion in
+            var suggestion = suggestion
+            suggestion.id = suggestion.remoteID
+            suggestion.activatedAt = activation(for: suggestion)?.date
+            return suggestion
+        }
         shared.longTermText?.suggestions = suggestions
         shared.analysis?.recommendations = suggestions
         shared.profile = profile
         shared.dayProfiles = DayProfileManager.shared.shared()
+        shared.remoteActivation = remoteActivation
         return shared
     }
 
@@ -435,6 +445,8 @@ final class GlucoseInsightManager: ObservableObject {
             if let note = profile.proposed.first(where: { $0.id == message.target }) { acceptLearned(note) }
         case .dismiss:
             if let note = profile.proposed.first(where: { $0.id == message.target }) { dismissLearned(note) }
+        case .activate, .undo:
+            Task { await self.activateFromLoopFollow(message) }
         case .day:
             Task {
                 switch message.text {
@@ -452,6 +464,44 @@ final class GlucoseInsightManager: ObservableObject {
             var profile = self.profile
             profile.notes.append(InsightProfile.Note(text: text, source: .family, date: Date()))
             updateProfile(profile)
+        }
+    }
+
+    /// A suggestion turned on or undone from LoopFollow. Only one Loop still shows, with the setting
+    /// as the suggestion was made from (or as it left it, for undo), and only shortly after it was sent.
+    private func activateFromLoopFollow(_ message: GlucoseInsightFeedbackInbox.Message) async {
+        guard let target = message.target else { return }
+        let action = message.action.rawValue
+        func finish(_ ok: Bool, _ text: String?) {
+            remoteActivation = GlucoseInsightRemoteActivation(target: target, action: action, ok: ok, message: text, date: Date())
+            defaults.glucoseInsightRemoteActivation = remoteActivation
+            shareDayProfiles()
+        }
+        if let sent = message.date, Date().timeIntervalSince(sent) > Self.remoteActivationMaximumAge {
+            log.default("Insight %{public}@ from LoopFollow is too old: %{public}@", action, target)
+            finish(false, String(localized: "Sent too long ago, so nothing was changed. Try again.", comment: "Glucose insight: a suggestion turned on from LoopFollow arrived over an hour late"))
+            return
+        }
+        guard let suggestion = suggestionsNow().first(where: { $0.remoteID == target }) else {
+            log.default("Insight %{public}@ from LoopFollow: no such suggestion %{public}@", action, target)
+            finish(false, String(localized: "Loop no longer has this suggestion, so nothing was changed.", comment: "Glucose insight: a suggestion turned on from LoopFollow is no longer among Loop's suggestions"))
+            return
+        }
+        do {
+            if message.action == .undo {
+                guard let activation = activation(for: suggestion) else { throw GlucoseInsightActivationError.changedSince }
+                try await undo(activation)
+            } else {
+                guard suggestion.state == .open else {
+                    throw suggestion.state == .done ? GlucoseInsightActivationError.nothingToChange : GlucoseInsightActivationError.changedSince
+                }
+                try await activate(suggestion)
+            }
+            log.default("Insight %{public}@ from LoopFollow: %{public}@", action, target)
+            finish(true, nil)
+        } catch {
+            log.error("Insight %{public}@ from LoopFollow failed: %{public}@", action, String(describing: error))
+            finish(false, error.localizedDescription)
         }
     }
 
@@ -783,6 +833,15 @@ extension GlucoseInsightManager {
         case .basalRate:
             return try RemoteTherapySettingsChange(basalRateItems: items)
         }
+    }
+}
+
+extension UserDefaults {
+    private static let glucoseInsightRemoteActivationKey = "com.loopkit.Loop.glucoseInsightRemoteActivation"
+
+    var glucoseInsightRemoteActivation: GlucoseInsightRemoteActivation? {
+        get { data(forKey: Self.glucoseInsightRemoteActivationKey).flatMap { try? JSONDecoder().decode(GlucoseInsightRemoteActivation.self, from: $0) } }
+        set { set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.glucoseInsightRemoteActivationKey) }
     }
 }
 

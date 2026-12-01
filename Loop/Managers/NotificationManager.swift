@@ -264,7 +264,7 @@ extension NotificationManager {
     static func sendRemoteTherapySettingsNotification(for change: RemoteTherapySettingsChange) {
         let notification = UNMutableNotificationContent()
         notification.title = remoteTherapySettingsNotificationTitle(for: change)
-        notification.body = "Success!"
+        notification.body = change.daySet.flatMap(InsightDayKind.init(rawValue:))?.setName ?? "Success!"
         notification.sound = .default
 
         let request = UNNotificationRequest(

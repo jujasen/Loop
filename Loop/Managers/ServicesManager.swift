@@ -469,13 +469,43 @@ extension ServicesManager: ServiceDelegate {
 
     func applyRemoteTherapySettings(_ change: RemoteTherapySettingsChange) async throws {
         do {
-            try await applyTherapySettings(change)
+            if let daySet = change.daySet {
+                try await applyRemoteTherapySettings(change, toSet: daySet)
+            } else {
+                try await applyTherapySettings(change)
+            }
             log.default("Applied remote therapy settings: %{public}@", String(describing: change))
             await NotificationManager.sendRemoteTherapySettingsNotification(for: change)
         } catch {
             await NotificationManager.sendRemoteTherapySettingsFailureNotification(for: error, change: change)
             throw error
         }
+    }
+
+    /// A change from LoopFollow for the set for kindergarten days or the one for home days. When that set
+    /// is in use it is Loop's settings and changes like any remote change. Otherwise the change is held to
+    /// the same limits against that set and kept until Loop changes to it, without touching the pump.
+    private func applyRemoteTherapySettings(_ change: RemoteTherapySettingsChange, toSet name: String) async throws {
+        guard let kind = InsightDayKind(rawValue: name) else { throw RemoteTherapySettingsError.unknownDaySet(name) }
+        guard change.changesOnlySetSchedules else { throw RemoteTherapySettingsError.notForDaySet }
+        guard let set = try await DayProfileManager.shared.remoteTarget(kind) else {
+            try await applyTherapySettings(change)
+            await DayProfileManager.shared.syncShared()
+            return
+        }
+        let update = try Self.therapySettingsUpdate(for: change, replacing: Self.settings(settingsManager.loopSettings, with: set), pump: servicesManagerDosingDelegate?.remoteTherapySettingsPumpIncrements())
+        guard let changed = DayProfileSettings(update.settings) else { throw DayProfileRemoteError.noSet }
+        try await DayProfileManager.shared.storeRemote(changed, for: kind)
+        await GlucoseInsightManager.shared.shareDayProfiles()
+    }
+
+    /// `settings` with the carb ratio, insulin sensitivity and basal rate of `set`.
+    static func settings(_ settings: LoopSettings, with set: DayProfileSettings) -> LoopSettings {
+        var settings = settings
+        settings.carbRatioSchedule = CarbRatioSchedule(unit: .gram(), dailyItems: set.carbRatio.map(\.scheduleValue), timeZone: settings.carbRatioSchedule?.timeZone)
+        settings.insulinSensitivitySchedule = InsulinSensitivitySchedule(unit: set.sensitivityUnit, dailyItems: set.insulinSensitivity.map(\.scheduleValue), timeZone: settings.insulinSensitivitySchedule?.timeZone)
+        settings.basalRateSchedule = BasalRateSchedule(dailyItems: set.basalRate.map(\.scheduleValue), timeZone: settings.basalRateSchedule?.timeZone)
+        return settings
     }
 
     /// Applies a therapy settings change through the same guardrails and pump sync as a remote one,

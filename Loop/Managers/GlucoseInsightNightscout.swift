@@ -211,6 +211,9 @@ final class GlucoseInsightFeedbackInbox {
             case note
             /// The set for the coming day (`text`: kindergarten, home or auto), or the sets on or off (on, off).
             case day
+            /// Turn on the suggestion whose `remoteID` is `target`, or undo it.
+            case activate
+            case undo
         }
 
         var id: String
@@ -220,6 +223,8 @@ final class GlucoseInsightFeedbackInbox {
         /// The assessment or learned fact it is about.
         var target: String?
         var text: String?
+        /// When LoopFollow sent it.
+        var date: Date? = nil
     }
 
     private var handled: Set<String> = []
@@ -231,7 +236,12 @@ final class GlucoseInsightFeedbackInbox {
         func text(_ key: String) -> String? {
             (treatment[key] as? String).map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500)) }.flatMap { $0.isEmpty ? nil : $0 }
         }
-        return Message(id: id, action: action, helpful: treatment["helpful"] as? Bool, comment: text("comment"), target: text("target"), text: text("text"))
+        let date = (treatment["created_at"] as? String).flatMap { string -> Date? in
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            return formatter.date(from: string) ?? ISO8601DateFormatter().date(from: string)
+        }
+        return Message(id: id, action: action, helpful: treatment["helpful"] as? Bool, comment: text("comment"), target: text("target"), text: text("text"), date: date)
     }
 
     /// The messages not yet handled, oldest first; they are removed from Nightscout.

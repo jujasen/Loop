@@ -186,6 +186,17 @@ struct GlucoseInsightSuggestion: Codable, Hashable {
     /// How the setting is now, worked out when the insight is shown or shared (see
     /// `GlucoseInsight.state(of:therapy:)`); nil in what the model wrote.
     var state: State? = nil
+    /// Set only in what is shared with LoopFollow, which sends it back to turn the suggestion on
+    /// or off (see `remoteID`).
+    var id: String? = nil
+    /// When the suggestion was turned on, while the setting is still as it left it (shared only).
+    var activatedAt: Date? = nil
+
+    /// Names the suggestion across apps: the setting, the set, the hours and the two values.
+    var remoteID: String {
+        let values = [current, proposed].map { String(format: "%.3f", $0) }.joined(separator: ">")
+        return "\(setting.rawValue)|\(dayKind?.rawValue ?? "both")|\(startHour)-\(endHour)|\(values)"
+    }
 
     enum State: String, Codable {
         /// The setting is still what the suggestion was made from.
@@ -269,6 +280,19 @@ struct GlucoseInsightStatus: Codable, Equatable {
     var profile: InsightProfile? = nil
     /// Since 29 November 2026: the set for kindergarten days and the one for home days.
     var dayProfiles: DayProfilesShared? = nil
+    /// Since 1 December 2026: how the last suggestion turned on or undone from LoopFollow went.
+    var remoteActivation: GlucoseInsightRemoteActivation? = nil
+}
+
+/// The outcome of a suggestion LoopFollow asked Loop to turn on or undo.
+struct GlucoseInsightRemoteActivation: Codable, Equatable {
+    /// The suggestion's `remoteID`.
+    var target: String
+    /// "activate" or "undo".
+    var action: String
+    var ok: Bool
+    var message: String?
+    var date: Date
 }
 
 // MARK: - Working it out

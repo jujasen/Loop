@@ -243,6 +243,81 @@ final class DayProfilesTests: XCTestCase {
         XCTAssertEqual(message.text, "home")
     }
 
+    // MARK: Changing a set from LoopFollow (1 December 2026)
+
+    @MainActor
+    func testLoopFollowChangesTheSetNotInUseWithoutTouchingLoop() async throws {
+        let local = Calendar.current
+        var live = LoopSettings(
+            insulinSensitivitySchedule: InsulinSensitivitySchedule(unit: .milligramsPerDeciliter, dailyItems: [RepeatingScheduleValue(startTime: 0, value: 270)]),
+            basalRateSchedule: BasalRateSchedule(dailyItems: [RepeatingScheduleValue(startTime: 0, value: 0.1)]),
+            carbRatioSchedule: CarbRatioSchedule(unit: .gram(), dailyItems: [RepeatingScheduleValue(startTime: 0, value: 10), RepeatingScheduleValue(startTime: h(19), value: 12)])
+        )
+        var sent: [RemoteTherapySettingsChange] = []
+        let manager = DayProfileManager(defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        manager.start(settings: { live }, apply: { sent.append($0) }, weekdays: { [2, 3, 4, 5, 6] })
+        await manager.enable(now: date(0, 9, calendar: local))
+        XCTAssertEqual(manager.state.active, .kindergarten)
+        XCTAssertNil(try manager.remoteTarget(.kindergarten), "the set in use is Loop's settings")
+        let home = try XCTUnwrap(try manager.remoteTarget(.home))
+
+        // Home lunch weaker, as LoopFollow sends it: the whole day, the evening as it is.
+        var changed = home
+        changed.carbRatio = [Item(start: 0, value: 10), Item(start: h(11), value: 11), Item(start: h(14), value: 10), Item(start: h(19), value: 12)]
+        try manager.storeRemote(changed, for: .home)
+        XCTAssertEqual(manager.state.home?.carbRatio, changed.carbRatio)
+        XCTAssertEqual(live.carbRatioSchedule?.items.count, 2, "Loop's settings are left alone")
+        XCTAssertTrue(sent.isEmpty, "nothing sent to the pump")
+
+        // A change to the shared evening is refused, and the set stays as it was.
+        var evening = changed
+        evening.carbRatio = [Item(start: 0, value: 10), Item(start: h(19), value: 14)]
+        XCTAssertThrowsError(try manager.storeRemote(evening, for: .home)) { error in
+            XCTAssertEqual(error as? DayProfileRemoteError, .sharedDiffers(.carbRatio))
+        }
+        XCTAssertEqual(manager.state.home?.carbRatio, changed.carbRatio)
+        XCTAssertTrue(manager.shared(now: date(0, 9, calendar: local)).remoteEdit)
+
+        manager.disable()
+        XCTAssertThrowsError(try manager.remoteTarget(.home)) { XCTAssertEqual($0 as? DayProfileRemoteError, .setsOff) }
+    }
+
+    func testTheSharedEveningAllowsAUnitConvertedAndBack() {
+        let a = DayProfileSettings(carbRatio: [Item(start: 0, value: 10)], insulinSensitivity: [Item(start: 0, value: 252)], insulinSensitivityUnit: "mg/dL", basalRate: [Item(start: 0, value: 0.1)])
+        var b = a
+        b.insulinSensitivity = [Item(start: 0, value: 252.3)]
+        XCTAssertNil(b.sharedDiffers(from: a))
+        b.insulinSensitivity = [Item(start: 0, value: 252), Item(start: h(8), value: 300), Item(start: h(16), value: 252)]
+        XCTAssertNil(b.sharedDiffers(from: a), "only the daytime differs")
+        b.basalRate = [Item(start: 0, value: 0.15)]
+        XCTAssertEqual(b.sharedDiffers(from: a), .basalRate)
+    }
+
+    func testASetBecomesLoopsSettingsToCheckAChangeAgainst() {
+        let live = LoopSettings(
+            insulinSensitivitySchedule: InsulinSensitivitySchedule(unit: .milligramsPerDeciliter, dailyItems: [RepeatingScheduleValue(startTime: 0, value: 270)]),
+            basalRateSchedule: BasalRateSchedule(dailyItems: [RepeatingScheduleValue(startTime: 0, value: 0.1)]),
+            carbRatioSchedule: CarbRatioSchedule(unit: .gram(), dailyItems: [RepeatingScheduleValue(startTime: 0, value: 10)])
+        )
+        let home = set(carbRatio: [Item(start: 0, value: 10), Item(start: h(11), value: 12)], basal: [Item(start: 0, value: 0.15)])
+        let settings = ServicesManager.settings(live, with: home)
+        XCTAssertEqual(DayProfileSettings(settings), home)
+    }
+
+    func testLoopFollowCanTurnOnASuggestion() throws {
+        let message = try XCTUnwrap(GlucoseInsightFeedbackInbox.message(from: ["_id": "a", "action": "activate", "target": "carb_ratio|home|11-12|10.000>9.000", "created_at": "2026-12-01T08:30:00.000Z"]))
+        XCTAssertEqual(message.action, .activate)
+        XCTAssertEqual(message.target, "carb_ratio|home|11-12|10.000>9.000")
+        XCTAssertEqual(message.date, ISO8601DateFormatter().date(from: "2026-12-01T08:30:00Z"))
+        XCTAssertEqual(GlucoseInsightFeedbackInbox.message(from: ["_id": "b", "action": "undo"])?.action, .undo)
+
+        let suggestion = GlucoseInsightSuggestion(setting: .carbRatio, daypart: "Lunsj", startHour: 11, endHour: 12, current: 10, proposed: 9, reason: "", evidenceDays: 5, dayKind: .home)
+        XCTAssertEqual(suggestion.remoteID, "carb_ratio|home|11-12|10.000>9.000")
+        var both = suggestion
+        both.dayKind = nil
+        XCTAssertEqual(both.remoteID, "carb_ratio|both|11-12|10.000>9.000")
+    }
+
     func testAnOlderSuggestionStillReads() throws {
         let json = #"{"setting":"carb_ratio","daypart":"Lunsj","startHour":11,"endHour":12,"current":10,"proposed":9,"reason":"","evidenceDays":5}"#
         let suggestion = try JSONDecoder().decode(GlucoseInsightSuggestion.self, from: Data(json.utf8))

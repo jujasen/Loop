@@ -1,6 +1,66 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Sent too long ago, so nothing was changed. Try again." : {
+      "comment" : "Glucose insight: a suggestion turned on from LoopFollow arrived over an hour late",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sendt for lenge siden, så ingenting ble endret. Prøv igjen."
+          }
+        }
+      }
+    },
+    "Loop no longer has this suggestion, so nothing was changed." : {
+      "comment" : "Glucose insight: a suggestion turned on from LoopFollow is no longer among Loop's suggestions",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop har ikke dette forslaget lenger, så ingenting ble endret."
+          }
+        }
+      }
+    },
+    "Loop doesn't keep a set for kindergarten days and one for home days now, so nothing was changed." : {
+      "comment" : "Day sets: a change for one set from LoopFollow while the sets are off",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop har ikke egne innstillinger for barnehagedager og hjemmedager nå, så ingenting ble endret."
+          }
+        }
+      }
+    },
+    "Loop has no settings for this set yet." : {
+      "comment" : "Day sets: a change from LoopFollow for a set Loop has not kept yet",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop har ingen innstillinger for dette settet ennå."
+          }
+        }
+      }
+    },
+    "%@ from 17:00 to 06:00 is the same in both sets. Change it in the set in use. Nothing was changed." : {
+      "comment" : "Day sets: a change from LoopFollow for the set not in use that changes the shared evening or night (1: setting)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ fra 17:00 til 06:00 er lik i begge settene. Endre det i settet som er i bruk. Ingenting ble endret."
+          }
+        }
+      }
+    },
     "Worked out after each loop, from the times most like now in the last four weeks." : {
       "comment" : "Insight now: shown before the first assessment",
       "extractionState" : "manual",
