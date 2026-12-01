@@ -612,7 +612,7 @@ extension LoopAppManager: UNUserNotificationCenterDelegate {
              LoopNotificationCategory.remoteTherapySettingsFailure.rawValue,
              LoopNotificationCategory.missedMeal.rawValue:
             completionHandler([.badge, .sound, .list, .banner])
-        case let identifier where identifier.hasPrefix(EveningWatchManager.notificationPrefix) || identifier.hasPrefix(LowWatchManager.notificationPrefix):
+        case let identifier where identifier.hasPrefix(EveningWatchManager.notificationPrefix) || identifier.hasPrefix(LowWatchManager.notificationPrefix) || identifier.hasPrefix(CareAlertManager.notificationPrefix):
             completionHandler([.badge, .sound, .list, .banner])
         default:
             // For all others, banners are not to be displayed while in the foreground
@@ -661,6 +661,13 @@ extension LoopAppManager: UNUserNotificationCenterDelegate {
                 EveningWatchManager.requestReview(id)
             }
         case UNNotificationDefaultActionIdentifier:
+            // A care alert tapped and Loop opened: that is what confirms it.
+            if let id = response.notification.request.content.userInfo[CareAlertManager.episodeUserInfoKey] as? String {
+                if response.notification.request.content.userInfo[CareAlertManager.stateUserInfoKey] as? String == "firing" {
+                    Task { @MainActor in CareAlertManager.shared.acknowledgeHere(id) }
+                }
+                break
+            }
             // An evening watch suggestion opens the bolus screen with it filled in.
             if let id = response.notification.request.content.userInfo[EveningWatchManager.actionIDUserInfoKey] as? String {
                 EveningWatchManager.requestReview(id)

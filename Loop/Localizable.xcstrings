@@ -49777,7 +49777,762 @@
           }
         }
       }
-    }
-  },
+    },
+    "Loop Phone" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop-telefonen"
+          }
+        }
+      }
+    },
+    "Critically Low" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kritisk lavt"
+          }
+        }
+      }
+    },
+    "Loop Not Running" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop går ikke"
+          }
+        }
+      }
+    },
+    "Pump May Not Be Delivering" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mulig pumpesvikt"
+          }
+        }
+      }
+    },
+    "Glucose under the limit. Always on; can be quiet for 15 minutes at most." : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BS under grensen. Alltid på, og kan være stille i høyst 15 min."
+          }
+        }
+      }
+    },
+    "Glucose under the limit. Quiet while an urgent low is open." : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BS under grensen. Stille mens kritisk lavt er åpent."
+          }
+        }
+      }
+    },
+    "Glucose over the limit for the whole time chosen." : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BS over grensen hele tiden du har valgt."
+          }
+        }
+      }
+    },
+    "Loop has not completed a loop for the time chosen. Checked when a reading comes in." : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop har ikke fullført en runde på tiden du har valgt. Sjekkes når en ny måling kommer."
+          }
+        }
+      }
+    },
+    "Glucose keeps rising although insulin should have lowered it." : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BS fortsetter å stige selv om insulinet skulle ha senket det."
+          }
+        }
+      }
+    },
+    "By Day Only" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bare på dagtid"
+          }
+        }
+      }
+    },
+    "Never" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aldri"
+          }
+        }
+      }
+    },
+    "Lower: %@" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lavere: %@"
+          }
+        }
+      }
+    },
+    "Higher: %@" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høyere: %@"
+          }
+        }
+      }
+    },
+    "Critically Low: %@" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kritisk lavt: %@"
+          }
+        }
+      }
+    },
+    "Still Low: %@" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortsatt lavt: %@"
+          }
+        }
+      }
+    },
+    "Low: %@" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lavt: %@"
+          }
+        }
+      }
+    },
+    "Still High: %@" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortsatt høyt: %@"
+          }
+        }
+      }
+    },
+    "High: %@" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høyt: %@"
+          }
+        }
+      }
+    },
+    "Loop Has Not Run for %d min" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop har ikke kjørt på %d min"
+          }
+        }
+      }
+    },
+    "Under %@. Give fast carbs now." : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Under %@. Gi rask karbo nå."
+          }
+        }
+      }
+    },
+    "Under %@." : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Under %@."
+          }
+        }
+      }
+    },
+    "Over %1$@ for %2$d min." : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Over %1$@ i %2$d min."
+          }
+        }
+      }
+    },
+    "Over %@." : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Over %@."
+          }
+        }
+      }
+    },
+    "Last loop %@. Check the pod and the phone." : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siste runde %@. Sjekk pod og telefon."
+          }
+        }
+      }
+    },
+    "Nobody has confirmed yet." : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingen har bekreftet ennå."
+          }
+        }
+      }
+    },
+    "Tap to confirm." : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trykk for å bekrefte."
+          }
+        }
+      }
+    },
+    "✓ %@ Has Seen It" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "✓ %@ har sett det"
+          }
+        }
+      }
+    },
+    "%1$@, confirmed %2$@." : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, bekreftet %2$@."
+          }
+        }
+      }
+    },
+    "Over: %@" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Over: %@"
+          }
+        }
+      }
+    },
+    "Now %@. Nobody confirmed it." : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nå %@. Ingen bekreftet det."
+          }
+        }
+      }
+    },
+    "Nobody confirmed it." : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingen bekreftet det."
+          }
+        }
+      }
+    },
+    "Alerts" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Varsler"
+          }
+        }
+      }
+    },
+    "Loop decides for everyone: this phone and every LoopFollow that has turned on «Alerts from Loop». An alert repeats until someone taps it and comes into the app, then stays quiet for a while unless it gets worse." : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop bestemmer for alle: denne telefonen og alle LoopFollow som har slått på «Varsler fra Loop». Et varsel gjentas til noen trykker på det og kommer inn i appen. Så er det stille en stund, med mindre det blir verre."
+          }
+        }
+      }
+    },
+    "Open Now" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne nå"
+          }
+        }
+      }
+    },
+    "Use the Recommended Rules" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bruk de anbefalte reglene"
+          }
+        }
+      }
+    },
+    "Rules for Everyone" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regler for alle"
+          }
+        }
+      }
+    },
+    "Can also be changed from LoopFollow." : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kan også endres fra LoopFollow."
+          }
+        }
+      }
+    },
+    "This Phone" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denne telefonen"
+          }
+        }
+      }
+    },
+    "The name is what LoopFollow shows when someone confirms here. By day only: silent in the night, when the phone is by the child." : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navnet er det LoopFollow viser når noen bekrefter her. Bare på dagtid: lydløst om natten, når telefonen ligger hos barnet."
+          }
+        }
+      }
+    },
+    "No LoopFollow has asked for alerts yet. In LoopFollow: Alarms → Alerts from Loop." : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingen LoopFollow har bedt om varsler ennå. I LoopFollow: Alarmer → Varsler fra Loop."
+          }
+        }
+      }
+    },
+    "Look Again" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se etter på nytt"
+          }
+        }
+      }
+    },
+    "Sharing with Nightscout failed: %@" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deling med Nightscout feilet: %@"
+          }
+        }
+      }
+    },
+    "Shared with Nightscout %@." : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delt med Nightscout %@."
+          }
+        }
+      }
+    },
+    "Confirmed by %1$@ %2$@" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bekreftet av %1$@ %2$@"
+          }
+        }
+      }
+    },
+    "Not confirmed yet. Since %@." : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikke bekreftet ennå. Siden %@."
+          }
+        }
+      }
+    },
+    "after %d min" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "etter %d min"
+          }
+        }
+      }
+    },
+    "repeats every %d min" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "gjentas hvert %d. min"
+          }
+        }
+      }
+    },
+    "once" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "én gang"
+          }
+        }
+      }
+    },
+    "quiet %d min after confirming" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "stille %d min etter bekreftelse"
+          }
+        }
+      }
+    },
+    "Not Here" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikke her"
+          }
+        }
+      }
+    },
+    "Night From" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Natt fra"
+          }
+        }
+      }
+    },
+    "Night Until" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Natt til"
+          }
+        }
+      }
+    },
+    "Can't read its push address: scan Loop's QR code for remote commands again in LoopFollow." : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kan ikke lese push-adressen. Skann Loops QR-kode for fjernkommandoer på nytt i LoopFollow."
+          }
+        }
+      }
+    },
+    "Last push failed: %@" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siste push feilet: %@"
+          }
+        }
+      }
+    },
+    "Last push %@" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siste push %@"
+          }
+        }
+      }
+    },
+    "Ready, nothing sent yet" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klar, ingenting sendt ennå"
+          }
+        }
+      }
+    },
+    "Over" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Over"
+          }
+        }
+      }
+    },
+    "Under" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Under"
+          }
+        }
+      }
+    },
+    "For at Least" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I minst"
+          }
+        }
+      }
+    },
+    "Repeat If Not Confirmed" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gjenta hvis ikke bekreftet"
+          }
+        }
+      }
+    },
+    "Quiet After Confirming" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stille etter bekreftelse"
+          }
+        }
+      }
+    },
+    "At Once" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Med en gang"
+          }
+        }
+      }
+    },
+    "On · reaches %d in LoopFollow" : {
+      "comment" : "Care alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "På · når %d i LoopFollow"
+          }
+        }
+      }
+    }  },
   "version" : "1.1"
 }

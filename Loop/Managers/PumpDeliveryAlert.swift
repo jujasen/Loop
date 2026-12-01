@@ -73,6 +73,12 @@ final class PumpDeliveryAlertManager {
     private let defaults: UserDefaults
     private var observer: NSObjectProtocol?
     private var lastCheck: Date?
+    /// When the check last ran and what it found (the alert text), for the care alerts.
+    private var latestCheckValue: (date: Date, finding: String?)?
+    var latestCheck: (date: Date, finding: String?)? {
+        get { queue.sync { latestCheckValue } }
+        set { latestCheckValue = newValue }
+    }
     private var isChecking = false
 
     init(
@@ -130,7 +136,10 @@ final class PumpDeliveryAlertManager {
             self.check(now: now) { assessment in
                 self.queue.async {
                     self.isChecking = false
-                    if let assessment {
+                    self.latestCheck = (now, assessment.map { PumpDeliveryText.body($0, unit: self.glucoseUnit()) })
+                    // The care alerts take it over when they are on: a push to everyone instead of
+                    // a pop-up on this phone only.
+                    if let assessment, !UserDefaults.standard.careAlertsHandlePumpFailure {
                         self.alertIfQuietPeriodOver(assessment, now: now)
                     }
                 }

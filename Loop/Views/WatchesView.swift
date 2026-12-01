@@ -14,6 +14,7 @@ import SwiftUI
 struct WatchesView: View {
     @ObservedObject private var high = EveningWatchManager.shared
     @ObservedObject private var low = LowWatchManager.shared
+    @ObservedObject private var alerts = CareAlertManager.shared
 
     /// The bolus screen with the high watch's dose; the caller closes this screen first.
     var onReview: (EveningWatchAction) -> Void
@@ -35,6 +36,17 @@ struct WatchesView: View {
                         EveningWatchCard(card: card, onReview: onReview, onDecline: { high.decline($0.id) })
                             .padding(.vertical, 6)
                     }
+                }
+
+                Section {
+                    statusRow(alertStatus, isOn: alerts.isEnabled)
+                    NavigationLink {
+                        CareAlertSettingsList()
+                    } label: {
+                        Text("Settings", comment: "Watch screen: link to a watch's settings")
+                    }
+                } header: {
+                    Text(verbatim: "🔔 " + String(localized: "Alerts", comment: "Care alerts: title"))
                 }
 
                 Section {
@@ -97,6 +109,16 @@ struct WatchesView: View {
     }
 
     // MARK: - Status
+
+    private var alertStatus: String {
+        guard alerts.isEnabled else { return NSLocalizedString("Off", comment: "Evening watch mode") }
+        let open = alerts.state.episodes.filter(\.isOpen)
+        if let episode = open.first(where: { !$0.isAcknowledged }) ?? open.first {
+            return CareAlertText.name(episode.kind) + (episode.isAcknowledged ? " ✓" : "")
+        }
+        let people = alerts.subscribers.count
+        return String(format: String(localized: "On · reaches %d in LoopFollow", comment: "Watch screen: care alerts on (1: number of LoopFollows)"), people)
+    }
 
     private var highStatus: String {
         let settings = high.settings

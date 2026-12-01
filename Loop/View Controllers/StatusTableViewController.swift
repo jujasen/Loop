@@ -2525,7 +2525,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
             onDone: { [weak self] in
                 self?.dismiss(animated: true)
             }
-        ))
+        ).environmentObject(deviceManager.displayGlucosePreference))
         present(hostingController, animated: true)
     }
 

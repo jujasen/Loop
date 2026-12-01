@@ -501,6 +501,10 @@ final class DeviceDataManager {
                 }
             ))
             LowWatchManager.shared.start(input: { [weak self] now in await self?.lowWatchInput(now: now) })
+            CareAlertManager.shared.start(
+                input: { [weak self] now in await self?.careAlertInput(now: now) },
+                glucoseUnit: { [weak self] in self?.displayGlucosePreference.unit ?? .millimolesPerLiter }
+            )
         }
 
         watchManager = WatchDataManager(deviceManager: self, healthStore: healthStore)
@@ -695,6 +699,27 @@ final class DeviceDataManager {
                 ))
             }
         }
+    }
+
+    /// What the care alerts look at: two hours of readings from the sensor, when Loop last
+    /// completed a loop, and what the pump delivery check last found.
+    func careAlertInput(now: Date) async -> CareAlerts.Input? {
+        let glucose: [StoredGlucoseSample] = await withCheckedContinuation { continuation in
+            glucoseStore.getGlucoseSamples(start: now.addingTimeInterval(-2 * 3600), end: nil) { result in
+                continuation.resume(returning: (try? result.get()) ?? [])
+            }
+        }
+        let pump = pumpDelivery?.latestCheck
+        let pumpChecked = pump.map { now.timeIntervalSince($0.date) <= .minutes(20) } ?? false
+        return CareAlerts.Input(
+            readings: glucose
+                .filter { !$0.wasUserEntered && !$0.isDisplayOnly }
+                .sorted { $0.startDate < $1.startDate }
+                .map { CareAlerts.Reading(date: $0.startDate, mgdl: $0.quantity.doubleValue(for: .milligramsPerDeciliter)) },
+            lastLoop: loopManager.lastLoopCompleted,
+            pumpFailure: pumpChecked ? pump?.finding : nil,
+            pumpChecked: pumpChecked
+        )
     }
 
     /// What the low watch looks at: the last hour of glucose, the carbs entered in the last two
