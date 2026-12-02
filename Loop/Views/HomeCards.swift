@@ -97,8 +97,9 @@ struct LoopRingView: View {
 
 // MARK: - Top of the screen
 
-/// Everything above the chart: the loop and glucose card, the sensor and pod tiles and the
-/// four numbers. One table row, so the table keeps its sections as they were.
+/// Everything above the chart: one card with the glucose, the loop and the four numbers (Julia,
+/// 2 December 2026: more room for the chart, the loop ring can be small), then the sensor and
+/// pod tiles. One table row, so the table keeps its sections as they were.
 struct HomeHeaderView: View {
     @ObservedObject var model: HomeStatusModel
     /// Only measured, never shown: leaves the pump manager's view (a single UIView) to the
@@ -109,25 +110,32 @@ struct HomeHeaderView: View {
         VStack(spacing: HomeLayout.verticalMargin * 2) {
             HomeGlucoseCard(model: model)
             HomeDeviceTiles(model: model)
-            HomeNumbersCard(model: model)
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }
 
-/// The loop ring with its age, and the glucose with trend, delta and age in large type.
+/// The glucose with trend and delta in large type, the loop as a small ring with its age and the
+/// glucose's unit and age beside it, and under a line the four numbers.
 struct HomeGlucoseCard: View {
     @ObservedObject var model: HomeStatusModel
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 15)) { context in
-            HStack(alignment: .center, spacing: 12) {
-                loopColumn(now: context.date)
-                glucoseColumn(now: context.date)
-                    .frame(maxWidth: .infinity)
+            VStack(spacing: 8) {
+                HStack(alignment: .center, spacing: 10) {
+                    glucoseColumn(now: context.date)
+                    Spacer(minLength: 4)
+                    VStack(alignment: .trailing, spacing: 4) {
+                        loopColumn(now: context.date)
+                        glucoseDetail
+                    }
+                }
+                Divider()
+                HomeNumbersRow(model: model)
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            .padding(.vertical, 10)
         }
         .frame(maxWidth: .infinity)
         .background(
@@ -144,16 +152,17 @@ struct HomeGlucoseCard: View {
         return Button {
             model.onLoopTapped?()
         } label: {
-            VStack(spacing: 4) {
-                LoopRingView(freshness: freshness, isOpenLoop: !model.isClosedLoop, isRunning: model.loopInProgress)
-                    .frame(width: 38, height: 38)
+            HStack(spacing: 5) {
+                LoopRingView(freshness: freshness, isOpenLoop: !model.isClosedLoop, isRunning: model.loopInProgress, lineWidth: 3)
+                    .frame(width: 16, height: 16)
                 Text(HomeFormat.loopAge(lastLoop: lastLoop, now: now))
-                    .font(.caption.weight(.medium).monospacedDigit())
+                    .font(.subheadline.weight(.medium).monospacedDigit())
                     .foregroundStyle(freshness == .stale ? Color.red : .secondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
             }
-            .frame(width: 48)
+            // A bigger target than the small ring.
+            .padding(.vertical, 4)
+            .padding(.leading, 8)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -187,55 +196,52 @@ struct HomeGlucoseCard: View {
         return Button {
             model.onGlucoseTapped?()
         } label: {
-            // The big number's line has room under the digits; the age sits up against them.
-            VStack(alignment: .center, spacing: -3) {
-                HStack(alignment: .center, spacing: 10) {
-                    Text(valueText)
-                        // No current reading: dashes, as Loop's HUD showed, in a size that
-                        // does not read as a value.
-                        .font(.system(size: isCurrent ? 84 : 60, weight: isCurrent ? .black : .semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(valueColor)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                        .layoutPriority(1)
-                    if trend != nil || delta != nil {
-                        VStack(alignment: .leading, spacing: -4) {
-                            if let trend {
-                                Text(trend)
-                                    .font(.system(size: 50, weight: .black))
-                            }
-                            if let delta {
-                                Text(delta)
-                                    .font(.system(size: 30, weight: .bold))
-                                    .monospacedDigit()
-                            }
+            HStack(alignment: .center, spacing: 10) {
+                Text(valueText)
+                    // No current reading: dashes, as Loop's HUD showed, in a size that
+                    // does not read as a value.
+                    .font(.system(size: isCurrent ? 72 : 52, weight: isCurrent ? .black : .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(valueColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .layoutPriority(1)
+                if trend != nil || delta != nil {
+                    VStack(alignment: .leading, spacing: -4) {
+                        if let trend {
+                            Text(trend)
+                                .font(.system(size: 40, weight: .black))
                         }
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
+                        if let delta {
+                            Text(delta)
+                                .font(.system(size: 24, weight: .bold))
+                                .monospacedDigit()
+                        }
                     }
-                }
-                // Counts every second, as LoopFollow's.
-                TimelineView(.periodic(from: .now, by: 1)) { second in
-                    let detail = [model.glucoseUnitText, glucose.map { Self.ageText(of: $0.date, now: second.date) } ?? ""]
-                        .filter { !$0.isEmpty }
-                        .joined(separator: " · ")
-                    if !detail.isEmpty {
-                        Text(detail)
-                            .font(.subheadline.weight(.medium).monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                    }
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                 }
             }
-            .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+    }
+
+    /// "mmol/L · 2:15 min ago", counting every second as LoopFollow's.
+    private var glucoseDetail: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { second in
+            let detail = [model.glucoseUnitText, model.glucose.map { Self.ageText(of: $0.date, now: second.date) } ?? ""]
+                .filter { !$0.isEmpty }
+                .joined(separator: " · ")
+            Text(detail)
+                .font(.footnote.weight(.medium).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
     }
 
     /// "1 min ago" under the glucose.
@@ -431,8 +437,9 @@ struct ReservoirGauge: View {
 // MARK: - The four numbers
 
 /// Insulin on board, carbs on board, the basal rate running now and where Loop expects
-/// the glucose to end up. Each opens the screen behind it, as the charts below do.
-struct HomeNumbersCard: View {
+/// the glucose to end up, at the bottom of the glucose card. Each opens the screen behind it,
+/// as the charts below do.
+struct HomeNumbersRow: View {
     @ObservedObject var model: HomeStatusModel
 
     var body: some View {
@@ -447,7 +454,6 @@ struct HomeNumbersCard: View {
                    value: model.eventualGlucoseText, tint: HomePalette.prediction, action: model.onForecastTapped)
         }
         .fixedSize(horizontal: false, vertical: true)
-        .homeCard(padding: 10)
     }
 
     private func number(label: String, value: String?, tint: Color, action: (() -> Void)?) -> some View {
