@@ -224,7 +224,9 @@ final class CareAlertManager: ObservableObject {
             let title = CareAlertText.acknowledgedTitle(episode)
             let body = CareAlertText.acknowledgedBody(episode, unit: unit)
             if episode.ackBy == loopPhone.person {
-                removeLocal(episode.kind)
+                // Confirmed here: say so, in place of the alert, also as a banner while Loop is open.
+                postLocal(episode, state: "acknowledged", title: CareAlertText.confirmedHereTitle(episode, unit: unit),
+                          body: CareAlertText.confirmedHereBody(episode, notified: subscribers.filter { $0.delivery.receives(episode.kind) }.map(\.delivery.person)), level: nil, visible: true)
             } else if loopPhone.receives(episode.kind) {
                 postLocal(episode, state: "acknowledged", title: title, body: body, level: nil)
             }
@@ -268,11 +270,12 @@ final class CareAlertManager: ObservableObject {
     }
 
     /// `level` nil: a quiet update (seen by someone, over) that only replaces the last one.
-    private func postLocal(_ episode: CareAlertEpisode, state: String, title: String, body: String, level: CareAlertLevel?) {
+    /// `visible`: a quiet update that still shows as a banner (a confirmation made on this phone).
+    private func postLocal(_ episode: CareAlertEpisode, state: String, title: String, body: String, level: CareAlertLevel?, visible: Bool = false) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
-        content.interruptionLevel = level == nil ? .passive : (level == .critical ? .critical : .timeSensitive)
+        content.interruptionLevel = level == nil ? (visible ? .active : .passive) : (level == .critical ? .critical : .timeSensitive)
         content.sound = level.flatMap { CareAlertCritical.sound(episode.kind, level: $0) }
         content.threadIdentifier = "careAlert"
         content.userInfo = [Self.episodeUserInfoKey: episode.id, Self.stateUserInfoKey: state]

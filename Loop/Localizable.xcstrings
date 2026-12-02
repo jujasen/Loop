@@ -51278,6 +51278,46 @@
           }
         }
       }
+    },
+    "✓ Confirmed: %@" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "✓ Bekreftet: %@"
+          }
+        }
+      }
+    },
+    "You confirmed at %@." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du bekreftet kl. %@."
+          }
+        }
+      }
+    },
+    "%@ has been told." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ har fått beskjed."
+          }
+        }
+      }
+    },
+    "Quiet until %@ unless it gets worse." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stille til %@, med mindre det blir verre."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

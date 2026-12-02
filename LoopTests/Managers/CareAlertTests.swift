@@ -224,6 +224,17 @@ final class CareAlertTests: XCTestCase {
         XCTAssertEqual(again, delivery)
     }
 
+    func testConfirmedHereSaysWhoWasTold() {
+        var state = CareAlertState()
+        (state, _) = CareAlerts.tick(state, input: input(at: minutes(0), mgdl: 65), rules: rules, now: minutes(0))
+        (state, _) = CareAlerts.acknowledge(state, id: state.open(.low)!.id, by: "Loop-telefonen", glucose: 65, rules: rules, now: minutes(1))
+        let episode = state.open(.low)!
+        XCTAssertTrue(CareAlertText.confirmedHereTitle(episode, unit: .milligramsPerDeciliter).contains("65"))
+        let body = CareAlertText.confirmedHereBody(episode, notified: ["Julia"])
+        XCTAssertTrue(body.contains("Julia"), body)
+        XCTAssertTrue(body.contains(CareAlertText.clock(episode.quietUntil!)), body)
+    }
+
     func testAlarmIsReadAsCritical() throws {
         let choice = try JSONDecoder().decode(CareAlertChoice.self, from: Data(#"{"day":"alarm","night":"sound"}"#.utf8))
         XCTAssertEqual(choice, CareAlertChoice(day: .critical, night: .sound))

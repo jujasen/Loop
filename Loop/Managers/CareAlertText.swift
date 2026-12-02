@@ -169,6 +169,24 @@ enum CareAlertText {
         return String(format: String(localized: "%1$@, confirmed %2$@.", comment: "Care alert: what was confirmed and when (1: kind and glucose)(2: time)"), what, episode.ackAt.map(clock) ?? "")
     }
 
+    /// "✓ Confirmed: Low 3.6"
+    static func confirmedHereTitle(_ episode: CareAlertEpisode, unit: HKUnit) -> String {
+        let what = episode.kind.usesGlucose ? name(episode.kind) + " " + glucose(episode.latestGlucose, unit: unit) : name(episode.kind)
+        return String(format: String(localized: "✓ Confirmed: %@", comment: "Care alert: confirmed on this phone (1: kind and glucose)"), what)
+    }
+
+    /// "You confirmed at 10:16. Julia has been told. Quiet until 10:31."
+    static func confirmedHereBody(_ episode: CareAlertEpisode, notified: [String]) -> String {
+        var parts = [String(format: String(localized: "You confirmed at %@.", comment: "Care alert: when it was confirmed on this phone (1: time)"), episode.ackAt.map(clock) ?? "")]
+        if !notified.isEmpty {
+            parts.append(String(format: String(localized: "%@ has been told.", comment: "Care alert: who was told about the confirmation (1: names)"), ListFormatter.localizedString(byJoining: notified)))
+        }
+        if let quiet = episode.quietUntil {
+            parts.append(String(format: String(localized: "Quiet until %@ unless it gets worse.", comment: "Care alert: quiet after the confirmation (1: time)"), clock(quiet)))
+        }
+        return parts.joined(separator: " ")
+    }
+
     static func endedTitle(_ episode: CareAlertEpisode) -> String {
         String(format: String(localized: "Over: %@", comment: "Care alert: the condition passed (1: kind)"), name(episode.kind))
     }
