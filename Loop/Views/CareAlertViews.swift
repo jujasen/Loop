@@ -14,7 +14,7 @@ import SwiftUI
 struct CareAlertSettingsList: View {
     @ObservedObject private var manager = CareAlertManager.shared
     @EnvironmentObject private var displayGlucosePreference: DisplayGlucosePreference
-    @State private var alarmStatus = CareAlertAlarm.status
+    @State private var criticalStatus: CareAlertCritical.Status?
     @Environment(\.scenePhase) private var scenePhase
 
     private var unit: HKUnit { displayGlucosePreference.unit }
@@ -83,8 +83,8 @@ struct CareAlertSettingsList: View {
                 ))
                 DatePicker(String(localized: "Night From", comment: "Care alerts: night start"), selection: minuteBinding(\.start), displayedComponents: .hourAndMinute)
                 DatePicker(String(localized: "Night Until", comment: "Care alerts: night end"), selection: minuteBinding(\.end), displayedComponents: .hourAndMinute)
-                if usesAlarm {
-                    CareAlertAlarmStatusRow(status: $alarmStatus)
+                if usesCritical, let criticalStatus {
+                    CareAlertCriticalStatusRow(status: criticalStatus)
                 }
             } header: {
                 Text("This Phone", comment: "Care alerts: header above what this phone wants")
@@ -130,10 +130,10 @@ struct CareAlertSettingsList: View {
         .insetGroupedListStyle()
         .navigationTitle(Text("Alerts", comment: "Care alerts: title"))
         .task {
-            if usesAlarm { alarmStatus = await CareAlertAlarm.requestAuthorization() }
+            criticalStatus = usesCritical ? await CareAlertCritical.requestAuthorization() : await CareAlertCritical.status()
         }
         .onChange(of: scenePhase) { phase in
-            if phase == .active { alarmStatus = CareAlertAlarm.status }
+            if phase == .active { Task { criticalStatus = await CareAlertCritical.status() } }
         }
     }
 
@@ -141,10 +141,10 @@ struct CareAlertSettingsList: View {
         manager.state.episodes.filter(\.isOpen)
     }
 
-    private var usesAlarm: Bool {
+    private var usesCritical: Bool {
         CareAlertKind.allCases.contains { kind in
             let choice = manager.loopPhone.choice(kind)
-            return choice.day == .alarm || choice.night == .alarm
+            return choice.day == .critical || choice.night == .critical
         }
     }
 
@@ -184,10 +184,15 @@ struct CareAlertSettingsList: View {
         if let error = status?.error {
             return String(format: String(localized: "Last push failed: %@", comment: "Care alerts: push error (1: error)"), error)
         }
-        if let last = status?.lastPushAt {
-            return String(format: String(localized: "Last push %@", comment: "Care alerts: last push (1: time)"), CareAlertText.clock(last))
+        var text = status?.lastPushAt.map { String(format: String(localized: "Last push %@", comment: "Care alerts: last push (1: time)"), CareAlertText.clock($0)) }
+            ?? String(localized: "Ready, nothing sent yet", comment: "Care alerts: subscriber ready")
+        let wantsCritical = CareAlertKind.allCases.contains { let c = subscriber.delivery.choice($0); return c.day == .critical || c.night == .critical }
+        if wantsCritical {
+            text += " · " + (subscriber.criticalReady
+                ? String(localized: "critical alerts on", comment: "Care alerts: this LoopFollow gets critical alerts through silent mode")
+                : String(localized: "critical alerts not on there yet", comment: "Care alerts: this LoopFollow can't get critical alerts through silent mode"))
         }
-        return String(localized: "Ready, nothing sent yet", comment: "Care alerts: subscriber ready")
+        return text
     }
 
     private func subscriberHasProblem(_ subscriber: CareAlertSubscriber) -> Bool {
@@ -217,33 +222,27 @@ enum CareAlertRuleText {
     }
 }
 
-/// Asks for, or points to, the permission an alarm needs.
-struct CareAlertAlarmStatusRow: View {
-    @Binding var status: CareAlertAlarm.Status
+/// Whether «Critical» really gets through silent mode on this phone.
+struct CareAlertCriticalStatusRow: View {
+    let status: CareAlertCritical.Status
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         switch status {
-        case .authorized:
-            Label(String(localized: "Alarms can ring through silent mode", comment: "Care alerts: AlarmKit allowed"), systemImage: "alarm.fill")
+        case .enabled:
+            Label(String(localized: "Critical alerts are on", comment: "Care alerts: critical alerts allowed"), systemImage: "exclamationmark.triangle.fill")
                 .foregroundColor(.green)
-        case .notDetermined:
-            Button {
-                Task { status = await CareAlertAlarm.requestAuthorization() }
-            } label: {
-                Label(String(localized: "Allow Alarms", comment: "Care alerts: ask for AlarmKit permission"), systemImage: "alarm")
-            }
-        case .denied:
+        case .disabled:
             VStack(alignment: .leading, spacing: 4) {
-                Label(String(localized: "Alarms are not allowed: an alarm is only a notification with the melody now.", comment: "Care alerts: AlarmKit denied"), systemImage: "exclamationmark.triangle")
+                Label(String(localized: "Critical alerts are off for Loop: Critical is an ordinary notification with the melody now.", comment: "Care alerts: critical alerts turned off in Settings"), systemImage: "exclamationmark.triangle")
                     .foregroundColor(.orange)
-                Button(String(localized: "Open Settings", comment: "Care alerts: open the app's settings to allow alarms")) {
+                Button(String(localized: "Open Settings", comment: "Care alerts: open the app's settings")) {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 }
             }
-        case .unavailable:
-            Label(String(localized: "Alarms need iOS 26: an alarm is only a notification with the melody on this phone.", comment: "Care alerts: AlarmKit unavailable"), systemImage: "exclamationmark.triangle")
-                .foregroundColor(.orange)
+        case .notSupported:
+            Label(String(localized: "Apple has not approved critical alerts for Loop yet. Until then Critical is an ordinary notification with the melody, which does not get through silent mode.", comment: "Care alerts: no critical alerts entitlement"), systemImage: "info.circle")
+                .foregroundColor(.secondary)
         }
     }
 }
@@ -253,7 +252,7 @@ struct CareAlertKindView: View {
     let kind: CareAlertKind
     @ObservedObject private var manager = CareAlertManager.shared
     @EnvironmentObject private var displayGlucosePreference: DisplayGlucosePreference
-    @State private var alarmStatus = CareAlertAlarm.status
+    @State private var criticalStatus: CareAlertCritical.Status?
 
     private var rule: CareAlertRule { manager.rules[kind] ?? .standard(kind) }
     private var unit: HKUnit { displayGlucosePreference.unit }
@@ -263,9 +262,9 @@ struct CareAlertKindView: View {
         List {
             levelSection(day: true)
             levelSection(day: false)
-            if choice.day == .alarm || choice.night == .alarm {
+            if choice.day == .critical || choice.night == .critical, let criticalStatus {
                 Section {
-                    CareAlertAlarmStatusRow(status: $alarmStatus)
+                    CareAlertCriticalStatusRow(status: criticalStatus)
                 }
             }
 
@@ -315,6 +314,7 @@ struct CareAlertKindView: View {
         }
         .insetGroupedListStyle()
         .navigationTitle(CareAlertText.name(kind))
+        .task { criticalStatus = await CareAlertCritical.status() }
     }
 
     @ViewBuilder
@@ -329,8 +329,8 @@ struct CareAlertKindView: View {
                     if day { updated.day = level } else { updated.night = level }
                     delivery.choices[kind] = updated
                     manager.update(delivery)
-                    if level == .alarm {
-                        Task { alarmStatus = await CareAlertAlarm.requestAuthorization() }
+                    if level == .critical {
+                        Task { criticalStatus = await CareAlertCritical.requestAuthorization() }
                     }
                 }
             )) {

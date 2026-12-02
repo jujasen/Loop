@@ -16,9 +16,10 @@
 //  within two minutes: urgent low 0.2, low 1.2, high 1.2 pushes a day; Loop not running for 20
 //  minutes 0.3 a day. Falling fast (2 Dec 2026, 38 days): 3 mg/dL a minute under 10 mmol/L, 1.3 a day.
 //
-//  Each phone says per kind how it wants it by day and by night: an alarm that plays the kind's
-//  melody through silent mode and Focus, a notification with the melody, one without sound, or
-//  nothing (Julia, 2 December 2026: «lav og kritisk lav må jo dominere»).
+//  Each phone says per kind how it wants it by day and by night: a critical alert with the kind's
+//  melody that gets through silent mode and Focus (as Dexcom's do), a notification with the melody,
+//  one without sound, or nothing. Always ordinary notifications, never an alarm screen (Julia,
+//  2 December 2026: «lav og kritisk lav må jo dominere», but no siren with a player).
 //
 
 import Foundation
@@ -144,8 +145,9 @@ struct CareAlertRule: Codable, Equatable {
 
 /// How one phone wants one kind at a time of day.
 enum CareAlertLevel: String, Codable, CaseIterable, Identifiable {
-    /// The melody until someone stops it, through silent mode and Focus (AlarmKit), and the notification.
-    case alarm
+    /// A critical alert with the melody: through silent mode and Focus once Apple has granted the app
+    /// critical alerts, until then an ordinary notification with the melody.
+    case critical
     /// A notification with the melody; quiet when the phone is on silent.
     case sound
     /// A notification without sound.
@@ -154,7 +156,12 @@ enum CareAlertLevel: String, Codable, CaseIterable, Identifiable {
     case off
 
     var id: String { rawValue }
-    var makesSound: Bool { self == .alarm || self == .sound }
+    var makesSound: Bool { self == .critical || self == .sound }
+
+    /// "alarm" was this level's name for a day, in test builds only.
+    init?(name: String) {
+        self.init(rawValue: name == "alarm" ? "critical" : name)
+    }
 }
 
 /// What alerts v1 said per phone, still written for an older Loop or LoopFollow.
@@ -180,7 +187,7 @@ struct CareAlertChoice: Codable, Equatable {
         self.init(day: both, night: both)
     }
 
-    /// From alerts v1. Lows that had a sound become alarms: they must get through.
+    /// From alerts v1. Lows that had a sound become critical: they must get through.
     init(receive: Bool, sound: CareAlertSound, kind: CareAlertKind) {
         if !receive {
             self.init(.off)
@@ -191,8 +198,8 @@ struct CareAlertChoice: Codable, Equatable {
             case .never: self.init(.silent)
             }
             if kind.isLow {
-                if day == .sound { day = .alarm }
-                if night == .sound { night = .alarm }
+                if day == .sound { day = .critical }
+                if night == .sound { night = .critical }
             }
         }
     }
@@ -209,7 +216,7 @@ struct CareAlertChoice: Codable, Equatable {
     /// What a parent's LoopFollow gets until its owner chooses.
     static func followerStandard(_ kind: CareAlertKind) -> CareAlertChoice {
         switch kind {
-        case .urgentLow, .low: return CareAlertChoice(.alarm)
+        case .urgentLow, .low: return CareAlertChoice(.critical)
         case .high: return CareAlertChoice(day: .sound, night: .silent)
         case .fallingFast, .notLooping, .pumpFailure: return CareAlertChoice(.sound)
         }
@@ -218,7 +225,7 @@ struct CareAlertChoice: Codable, Equatable {
     /// What the phone by the child gets: a sound by day, silent at night, when a parent's phone wakes someone.
     static func loopPhoneStandard(_ kind: CareAlertKind) -> CareAlertChoice {
         switch kind {
-        case .urgentLow, .low: return CareAlertChoice(day: .alarm, night: .silent)
+        case .urgentLow, .low: return CareAlertChoice(day: .critical, night: .silent)
         case .notLooping: return CareAlertChoice(.off)
         default: return CareAlertChoice(day: .sound, night: .silent)
         }
@@ -239,15 +246,18 @@ struct CareAlertChoice: Codable, Equatable {
     /// Without the kind no v1 choice can be read; `CareAlertDelivery` reads those.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        day = try container.decode(CareAlertLevel.self, forKey: .day)
-        night = try container.decode(CareAlertLevel.self, forKey: .night)
+        guard let day = CareAlertLevel(name: try container.decode(String.self, forKey: .day)),
+              let night = CareAlertLevel(name: try container.decode(String.self, forKey: .night))
+        else { throw DecodingError.dataCorruptedError(forKey: .day, in: container, debugDescription: "unknown level") }
+        self.day = day
+        self.night = night
     }
 
     /// v2 when it has day and night, else v1.
     static func decode(_ raw: Any, kind: CareAlertKind) -> CareAlertChoice? {
         guard let dictionary = raw as? [String: Any] else { return nil }
-        if let day = (dictionary["day"] as? String).flatMap(CareAlertLevel.init(rawValue:)),
-           let night = (dictionary["night"] as? String).flatMap(CareAlertLevel.init(rawValue:)) {
+        if let day = (dictionary["day"] as? String).flatMap(CareAlertLevel.init(name:)),
+           let night = (dictionary["night"] as? String).flatMap(CareAlertLevel.init(name:)) {
             return CareAlertChoice(day: day, night: night)
         }
         let receive = dictionary["receive"] as? Bool ?? true

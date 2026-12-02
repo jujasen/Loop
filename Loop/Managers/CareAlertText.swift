@@ -34,7 +34,7 @@ enum CareAlertText {
 
     static func level(_ level: CareAlertLevel) -> String {
         switch level {
-        case .alarm: return String(localized: "Alarm", comment: "Care alert level: rings through silent mode")
+        case .critical: return String(localized: "Critical", comment: "Care alert level: critical alert through silent mode")
         case .sound: return String(localized: "Sound", comment: "Care alert level: notification with the melody")
         case .silent: return String(localized: "Silent", comment: "Care alert level: notification without sound")
         case .off: return String(localized: "Off", comment: "Care alert level: nothing on this phone")
@@ -43,7 +43,7 @@ enum CareAlertText {
 
     static func levelDescription(_ level: CareAlertLevel) -> String {
         switch level {
-        case .alarm: return String(localized: "Plays the melody until someone taps, also when the phone is on silent or in a Focus.", comment: "Care alert level description: alarm")
+        case .critical: return String(localized: "A notification with the melody that gets through silent mode and Focus, like Dexcom's. Needs Apple to have approved critical alerts for the app.", comment: "Care alert level description: critical")
         case .sound: return String(localized: "A notification with the melody. Quiet when the phone is on silent.", comment: "Care alert level description: sound")
         case .silent: return String(localized: "A notification without sound.", comment: "Care alert level description: silent")
         case .off: return String(localized: "No notification on this phone.", comment: "Care alert level description: off")

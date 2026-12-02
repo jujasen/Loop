@@ -50549,16 +50549,6 @@
         }
       }
     },
-    "Alarm" : {
-      "localizations" : {
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alarm"
-          }
-        }
-      }
-    },
     "Sound" : {
       "localizations" : {
         "nb" : {
@@ -50575,16 +50565,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uten lyd"
-          }
-        }
-      }
-    },
-    "Plays the melody until someone taps, also when the phone is on silent or in a Focus." : {
-      "localizations" : {
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Spiller melodien til noen trykker, også når telefonen er på lydløs eller i fokus."
           }
         }
       }
@@ -50689,16 +50669,6 @@
         }
       }
     },
-    "Open" : {
-      "localizations" : {
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Åpne"
-          }
-        }
-      }
-    },
     "Confirm" : {
       "localizations" : {
         "nb" : {
@@ -50789,52 +50759,12 @@
         }
       }
     },
-    "Alarms can ring through silent mode" : {
-      "localizations" : {
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alarmer kan ringe gjennom lydløs"
-          }
-        }
-      }
-    },
-    "Allow Alarms" : {
-      "localizations" : {
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tillat alarmer"
-          }
-        }
-      }
-    },
-    "Alarms are not allowed: an alarm is only a notification with the melody now." : {
-      "localizations" : {
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alarmer er ikke tillatt: en alarm er nå bare et varsel med melodi."
-          }
-        }
-      }
-    },
     "Open Settings" : {
       "localizations" : {
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Åpne Innstillinger"
-          }
-        }
-      }
-    },
-    "Alarms need iOS 26: an alarm is only a notification with the melody on this phone." : {
-      "localizations" : {
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alarmer krever iOS 26: på denne telefonen er en alarm bare et varsel med melodi."
           }
         }
       }
@@ -51275,6 +51205,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hvem endret hva, og gå tilbake"
+          }
+        }
+      }
+    },
+    "Critical" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kritisk"
+          }
+        }
+      }
+    },
+    "A notification with the melody that gets through silent mode and Focus, like Dexcom's. Needs Apple to have approved critical alerts for the app." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Varsel med melodi som går gjennom lydløs og fokus, som Dexcom. Krever at Apple har godkjent kritiske varsler for appen."
+          }
+        }
+      }
+    },
+    "Critical alerts are on" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kritiske varsler er slått på"
+          }
+        }
+      }
+    },
+    "Critical alerts are off for Loop: Critical is an ordinary notification with the melody now." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kritiske varsler er slått av for Loop: Kritisk er nå et vanlig varsel med melodi."
+          }
+        }
+      }
+    },
+    "Apple has not approved critical alerts for Loop yet. Until then Critical is an ordinary notification with the melody, which does not get through silent mode." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple har ikke godkjent kritiske varsler for Loop ennå. Til da er Kritisk et vanlig varsel med melodi, som ikke går gjennom lydløs."
+          }
+        }
+      }
+    },
+    "critical alerts on" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kritiske varsler på"
+          }
+        }
+      }
+    },
+    "critical alerts not on there yet" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kritiske varsler ikke på der ennå"
           }
         }
       }

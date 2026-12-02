@@ -10,7 +10,7 @@
 		FB00C0010000000000000725 /* SettingsHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000726 /* SettingsHistoryTests.swift */; };
 		FB00C0010000000000000723 /* SettingsHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000724 /* SettingsHistoryView.swift */; };
 		FB00C0010000000000000721 /* SettingsHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000722 /* SettingsHistory.swift */; };
-		FB00C0010000000000000701 /* CareAlertAlarm.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000702 /* CareAlertAlarm.swift */; };
+		FB00C0010000000000000701 /* CareAlertCritical.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000702 /* CareAlertCritical.swift */; };
 		FB00C0010000000000000703 /* loop-urgent-low.caf in Resources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000704 /* loop-urgent-low.caf */; };
 		FB00C0010000000000000705 /* loop-low.caf in Resources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000706 /* loop-low.caf */; };
 		FB00C0010000000000000707 /* loop-falling.caf in Resources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000708 /* loop-falling.caf */; };
@@ -842,7 +842,7 @@
 		FB00C0010000000000000726 /* SettingsHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsHistoryTests.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000724 /* SettingsHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsHistoryView.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000722 /* SettingsHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsHistory.swift; sourceTree = "<group>"; };
-		FB00C0010000000000000702 /* CareAlertAlarm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CareAlertAlarm.swift; path = CareAlertAlarm.swift; sourceTree = "<group>"; };
+		FB00C0010000000000000702 /* CareAlertCritical.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CareAlertCritical.swift; path = CareAlertCritical.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000704 /* loop-urgent-low.caf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "loop-urgent-low.caf"; path = "../Resources/AlertSounds/loop-urgent-low.caf"; sourceTree = "<group>"; };
 		FB00C0010000000000000706 /* loop-low.caf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "loop-low.caf"; path = "../Resources/AlertSounds/loop-low.caf"; sourceTree = "<group>"; };
 		FB00C0010000000000000708 /* loop-falling.caf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "loop-falling.caf"; path = "../Resources/AlertSounds/loop-falling.caf"; sourceTree = "<group>"; };
@@ -2227,7 +2227,7 @@
 				FB00C0010000000000000102 /* LowWatch.swift */,
 				FB00C0010000000000000632 /* CareAlertManager.swift */,
 				FB00C0010000000000000622 /* CareAlertNightscout.swift */,
-				FB00C0010000000000000702 /* CareAlertAlarm.swift */,
+				FB00C0010000000000000702 /* CareAlertCritical.swift */,
 				FB00C0010000000000000704 /* loop-urgent-low.caf */,
 				FB00C0010000000000000706 /* loop-low.caf */,
 				FB00C0010000000000000708 /* loop-falling.caf */,
@@ -3719,7 +3719,7 @@
 				FB00C0010000000000000101 /* LowWatch.swift in Sources */,
 				FB00C0010000000000000631 /* CareAlertManager.swift in Sources */,
 				FB00C0010000000000000621 /* CareAlertNightscout.swift in Sources */,
-				FB00C0010000000000000701 /* CareAlertAlarm.swift in Sources */,
+				FB00C0010000000000000701 /* CareAlertCritical.swift in Sources */,
 				FB00C0010000000000000611 /* CareAlertText.swift in Sources */,
 				FB00C0010000000000000721 /* SettingsHistory.swift in Sources */,
 				FB00C0010000000000000601 /* CareAlerts.swift in Sources */,

@@ -213,17 +213,14 @@ final class CareAlertManager: ObservableObject {
             log.default("Care alert %{public}@ (%{public}@): %{public}@", episode.id, reason.rawValue, title)
             let here = loopPhone.level(episode.kind, at: now)
             if here != .off {
-                // The alarm first: if it rings, it plays the melody and the notification is quiet.
-                let rings = here == .alarm ? await CareAlertAlarm.ring(episode.kind, episodeID: episode.id, title: title) : false
-                postLocal(episode, state: "firing", title: title, body: body, level: here, alarmRings: rings)
+                postLocal(episode, state: "firing", title: title, body: body, level: here)
             }
             await push(to: { $0.delivery.level(episode.kind, at: now) != .off }) { subscriber in
                 CareAlertPusher.Message(kind: episode.kind, episodeID: episode.id, state: "firing", title: title, body: body,
-                                        level: subscriber.delivery.level(episode.kind, at: now), by: nil, alarmPlaysSound: subscriber.alarmReady)
+                                        level: subscriber.delivery.level(episode.kind, at: now), by: nil)
             }
 
         case let .acknowledged(episode):
-            CareAlertAlarm.stop(episode.kind)
             let title = CareAlertText.acknowledgedTitle(episode)
             let body = CareAlertText.acknowledgedBody(episode, unit: unit)
             if episode.ackBy == loopPhone.person {
@@ -236,7 +233,6 @@ final class CareAlertManager: ObservableObject {
             }
 
         case let .ended(episode):
-            CareAlertAlarm.stop(episode.kind)
             guard episode.pushes > 0 else { return }
             if episode.isAcknowledged {
                 removeLocal(episode.kind)
@@ -272,14 +268,12 @@ final class CareAlertManager: ObservableObject {
     }
 
     /// `level` nil: a quiet update (seen by someone, over) that only replaces the last one.
-    private func postLocal(_ episode: CareAlertEpisode, state: String, title: String, body: String, level: CareAlertLevel?, alarmRings: Bool = false) {
+    private func postLocal(_ episode: CareAlertEpisode, state: String, title: String, body: String, level: CareAlertLevel?) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
-        content.interruptionLevel = level == nil ? .passive : .timeSensitive
-        // On «Alarm» the alarm plays the melody when it can ring; otherwise the notification does.
-        let melody = level == .sound || (level == .alarm && !alarmRings)
-        content.sound = melody ? UNNotificationSound(named: UNNotificationSoundName(episode.kind.soundFile)) : nil
+        content.interruptionLevel = level == nil ? .passive : (level == .critical ? .critical : .timeSensitive)
+        content.sound = level.flatMap { CareAlertCritical.sound(episode.kind, level: $0) }
         content.threadIdentifier = "careAlert"
         content.userInfo = [Self.episodeUserInfoKey: episode.id, Self.stateUserInfoKey: state]
         // The same identifier for each kind: a new push replaces the last instead of piling up.
@@ -294,7 +288,6 @@ final class CareAlertManager: ObservableObject {
 
     private func removeAllLocal() {
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: CareAlertKind.allCases.map { Self.notificationPrefix + $0.rawValue })
-        CareAlertKind.allCases.forEach(CareAlertAlarm.stop)
     }
 
     // MARK: - Sharing

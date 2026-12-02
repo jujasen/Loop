@@ -38,8 +38,8 @@ struct CareAlertPushAddress: Codable, Equatable {
 struct CareAlertSubscriber: Equatable, Identifiable {
     var id: String
     var delivery: CareAlertDelivery
-    /// Its alarms can ring (AlarmKit allowed there): the alarm plays the melody, not the notification.
-    var alarmReady = false
+    /// Critical alerts are on there (Apple granted them and the phone allows them).
+    var criticalReady = false
     /// nil when it could not be read (the QR secret differs, or it is damaged).
     var address: CareAlertPushAddress?
     var updatedAt: Date?
@@ -135,7 +135,7 @@ enum CareAlertNightscout {
             delivery = CareAlertDelivery(person: "?", night: .standard, choices: [:])
         }
         let address = (document["push"] as? String).flatMap { sealed in secret.flatMap { try? CareAlertCrypto.open(sealed, secret: $0) } }
-        return CareAlertSubscriber(id: id, delivery: delivery, alarmReady: document["alarmReady"] as? Bool ?? false, address: address, updatedAt: date(document["updatedAt"] as? String))
+        return CareAlertSubscriber(id: id, delivery: delivery, criticalReady: document["criticalReady"] as? Bool ?? false, address: address, updatedAt: date(document["updatedAt"] as? String))
     }
 
     static func ack(from treatment: [String: Any]) -> Ack? {
@@ -290,9 +290,6 @@ final class CareAlertPusher {
         /// The phone's level now; nil for a quiet update (seen by someone, over).
         var level: CareAlertLevel?
         var by: String?
-        /// The phone said its alarms can ring. The melody stays in the push anyway: a LoopFollow that was
-        /// swiped away is not woken to ring its alarm, and then the notification is all there is.
-        var alarmPlaysSound = false
 
         var passive: Bool { level == nil }
     }
@@ -308,12 +305,16 @@ final class CareAlertPusher {
     static func payload(_ message: Message) -> [String: Any] {
         var aps: [String: Any] = [
             "alert": ["title": message.title, "body": message.body],
-            "interruption-level": message.passive ? "passive" : "time-sensitive",
+            "interruption-level": message.passive ? "passive" : (message.level == .critical ? "critical" : "time-sensitive"),
             "thread-id": "loopAlert",
-            // LoopFollow starts or stops its alarm while the notification is shown.
+            // LoopFollow refreshes its card while the notification is shown.
             "content-available": 1,
         ]
-        if message.level?.makesSound == true { aps["sound"] = message.kind.soundFile }
+        switch message.level {
+        case .critical?: aps["sound"] = ["critical": 1, "name": message.kind.soundFile, "volume": 1.0] as [String: Any]
+        case .sound?: aps["sound"] = message.kind.soundFile
+        default: break
+        }
         var alert: [String: Any] = ["id": message.episodeID, "kind": message.kind.rawValue, "state": message.state,
                                     "title": message.title, "body": message.body]
         alert["by"] = message.by ?? NSNull()
