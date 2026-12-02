@@ -411,6 +411,7 @@ final class DayProfileManager: ObservableObject {
     /// Saves a set that is not in use; the one in use is changed through Loop's settings instead.
     func store(_ set: DayProfileSettings, for kind: InsightDayKind) {
         guard kind != state.active else { return }
+        SettingsHistoryManager.shared.setDidChange(kind, from: state[kind], to: set)
         var state = self.state
         state[kind] = set
         save(state)

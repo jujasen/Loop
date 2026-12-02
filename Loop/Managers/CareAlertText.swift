@@ -14,6 +14,7 @@ enum CareAlertText {
         switch kind {
         case .urgentLow: return String(localized: "Critically Low", comment: "Care alert kind")
         case .low: return String(localized: "Low", comment: "Care alert kind")
+        case .fallingFast: return String(localized: "Falling Fast", comment: "Care alert kind")
         case .high: return String(localized: "High", comment: "Care alert kind")
         case .notLooping: return String(localized: "Loop Not Running", comment: "Care alert kind")
         case .pumpFailure: return String(localized: "Pump May Not Be Delivering", comment: "Care alert kind")
@@ -24,18 +25,50 @@ enum CareAlertText {
         switch kind {
         case .urgentLow: return String(localized: "Glucose under the limit. Always on; can be quiet for 15 minutes at most.", comment: "Care alert kind explanation")
         case .low: return String(localized: "Glucose under the limit. Quiet while an urgent low is open.", comment: "Care alert kind explanation")
+        case .fallingFast: return String(localized: "Glucose falling at least this fast over the last 15 minutes, like Dexcom's fall rate alert. Quiet while a low is open, and once per fall unless you choose a repeat.", comment: "Care alert kind explanation")
         case .high: return String(localized: "Glucose over the limit for the whole time chosen.", comment: "Care alert kind explanation")
         case .notLooping: return String(localized: "Loop has not completed a loop for the time chosen. Checked when a reading comes in.", comment: "Care alert kind explanation")
         case .pumpFailure: return String(localized: "Glucose keeps rising although insulin should have lowered it.", comment: "Care alert kind explanation")
         }
     }
 
-    static func sound(_ sound: CareAlertSound) -> String {
-        switch sound {
-        case .always: return String(localized: "Always", comment: "Care alert sound: day and night")
-        case .day: return String(localized: "By Day Only", comment: "Care alert sound: silent at night")
-        case .never: return String(localized: "Never", comment: "Care alert sound: never")
+    static func level(_ level: CareAlertLevel) -> String {
+        switch level {
+        case .alarm: return String(localized: "Alarm", comment: "Care alert level: rings through silent mode")
+        case .sound: return String(localized: "Sound", comment: "Care alert level: notification with the melody")
+        case .silent: return String(localized: "Silent", comment: "Care alert level: notification without sound")
+        case .off: return String(localized: "Off", comment: "Care alert level: nothing on this phone")
         }
+    }
+
+    static func levelDescription(_ level: CareAlertLevel) -> String {
+        switch level {
+        case .alarm: return String(localized: "Plays the melody until someone taps, also when the phone is on silent or in a Focus.", comment: "Care alert level description: alarm")
+        case .sound: return String(localized: "A notification with the melody. Quiet when the phone is on silent.", comment: "Care alert level description: sound")
+        case .silent: return String(localized: "A notification without sound.", comment: "Care alert level description: silent")
+        case .off: return String(localized: "No notification on this phone.", comment: "Care alert level description: off")
+        }
+    }
+
+    /// "Alarm day and night", "Sound by day, silent at night", "Off on this phone".
+    static func choiceSummary(_ choice: CareAlertChoice) -> String {
+        if choice.day == .off && choice.night == .off {
+            return String(localized: "Off on this phone", comment: "Care alert summary: this phone gets nothing")
+        }
+        if choice.day == choice.night {
+            return String(format: String(localized: "%@ day and night", comment: "Care alert summary: the same level day and night (1: level)"), level(choice.day))
+        }
+        return String(format: String(localized: "%1$@ by day, %2$@ at night", comment: "Care alert summary: level by day and at night (1: level by day)(2: level at night)"),
+                      level(choice.day), level(choice.night).localizedLowercase)
+    }
+
+    /// Falling fast, in the unit shown: "2 mg/dL/min" or "0.11 mmol/L/min".
+    static func rate(_ mgdlPerMinute: Double, unit: HKUnit) -> String {
+        if unit == .millimolesPerLiter {
+            return String(format: "%.2f", mgdlPerMinute / 18.0182).replacingOccurrences(of: ".", with: Locale.current.decimalSeparator ?? ".") + " mmol/L/min"
+        }
+        let whole = mgdlPerMinute.rounded() == mgdlPerMinute
+        return (whole ? "\(Int(mgdlPerMinute))" : String(format: "%.1f", mgdlPerMinute).replacingOccurrences(of: ".", with: Locale.current.decimalSeparator ?? ".")) + " mg/dL/min"
     }
 
     // MARK: - Glucose
@@ -84,6 +117,8 @@ enum CareAlertText {
             return String(format: String(localized: "Still High: %@", comment: "Care alert title after the quiet time (1: glucose)"), value)
         case (.high, _):
             return String(format: String(localized: "High: %@", comment: "Care alert title (1: glucose)"), value)
+        case (.fallingFast, _):
+            return String(format: String(localized: "Falling Fast: %@", comment: "Care alert title (1: glucose)"), value)
         case (.notLooping, _):
             return String(format: String(localized: "Loop Has Not Run for %d min", comment: "Care alert title (1: minutes)"), minutesSinceLastLoop(episode) ?? 0)
         case (.pumpFailure, _):
@@ -103,6 +138,9 @@ enum CareAlertText {
             text = rule.delay > 0
                 ? String(format: String(localized: "Over %1$@ for %2$d min.", comment: "Care alert body (1: limit)(2: minutes)"), limit, rule.delay)
                 : String(format: String(localized: "Over %@.", comment: "Care alert body (1: limit)"), limit)
+        case .fallingFast:
+            let perMinute = episode.detail.flatMap(Double.init) ?? -(rule.rate ?? 3)
+            text = String(format: String(localized: "Down %@ in 15 min.", comment: "Care alert body: falling fast (1: glucose fallen in 15 minutes)"), glucose(abs(perMinute) * 15, unit: unit))
         case .notLooping:
             let last = lastLoop(episode).map(clock) ?? "–"
             text = String(format: String(localized: "Last loop %@. Check the pod and the phone.", comment: "Care alert body (1: time of the last loop)"), last)
@@ -111,6 +149,13 @@ enum CareAlertText {
         }
         if reason == .repeat {
             text += " " + String(localized: "Nobody has confirmed yet.", comment: "Care alert body: a repeat")
+        }
+        if reason == .worse || reason == .reminder, let by = episode.lastAckBy, let at = episode.lastAckAt {
+            if episode.kind.usesGlucose, let then = episode.lastAckGlucose {
+                text += " " + String(format: String(localized: "%1$@ confirmed at %2$@ (%3$@).", comment: "Care alert body: who confirmed before a reminder or worse push (1: who)(2: time)(3: glucose then)"), by, clock(at), glucose(then, unit: unit))
+            } else {
+                text += " " + String(format: String(localized: "%1$@ confirmed at %2$@.", comment: "Care alert body: who confirmed before a reminder (1: who)(2: time)"), by, clock(at))
+            }
         }
         return text + " " + String(localized: "Tap to confirm.", comment: "Care alert body: how to confirm")
     }

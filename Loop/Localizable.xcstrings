@@ -37999,6 +37999,12 @@
             "state" : "translated",
             "value" : "简化碳水录入"
           }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enklere karbo-registrering"
+          }
         }
       }
     },
@@ -46004,17 +46010,6 @@
         }
       }
     },
-    "Simplify Carb Entry" : {
-      "comment" : "Descriptive text for the Favorite Foods settings row",
-      "localizations" : {
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enklere karbo-registrering"
-          }
-        }
-      }
-    },
     "Carbs" : {
       "comment" : "Column heading above the carb quantity of each serving size",
       "localizations" : {
@@ -50533,6 +50528,757 @@
           }
         }
       }
-    }  },
+    },
+    "Falling Fast" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synker raskt"
+          }
+        }
+      }
+    },
+    "Glucose falling at least this fast over the last 15 minutes, like Dexcom's fall rate alert. Quiet while a low is open, and once per fall unless you choose a repeat." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blodsukkeret har falt minst så raskt de siste 15 minuttene, som fallvarselet til Dexcom. Stille mens et lavt-varsel er åpent, og én gang per fall hvis du ikke velger å gjenta."
+          }
+        }
+      }
+    },
+    "Alarm" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alarm"
+          }
+        }
+      }
+    },
+    "Sound" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lyd"
+          }
+        }
+      }
+    },
+    "Silent" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uten lyd"
+          }
+        }
+      }
+    },
+    "Plays the melody until someone taps, also when the phone is on silent or in a Focus." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spiller melodien til noen trykker, også når telefonen er på lydløs eller i fokus."
+          }
+        }
+      }
+    },
+    "A notification with the melody. Quiet when the phone is on silent." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Varsel med melodi. Stille når telefonen er på lydløs."
+          }
+        }
+      }
+    },
+    "A notification without sound." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Varsel uten lyd."
+          }
+        }
+      }
+    },
+    "No notification on this phone." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingen varsel på denne telefonen."
+          }
+        }
+      }
+    },
+    "Off on this phone" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Av på denne telefonen"
+          }
+        }
+      }
+    },
+    "%@ day and night" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ dag og natt"
+          }
+        }
+      }
+    },
+    "%1$@ by day, %2$@ at night" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ om dagen, %2$@ om natten"
+          }
+        }
+      }
+    },
+    "Falling Fast: %@" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synker raskt: %@"
+          }
+        }
+      }
+    },
+    "Down %@ in 15 min." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ned %@ på 15 min."
+          }
+        }
+      }
+    },
+    "%1$@ confirmed at %2$@ (%3$@)." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ bekreftet kl. %2$@ (%3$@)."
+          }
+        }
+      }
+    },
+    "%1$@ confirmed at %2$@." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ bekreftet kl. %2$@."
+          }
+        }
+      }
+    },
+    "Open" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne"
+          }
+        }
+      }
+    },
+    "Confirm" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bekreft"
+          }
+        }
+      }
+    },
+    "The Alerts" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Varslene"
+          }
+        }
+      }
+    },
+    "Tap one to choose how this phone gets it by day and at night, and to change the rule everyone shares." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trykk på et varsel for å velge hvordan denne telefonen får det om dagen og om natten, og for å endre regelen alle deler."
+          }
+        }
+      }
+    },
+    "The name is what LoopFollow shows when someone confirms here. The night decides when this phone uses each alert's night choice." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navnet er det LoopFollow viser når noen bekrefter her. Natten bestemmer når denne telefonen bruker nattvalget for hvert varsel."
+          }
+        }
+      }
+    },
+    "LoopFollow" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LoopFollow"
+          }
+        }
+      }
+    },
+    "Puts the rules everyone shares back to the recommended limits and times. What each phone has chosen stays." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setter reglene alle deler tilbake til de anbefalte grensene og tidene. Det hver telefon har valgt, blir stående."
+          }
+        }
+      }
+    },
+    "Off for everyone" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Av for alle"
+          }
+        }
+      }
+    },
+    "for %d min" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "i %d min"
+          }
+        }
+      }
+    },
+    "under %@" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "under %@"
+          }
+        }
+      }
+    },
+    "Alarms can ring through silent mode" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alarmer kan ringe gjennom lydløs"
+          }
+        }
+      }
+    },
+    "Allow Alarms" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tillat alarmer"
+          }
+        }
+      }
+    },
+    "Alarms are not allowed: an alarm is only a notification with the melody now." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alarmer er ikke tillatt: en alarm er nå bare et varsel med melodi."
+          }
+        }
+      }
+    },
+    "Open Settings" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne Innstillinger"
+          }
+        }
+      }
+    },
+    "Alarms need iOS 26: an alarm is only a notification with the melody on this phone." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alarmer krever iOS 26: på denne telefonen er en alarm bare et varsel med melodi."
+          }
+        }
+      }
+    },
+    "On for Everyone" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "På for alle"
+          }
+        }
+      }
+    },
+    "Falling at Least" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faller minst"
+          }
+        }
+      }
+    },
+    "Only Under" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bare under"
+          }
+        }
+      }
+    },
+    "At Any Level" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uansett nivå"
+          }
+        }
+      }
+    },
+    "Rule for Everyone" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regel for alle"
+          }
+        }
+      }
+    },
+    "The rule is the same on every phone and can also be changed from LoopFollow." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regelen er lik på alle telefoner og kan også endres fra LoopFollow."
+          }
+        }
+      }
+    },
+    "This Phone by Day" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denne telefonen om dagen"
+          }
+        }
+      }
+    },
+    "This Phone at Night (%1$@–%2$@)" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denne telefonen om natten (%1$@–%2$@)"
+          }
+        }
+      }
+    },
+    "Loop is not ready to change the settings." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop er ikke klar til å endre innstillingene."
+          }
+        }
+      }
+    },
+    "The settings are already like that." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Innstillingene er allerede slik."
+          }
+        }
+      }
+    },
+    "Only the settings in use can go back to a point." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bare innstillingene i bruk kan gå tilbake til et punkt."
+          }
+        }
+      }
+    },
+    "No changes yet. From now on every change to the therapy settings shows here, made in Loop or from LoopFollow." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingen endringer ennå. Fra nå av vises hver endring i behandlingsinnstillingene her, enten den er gjort i Loop eller fra LoopFollow."
+          }
+        }
+      }
+    },
+    "Kept for 90 days, at most 60 changes. LoopFollow shows the same list." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tas vare på i 90 dager, høyst 60 endringer. LoopFollow viser den samme listen."
+          }
+        }
+      }
+    },
+    "Settings History" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endringshistorikk"
+          }
+        }
+      }
+    },
+    "Yesterday" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I går"
+          }
+        }
+      }
+    },
+    "Set" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sett"
+          }
+        }
+      }
+    },
+    "Undo This Change" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angre denne endringen"
+          }
+        }
+      }
+    },
+    "Go Back to Here" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gå tilbake hit"
+          }
+        }
+      }
+    },
+    "Undo puts back only what this change changed. Go back to here makes every setting as it was right after this change, also undoing later changes. Both go through the same limits as any change, and show up here as a new change." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angre setter bare tilbake det denne endringen endret. Gå tilbake hit gjør alle innstillingene slik de var rett etter denne endringen, og angrer også senere endringer. Begge går gjennom de samme grensene som andre endringer, og vises her som en ny endring."
+          }
+        }
+      }
+    },
+    "Undo puts back what this change changed in the set. It goes through the same limits as any change and shows up here as a new change." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angre setter tilbake det denne endringen endret i settet. Det går gjennom de samme grensene som andre endringer, og vises her som en ny endring."
+          }
+        }
+      }
+    },
+    "Loop changed to the other set by itself. Change the set or choose the day in the insight instead." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop byttet til det andre settet av seg selv. Endre settet eller velg dag i innsikten i stedet."
+          }
+        }
+      }
+    },
+    "Undo This Change?" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angre denne endringen?"
+          }
+        }
+      }
+    },
+    "Go Back to Here?" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gå tilbake hit?"
+          }
+        }
+      }
+    },
+    "Changes: %@" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endrer: %@"
+          }
+        }
+      }
+    },
+    "Change" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endre"
+          }
+        }
+      }
+    },
+    "Done." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ferdig."
+          }
+        }
+      }
+    },
+    "Done, except: %@ (had no value then)." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ferdig, unntatt: %@ (hadde ingen verdi da)."
+          }
+        }
+      }
+    },
+    "In Loop" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I Loop"
+          }
+        }
+      }
+    },
+    "From LoopFollow" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fra LoopFollow"
+          }
+        }
+      }
+    },
+    "Insight suggestion" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Innsiktsforslag"
+          }
+        }
+      }
+    },
+    "Changed set" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Byttet sett"
+          }
+        }
+      }
+    },
+    "Undone from the history" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tilbakestilt fra historikken"
+          }
+        }
+      }
+    },
+    "Home" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hjemme"
+          }
+        }
+      }
+    },
+    "Carb Ratio" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karbohydratfaktor"
+          }
+        }
+      }
+    },
+    "Insulin Sensitivity" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insulinfølsomhet"
+          }
+        }
+      }
+    },
+    "Basal Rate" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Basal"
+          }
+        }
+      }
+    },
+    "Pre-Meal Range" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Før måltid-mål"
+          }
+        }
+      }
+    },
+    "Workout Range" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Treningsmål"
+          }
+        }
+      }
+    },
+    "Glucose Safety Limit" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sikkerhetsgrense for blodsukker"
+          }
+        }
+      }
+    },
+    "Maximum Basal Rate" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maks basal"
+          }
+        }
+      }
+    },
+    "%1$@ (was %2$@)" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (var %2$@)"
+          }
+        }
+      }
+    },
+    "not set" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ikke satt"
+          }
+        }
+      }
+    },
+    "Temp Basal Only" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bare midlertidig basal"
+          }
+        }
+      }
+    },
+    "Who changed what, and going back" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hvem endret hva, og gå tilbake"
+          }
+        }
+      }
+    }
+  },
   "version" : "1.1"
 }

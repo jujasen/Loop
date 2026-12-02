@@ -14,6 +14,8 @@ import SwiftUI
 struct CareAlertSettingsList: View {
     @ObservedObject private var manager = CareAlertManager.shared
     @EnvironmentObject private var displayGlucosePreference: DisplayGlucosePreference
+    @State private var alarmStatus = CareAlertAlarm.status
+    @Environment(\.scenePhase) private var scenePhase
 
     private var unit: HKUnit { displayGlucosePreference.unit }
 
@@ -30,11 +32,20 @@ struct CareAlertSettingsList: View {
             if !open.isEmpty {
                 Section {
                     ForEach(open) { episode in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: CareAlertText.name(episode.kind) + (episode.kind.usesGlucose ? " " + CareAlertText.glucose(episode.latestGlucose, unit: unit) : ""))
-                            Text(verbatim: ackText(episode))
-                                .font(.footnote)
-                                .foregroundColor(.secondary)
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: CareAlertText.name(episode.kind) + (episode.kind.usesGlucose ? " " + CareAlertText.glucose(episode.latestGlucose, unit: unit) : ""))
+                                Text(verbatim: ackText(episode))
+                                    .font(.footnote)
+                                    .foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            if !episode.isAcknowledged {
+                                Button(String(localized: "Confirm", comment: "Care alerts: confirm an open alert from the list")) {
+                                    manager.acknowledgeHere(episode.id)
+                                }
+                                .buttonStyle(.borderedProminent)
+                            }
                         }
                     }
                 } header: {
@@ -45,23 +56,20 @@ struct CareAlertSettingsList: View {
             Section {
                 ForEach(CareAlertKind.allCases) { kind in
                     NavigationLink {
-                        CareAlertRuleView(kind: kind)
+                        CareAlertKindView(kind: kind)
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(CareAlertText.name(kind))
-                            Text(verbatim: ruleSummary(manager.rules[kind] ?? .standard(kind)))
+                            Text(verbatim: summary(kind))
                                 .font(.footnote)
                                 .foregroundColor(.secondary)
                         }
                     }
                 }
-                Button(String(localized: "Use the Recommended Rules", comment: "Care alerts: reset the shared rules")) {
-                    manager.resetRules()
-                }
             } header: {
-                Text("Rules for Everyone", comment: "Care alerts: header above the shared rules")
+                Text("The Alerts", comment: "Care alerts: header above the list of kinds")
             } footer: {
-                Text("Can also be changed from LoopFollow.", comment: "Care alerts: footer under the shared rules")
+                Text("Tap one to choose how this phone gets it by day and at night, and to change the rule everyone shares.", comment: "Care alerts: footer under the list of kinds")
             }
 
             Section {
@@ -73,14 +81,15 @@ struct CareAlertSettingsList: View {
                         manager.update(delivery)
                     }
                 ))
-                ForEach(CareAlertKind.allCases) { kind in
-                    choiceRow(kind)
+                DatePicker(String(localized: "Night From", comment: "Care alerts: night start"), selection: minuteBinding(\.start), displayedComponents: .hourAndMinute)
+                DatePicker(String(localized: "Night Until", comment: "Care alerts: night end"), selection: minuteBinding(\.end), displayedComponents: .hourAndMinute)
+                if usesAlarm {
+                    CareAlertAlarmStatusRow(status: $alarmStatus)
                 }
-                nightRows
             } header: {
                 Text("This Phone", comment: "Care alerts: header above what this phone wants")
             } footer: {
-                Text("The name is what LoopFollow shows when someone confirms here. By day only: silent in the night, when the phone is by the child.", comment: "Care alerts: footer under this phone's choices")
+                Text("The name is what LoopFollow shows when someone confirms here. The night decides when this phone uses each alert's night choice.", comment: "Care alerts: footer under this phone's name and night")
             }
 
             Section {
@@ -109,13 +118,43 @@ struct CareAlertSettingsList: View {
                     Text(String(format: String(localized: "Shared with Nightscout %@.", comment: "Care alerts: when the state was last shared (1: time)"), CareAlertText.clock(shared)))
                 }
             }
+
+            Section {
+                Button(String(localized: "Use the Recommended Rules", comment: "Care alerts: reset the shared rules")) {
+                    manager.resetRules()
+                }
+            } footer: {
+                Text("Puts the rules everyone shares back to the recommended limits and times. What each phone has chosen stays.", comment: "Care alerts: footer under the reset button")
+            }
         }
         .insetGroupedListStyle()
         .navigationTitle(Text("Alerts", comment: "Care alerts: title"))
+        .task {
+            if usesAlarm { alarmStatus = await CareAlertAlarm.requestAuthorization() }
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { alarmStatus = CareAlertAlarm.status }
+        }
     }
 
     private var open: [CareAlertEpisode] {
         manager.state.episodes.filter(\.isOpen)
+    }
+
+    private var usesAlarm: Bool {
+        CareAlertKind.allCases.contains { kind in
+            let choice = manager.loopPhone.choice(kind)
+            return choice.day == .alarm || choice.night == .alarm
+        }
+    }
+
+    private func summary(_ kind: CareAlertKind) -> String {
+        let rule = manager.rules[kind] ?? .standard(kind)
+        let here = CareAlertText.choiceSummary(manager.loopPhone.choice(kind))
+        guard rule.isOn else {
+            return String(localized: "Off for everyone", comment: "Care alert summary: the shared rule is off")
+        }
+        return CareAlertRuleText.short(rule, unit: unit) + " · " + here
     }
 
     private func ackText(_ episode: CareAlertEpisode) -> String {
@@ -123,45 +162,6 @@ struct CareAlertSettingsList: View {
             return String(format: String(localized: "Confirmed by %1$@ %2$@", comment: "Care alerts: who confirmed and when (1: who)(2: time)"), by, CareAlertText.clock(at))
         }
         return String(format: String(localized: "Not confirmed yet. Since %@.", comment: "Care alerts: open and not confirmed (1: time)"), CareAlertText.clock(episode.startedAt))
-    }
-
-    private func ruleSummary(_ rule: CareAlertRule) -> String {
-        guard rule.isOn else { return String(localized: "Off", comment: "Care alert rule off") }
-        var parts: [String] = []
-        if rule.kind.hasThreshold {
-            parts.append((rule.kind == .high ? "> " : "< ") + CareAlertText.glucose(rule.threshold, unit: unit))
-        }
-        if rule.kind.hasDelay, rule.delay > 0 {
-            parts.append(String(format: String(localized: "after %d min", comment: "Care alert summary: delay (1: minutes)"), rule.delay))
-        }
-        parts.append(rule.repeat > 0
-            ? String(format: String(localized: "repeats every %d min", comment: "Care alert summary: repeat (1: minutes)"), rule.repeat)
-            : String(localized: "once", comment: "Care alert summary: no repeat"))
-        parts.append(String(format: String(localized: "quiet %d min after confirming", comment: "Care alert summary: quiet (1: minutes)"), rule.quiet))
-        return parts.joined(separator: " · ")
-    }
-
-    private func choiceRow(_ kind: CareAlertKind) -> some View {
-        let choice = manager.loopPhone.choice(kind)
-        return Picker(CareAlertText.name(kind), selection: Binding<CareAlertSound?>(
-            get: { choice.receive ? choice.sound : nil },
-            set: { sound in
-                var delivery = manager.loopPhone
-                delivery.choices[kind] = CareAlertChoice(receive: sound != nil, sound: sound ?? choice.sound)
-                manager.update(delivery)
-            }
-        )) {
-            Text("Not Here", comment: "Care alerts: this phone does not get this kind").tag(CareAlertSound?.none)
-            ForEach(CareAlertSound.allCases) { sound in
-                Text(CareAlertText.sound(sound)).tag(CareAlertSound?.some(sound))
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var nightRows: some View {
-        DatePicker(String(localized: "Night From", comment: "Care alerts: night start"), selection: minuteBinding(\.start), displayedComponents: .hourAndMinute)
-        DatePicker(String(localized: "Night Until", comment: "Care alerts: night end"), selection: minuteBinding(\.end), displayedComponents: .hourAndMinute)
     }
 
     private func minuteBinding(_ keyPath: WritableKeyPath<CareAlertNight, Int>) -> Binding<Date> {
@@ -195,44 +195,183 @@ struct CareAlertSettingsList: View {
     }
 }
 
-/// One shared rule.
-struct CareAlertRuleView: View {
+/// Short texts for a shared rule.
+enum CareAlertRuleText {
+    /// "< 3.0", "> 14.0 for 30 min", "2 mg/dL/min under 10.0", "after 20 min".
+    static func short(_ rule: CareAlertRule, unit: HKUnit) -> String {
+        switch rule.kind {
+        case .urgentLow, .low:
+            return "< " + CareAlertText.glucose(rule.threshold, unit: unit)
+        case .high:
+            let limit = "> " + CareAlertText.glucose(rule.threshold, unit: unit)
+            return rule.delay > 0 ? limit + " " + String(format: String(localized: "for %d min", comment: "Care alert summary: high for at least (1: minutes)"), rule.delay) : limit
+        case .fallingFast:
+            let rate = CareAlertText.rate(rule.rate ?? 3, unit: unit)
+            guard rule.threshold < CareAlertRule.anyLevel else { return rate }
+            return rate + " " + String(format: String(localized: "under %@", comment: "Care alert summary: falling fast only under (1: glucose)"), CareAlertText.glucose(rule.threshold, unit: unit))
+        case .notLooping:
+            return String(format: String(localized: "after %d min", comment: "Care alert summary: delay (1: minutes)"), rule.delay)
+        case .pumpFailure:
+            return String(localized: "On", comment: "Care alert rule summary: on")
+        }
+    }
+}
+
+/// Asks for, or points to, the permission an alarm needs.
+struct CareAlertAlarmStatusRow: View {
+    @Binding var status: CareAlertAlarm.Status
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        switch status {
+        case .authorized:
+            Label(String(localized: "Alarms can ring through silent mode", comment: "Care alerts: AlarmKit allowed"), systemImage: "alarm.fill")
+                .foregroundColor(.green)
+        case .notDetermined:
+            Button {
+                Task { status = await CareAlertAlarm.requestAuthorization() }
+            } label: {
+                Label(String(localized: "Allow Alarms", comment: "Care alerts: ask for AlarmKit permission"), systemImage: "alarm")
+            }
+        case .denied:
+            VStack(alignment: .leading, spacing: 4) {
+                Label(String(localized: "Alarms are not allowed: an alarm is only a notification with the melody now.", comment: "Care alerts: AlarmKit denied"), systemImage: "exclamationmark.triangle")
+                    .foregroundColor(.orange)
+                Button(String(localized: "Open Settings", comment: "Care alerts: open the app's settings to allow alarms")) {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                }
+            }
+        case .unavailable:
+            Label(String(localized: "Alarms need iOS 26: an alarm is only a notification with the melody on this phone.", comment: "Care alerts: AlarmKit unavailable"), systemImage: "exclamationmark.triangle")
+                .foregroundColor(.orange)
+        }
+    }
+}
+
+/// One kind: how this phone gets it, and the rule everyone shares.
+struct CareAlertKindView: View {
     let kind: CareAlertKind
     @ObservedObject private var manager = CareAlertManager.shared
     @EnvironmentObject private var displayGlucosePreference: DisplayGlucosePreference
+    @State private var alarmStatus = CareAlertAlarm.status
 
     private var rule: CareAlertRule { manager.rules[kind] ?? .standard(kind) }
     private var unit: HKUnit { displayGlucosePreference.unit }
+    private var choice: CareAlertChoice { manager.loopPhone.choice(kind) }
 
     var body: some View {
         List {
+            levelSection(day: true)
+            levelSection(day: false)
+            if choice.day == .alarm || choice.night == .alarm {
+                Section {
+                    CareAlertAlarmStatusRow(status: $alarmStatus)
+                }
+            }
+
             Section {
                 if kind != .urgentLow {
                     Toggle(isOn: binding(\.isOn)) {
-                        Text("On", comment: "Care alert rule: on")
+                        Text("On for Everyone", comment: "Care alert rule: on")
                     }
                 }
-                if kind.hasThreshold {
-                    Stepper(value: thresholdBinding, in: thresholdRange, step: thresholdStep) {
-                        HStack {
-                            Text(kind == .high ? String(localized: "Over", comment: "Care alert rule: high limit") : String(localized: "Under", comment: "Care alert rule: low limit"))
-                            Spacer()
-                            Text(verbatim: CareAlertText.glucose(rule.threshold, unit: unit) + " " + unit.localizedShortUnitString)
-                                .foregroundColor(.secondary)
+                if rule.isOn || kind == .urgentLow {
+                    if kind.hasRate {
+                        Picker(String(localized: "Falling at Least", comment: "Care alert rule: falling fast rate"), selection: rateBinding) {
+                            ForEach(Array(Set([2.0, 2.5, 3.0, rule.rate ?? 3])).sorted(), id: \.self) { rate in
+                                Text(verbatim: CareAlertText.rate(rate, unit: unit)).tag(rate)
+                            }
+                        }
+                        Picker(String(localized: "Only Under", comment: "Care alert rule: falling fast only under a level"), selection: binding(\.threshold)) {
+                            ForEach(fallingLevels, id: \.self) { level in
+                                if level >= CareAlertRule.anyLevel {
+                                    Text("At Any Level", comment: "Care alert rule: falling fast at any glucose").tag(level)
+                                } else {
+                                    Text(verbatim: CareAlertText.glucose(level, unit: unit) + " " + unit.localizedShortUnitString).tag(level)
+                                }
+                            }
+                        }
+                    } else if kind.hasThreshold {
+                        Stepper(value: thresholdBinding, in: thresholdRange, step: thresholdStep) {
+                            HStack {
+                                Text(kind == .high ? String(localized: "Over", comment: "Care alert rule: high limit") : String(localized: "Under", comment: "Care alert rule: low limit"))
+                                Spacer()
+                                Text(verbatim: CareAlertText.glucose(rule.threshold, unit: unit) + " " + unit.localizedShortUnitString)
+                                    .foregroundColor(.secondary)
+                            }
                         }
                     }
+                    if kind.hasDelay {
+                        minutePicker(String(localized: "For at Least", comment: "Care alert rule: delay"), keyPath: \.delay, choices: kind == .notLooping ? [10, 15, 20, 30, 45, 60] : [0, 10, 15, 20, 30, 45, 60, 90, 120])
+                    }
+                    minutePicker(String(localized: "Repeat If Not Confirmed", comment: "Care alert rule: repeat"), keyPath: \.repeat, choices: kind == .urgentLow ? [5, 10, 15] : [0, 5, 10, 15, 20, 30, 60])
+                    minutePicker(String(localized: "Quiet After Confirming", comment: "Care alert rule: quiet"), keyPath: \.quiet, choices: kind == .urgentLow ? [5, 10, 15] : [15, 30, 45, 60, 90, 120, 180, 240])
                 }
-                if kind.hasDelay {
-                    minutePicker(String(localized: "For at Least", comment: "Care alert rule: delay"), keyPath: \.delay, choices: kind == .notLooping ? [10, 15, 20, 30, 45, 60] : [0, 10, 15, 20, 30, 45, 60, 90, 120])
-                }
-                minutePicker(String(localized: "Repeat If Not Confirmed", comment: "Care alert rule: repeat"), keyPath: \.repeat, choices: kind == .urgentLow ? [5, 10, 15] : [0, 5, 10, 15, 20, 30, 60])
-                minutePicker(String(localized: "Quiet After Confirming", comment: "Care alert rule: quiet"), keyPath: \.quiet, choices: kind == .urgentLow ? [5, 10, 15] : [15, 30, 45, 60, 90, 120, 180, 240])
+            } header: {
+                Text("Rule for Everyone", comment: "Care alerts: header above one shared rule")
             } footer: {
-                Text(CareAlertText.explanation(kind))
+                Text(CareAlertText.explanation(kind) + " " + String(localized: "The rule is the same on every phone and can also be changed from LoopFollow.", comment: "Care alerts: footer under one shared rule"))
             }
         }
         .insetGroupedListStyle()
         .navigationTitle(CareAlertText.name(kind))
+    }
+
+    @ViewBuilder
+    private func levelSection(day: Bool) -> some View {
+        let night = manager.loopPhone.night
+        Section {
+            Picker(selection: Binding(
+                get: { day ? choice.day : choice.night },
+                set: { level in
+                    var delivery = manager.loopPhone
+                    var updated = choice
+                    if day { updated.day = level } else { updated.night = level }
+                    delivery.choices[kind] = updated
+                    manager.update(delivery)
+                    if level == .alarm {
+                        Task { alarmStatus = await CareAlertAlarm.requestAuthorization() }
+                    }
+                }
+            )) {
+                ForEach(CareAlertLevel.allCases) { level in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(CareAlertText.level(level))
+                        Text(CareAlertText.levelDescription(level))
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                    }
+                    .tag(level)
+                }
+            } label: {
+                EmptyView()
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } header: {
+            if day {
+                Text("This Phone by Day", comment: "Care alerts: header above this phone's choice by day")
+            } else {
+                Text(String(format: String(localized: "This Phone at Night (%1$@–%2$@)", comment: "Care alerts: header above this phone's choice at night (1: from)(2: until)"), clock(night.start), clock(night.end)))
+            }
+        }
+    }
+
+    private func clock(_ minutes: Int) -> String {
+        CareAlertText.clock(Calendar.current.startOfDay(for: Date()).addingTimeInterval(TimeInterval(minutes * 60)))
+    }
+
+    private var fallingLevels: [Double] {
+        let levels: [Double] = [144, 180, 216, CareAlertRule.anyLevel]
+        return Array(Set(levels + [rule.threshold])).sorted()
+    }
+
+    private var rateBinding: Binding<Double> {
+        Binding(get: { rule.rate ?? 3 }, set: { value in
+            var rule = self.rule
+            rule.rate = value
+            manager.update(rule)
+        })
     }
 
     private func binding<T>(_ keyPath: WritableKeyPath<CareAlertRule, T>) -> Binding<T> {

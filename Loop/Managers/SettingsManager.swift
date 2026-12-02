@@ -183,7 +183,10 @@ class SettingsManager {
             return
         }
 
+        let before = loopSettings
         latestSettings = mergedSettings
+        // Every change of the therapy settings goes in the history, wherever it came from.
+        SettingsHistoryManager.settingsDidChange(from: before, to: loopSettings)
 
         if remoteNotificationRegistrationResult == nil && FeatureFlags.remoteCommandsEnabled {
             // remote notification registration not finished

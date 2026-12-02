@@ -476,7 +476,15 @@ final class DeviceDataManager {
                 settings: { loopManager.settings },
                 apply: { [weak self] change in
                     guard let self else { throw GlucoseInsightActivationError.unavailable }
+                    await SettingsHistoryManager.shared.expect(.insight)
                     try await self.servicesManager.applyTherapySettings(change)
+                }
+            )
+            SettingsHistoryManager.shared.start(
+                current: { loopManager.settings },
+                apply: { [weak self] change in
+                    guard let self else { throw GlucoseInsightActivationError.unavailable }
+                    try await self.servicesManager.applyHistoryChange(change)
                 }
             )
             DayProfileManager.shared.onChange = { GlucoseInsightManager.shared.shareDayProfiles() }
@@ -485,6 +493,7 @@ final class DeviceDataManager {
                 settings: { loopManager.settings },
                 apply: { [weak self] change in
                     guard let self else { throw GlucoseInsightActivationError.unavailable }
+                    await SettingsHistoryManager.shared.expect(.daySwitch)
                     try await self.servicesManager.applyTherapySettings(change)
                 },
                 weekdays: { GlucoseInsightManager.shared.profile.kindergartenWeekdays }

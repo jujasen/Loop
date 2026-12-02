@@ -188,10 +188,104 @@ final class CareAlertTests: XCTestCase {
         XCTAssertFalse(night.contains(at(7), calendar: calendar))
         XCTAssertFalse(night.contains(at(21, 59), calendar: calendar))
         var delivery = CareAlertDelivery.loopPhoneStandard
-        XCTAssertFalse(delivery.makesSound(.low, at: at(23), calendar: calendar))
-        XCTAssertTrue(delivery.makesSound(.low, at: at(12), calendar: calendar))
-        delivery.choices[.low] = CareAlertChoice(receive: true, sound: .always)
-        XCTAssertTrue(delivery.makesSound(.low, at: at(23), calendar: calendar))
+        XCTAssertEqual(delivery.level(.low, at: at(23), calendar: calendar), .silent)
+        XCTAssertEqual(delivery.level(.low, at: at(12), calendar: calendar), .alarm)
+        delivery.choices[.low] = CareAlertChoice(.sound)
+        XCTAssertEqual(delivery.level(.low, at: at(23), calendar: calendar), .sound)
+    }
+
+    // MARK: - Levels
+
+    func testOldChoicesBecomeLevelsAndLowsBecomeAlarms() throws {
+        XCTAssertEqual(CareAlertChoice(receive: false, sound: .always, kind: .low), CareAlertChoice(.off))
+        XCTAssertEqual(CareAlertChoice(receive: true, sound: .always, kind: .high), CareAlertChoice(.sound))
+        XCTAssertEqual(CareAlertChoice(receive: true, sound: .day, kind: .high), CareAlertChoice(day: .sound, night: .silent))
+        XCTAssertEqual(CareAlertChoice(receive: true, sound: .never, kind: .low), CareAlertChoice(.silent))
+        XCTAssertEqual(CareAlertChoice(receive: true, sound: .always, kind: .urgentLow), CareAlertChoice(.alarm))
+        XCTAssertEqual(CareAlertChoice(receive: true, sound: .day, kind: .low), CareAlertChoice(day: .alarm, night: .silent))
+
+        // What Loop saved for this phone before levels.
+        let old = #"{"person":"Loop-telefonen","night":{"start":1260,"end":420},"delivery":{"low":{"receive":true,"sound":"always"},"notLooping":{"receive":false,"sound":"day"},"high":{"receive":false,"sound":"day"}}}"#
+        var delivery = try JSONDecoder().decode(CareAlertDelivery.self, from: Data(old.utf8))
+        delivery.isLoopPhone = true
+        XCTAssertEqual(delivery.choice(.low), CareAlertChoice(.alarm))
+        XCTAssertEqual(delivery.choice(.notLooping), CareAlertChoice(.off))
+        XCTAssertEqual(delivery.choice(.fallingFast), CareAlertChoice.loopPhoneStandard(.fallingFast), "a kind it never chose gets this phone's default")
+
+        // Written back with both forms, and read back the same.
+        let data = try JSONEncoder().encode(delivery)
+        let raw = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let low = try XCTUnwrap((raw["delivery"] as? [String: Any])?["low"] as? [String: Any])
+        XCTAssertEqual(low["day"] as? String, "alarm")
+        XCTAssertEqual(low["receive"] as? Bool, true)
+        XCTAssertEqual(low["sound"] as? String, "always")
+        var again = try JSONDecoder().decode(CareAlertDelivery.self, from: data)
+        again.isLoopPhone = true
+        XCTAssertEqual(again, delivery)
+    }
+
+    func testLegacySoundForAnOlderLoop() {
+        XCTAssertEqual(CareAlertChoice(day: .alarm, night: .sound).legacySound, .always)
+        XCTAssertEqual(CareAlertChoice(day: .sound, night: .silent).legacySound, .day)
+        XCTAssertEqual(CareAlertChoice(day: .silent, night: .alarm).legacySound, .never)
+        XCTAssertFalse(CareAlertChoice(.off).receive)
+    }
+
+    // MARK: - Falling fast
+
+    /// Readings every five minutes ending at `at`, falling `perFive` mg/dL each step to `mgdl`.
+    private func falling(at: Date, mgdl: Double, perFive: Double) -> CareAlerts.Input {
+        let readings = (0..<12).reversed().map { i in CareAlerts.Reading(date: at.addingTimeInterval(-Double(i) * 300), mgdl: mgdl + Double(i) * perFive) }
+        return CareAlerts.Input(readings: readings, lastLoop: at, pumpFailure: nil, pumpChecked: true)
+    }
+
+    func testFallingFastOnceAndQuietWhileLow() {
+        var state = CareAlertState()
+        var events: [CareAlertEvent]
+        // 15 mg/dL every five minutes = 3 a minute, at 8 mmol/L.
+        (state, events) = CareAlerts.tick(state, input: falling(at: minutes(0), mgdl: 144, perFive: 15), rules: rules, now: minutes(0))
+        XCTAssertEqual(fired(events).map(\.0), [.fallingFast])
+        (state, events) = CareAlerts.tick(state, input: falling(at: minutes(5), mgdl: 129, perFive: 15), rules: rules, now: minutes(5))
+        XCTAssertTrue(fired(events).isEmpty, "once per fall")
+        // Slows down: over.
+        (state, events) = CareAlerts.tick(state, input: falling(at: minutes(10), mgdl: 125, perFive: 2), rules: rules, now: minutes(10))
+        XCTAssertNil(state.open(.fallingFast))
+
+        // Too slow, or too high up, does nothing.
+        var quiet = CareAlertState()
+        (quiet, events) = CareAlerts.tick(quiet, input: falling(at: minutes(0), mgdl: 144, perFive: 8), rules: rules, now: minutes(0))
+        XCTAssertTrue(fired(events).isEmpty)
+        (quiet, events) = CareAlerts.tick(quiet, input: falling(at: minutes(0), mgdl: 230, perFive: 15), rules: rules, now: minutes(0))
+        XCTAssertTrue(fired(events).isEmpty, "only under 10 mmol/L by default")
+
+        // While a low is open it stays quiet.
+        var low = CareAlertState()
+        (low, events) = CareAlerts.tick(low, input: falling(at: minutes(0), mgdl: 66, perFive: 15), rules: rules, now: minutes(0))
+        XCTAssertEqual(fired(events).map(\.0), [.low])
+    }
+
+    func testFallingFastRuleLimits() {
+        let rule = CareAlertRule(kind: .fallingFast, isOn: true, threshold: 50, delay: 20, repeat: 2, quiet: 1, rate: 9).clamped()
+        XCTAssertEqual(rule.threshold, 100)
+        XCTAssertEqual(rule.rate, 4)
+        XCTAssertEqual(rule.delay, 0)
+        XCTAssertEqual(rule.repeat, 5)
+        XCTAssertNil(CareAlertRule.standard(.high).clamped().rate)
+        // A rule list with a kind this Loop doesn't know keeps the rest.
+        let data = Data(#"[{"kind":"somethingNew","isOn":true,"threshold":1,"delay":0,"repeat":0,"quiet":5},{"kind":"fallingFast","isOn":true,"threshold":180,"delay":0,"repeat":0,"quiet":60,"rate":2}]"#.utf8)
+        XCTAssertEqual(CareAlertRule.decodeList(data).map(\.kind), [.fallingFast])
+    }
+
+    func testReminderSaysWhoConfirmed() {
+        var state = CareAlertState()
+        (state, _) = CareAlerts.tick(state, input: input(at: minutes(0), mgdl: 66), rules: rules, now: minutes(0))
+        (state, _) = CareAlerts.acknowledge(state, id: state.open(.low)!.id, by: "Julia", glucose: 66, rules: rules, now: minutes(1))
+        var events: [CareAlertEvent]
+        (state, events) = CareAlerts.tick(state, input: input(at: minutes(10), mgdl: 56), rules: rules, now: minutes(10))
+        guard case let .fire(episode, .worse) = events.first else { return XCTFail("expected worse") }
+        XCTAssertEqual(episode.lastAckBy, "Julia")
+        let body = CareAlertText.body(episode, reason: .worse, rule: .standard(.low), unit: .milligramsPerDeciliter)
+        XCTAssertTrue(body.contains("Julia"), body)
     }
 
     // MARK: - LoopFollow
@@ -226,8 +320,14 @@ final class CareAlertTests: XCTestCase {
         XCTAssertEqual(subscriber.delivery.person, "Julia")
         XCTAssertEqual(subscriber.address, address)
         XCTAssertFalse(subscriber.delivery.choice(.low).receive)
-        XCTAssertEqual(subscriber.delivery.choice(.high).sound, .day)
-        XCTAssertTrue(subscriber.delivery.choice(.urgentLow).receive, "a kind it does not mention is received")
+        XCTAssertEqual(subscriber.delivery.choice(.high), CareAlertChoice(day: .sound, night: .silent))
+        XCTAssertEqual(subscriber.delivery.choice(.urgentLow), CareAlertChoice(.alarm), "a kind it does not mention gets a parent's default")
+
+        // Version 2 says day and night.
+        var v2 = document
+        v2["delivery"] = ["fallingFast": ["day": "sound", "night": "off", "receive": true, "sound": "day"], "mystery": ["day": "alarm", "night": "alarm"]]
+        let newer = try XCTUnwrap(CareAlertNightscout.subscriber(from: v2, secret: nil))
+        XCTAssertEqual(newer.delivery.choice(.fallingFast), CareAlertChoice(day: .sound, night: .off))
 
         let wrongSecret = try XCTUnwrap(CareAlertNightscout.subscriber(from: document, secret: "OTHER"))
         XCTAssertNil(wrongSecret.address)
@@ -252,7 +352,8 @@ final class CareAlertTests: XCTestCase {
         let document = try CareAlertNightscout.stateDocument(enabled: true, rules: rules, loopPhone: .loopPhoneStandard, state: state, subscribers: [], now: minutes(2))
         XCTAssertEqual(document["_id"] as? String, "6c6f6f70616c657274733031")
         XCTAssertEqual(document["enabled"] as? Bool, true)
-        XCTAssertEqual((document["rules"] as? [[String: Any]])?.count, 5)
+        XCTAssertEqual((document["rules"] as? [[String: Any]])?.count, 6)
+        XCTAssertEqual((document["rules"] as? [[String: Any]])?.first { $0["kind"] as? String == "fallingFast" }?["rate"] as? Double, 3)
         let episode = try XCTUnwrap((document["episodes"] as? [[String: Any]])?.first)
         XCTAssertEqual(episode["kind"] as? String, "low")
         XCTAssertEqual(episode["ackBy"] as? String, "Julia")
@@ -263,11 +364,30 @@ final class CareAlertTests: XCTestCase {
     }
 
     func testPushPayload() {
-        let payload = CareAlertPusher.payload(.init(kind: .low, episodeID: "low-1", state: "firing", title: "Lavt: 3,6", body: "Under 3,9.", sound: false, passive: false, by: nil))
-        let aps = payload["aps"] as? [String: Any]
+        let silent = CareAlertPusher.payload(.init(kind: .low, episodeID: "low-1", state: "firing", title: "Lavt: 3,6", body: "Under 3,9.", level: .silent, by: nil))
+        let aps = silent["aps"] as? [String: Any]
         XCTAssertNil(aps?["sound"])
         XCTAssertEqual(aps?["interruption-level"] as? String, "time-sensitive")
-        XCTAssertEqual((payload["loopAlert"] as? [String: Any])?["state"] as? String, "firing")
+        XCTAssertEqual(aps?["content-available"] as? Int, 1)
+        XCTAssertEqual((silent["loopAlert"] as? [String: Any])?["state"] as? String, "firing")
+        XCTAssertEqual((silent["loopAlert"] as? [String: Any])?["level"] as? String, "silent")
+
+        let alarm = CareAlertPusher.payload(.init(kind: .urgentLow, episodeID: "u-1", state: "firing", title: "Kritisk lavt: 2,8", body: "Gi raske karbo nå.", level: .alarm, by: nil))
+        XCTAssertEqual((alarm["aps"] as? [String: Any])?["sound"] as? String, "loop-urgent-low.caf")
+        XCTAssertEqual((alarm["loopAlert"] as? [String: Any])?["title"] as? String, "Kritisk lavt: 2,8")
+        let ringing = CareAlertPusher.payload(.init(kind: .urgentLow, episodeID: "u-1", state: "firing", title: "Kritisk lavt: 2,8", body: "", level: .alarm, by: nil, alarmPlaysSound: true))
+        XCTAssertEqual((ringing["aps"] as? [String: Any])?["sound"] as? String, "loop-urgent-low.caf", "a swiped-away LoopFollow can't ring its alarm: the melody stays")
+
+        let seen = CareAlertPusher.payload(.init(kind: .low, episodeID: "low-1", state: "acknowledged", title: "✓", body: "", level: nil, by: "Julia"))
+        XCTAssertEqual((seen["aps"] as? [String: Any])?["interruption-level"] as? String, "passive")
+        XCTAssertNil((seen["loopAlert"] as? [String: Any])?["level"])
+    }
+
+    func testEverySoundFileIsInTheApp() {
+        for kind in CareAlertKind.allCases {
+            let name = (kind.soundFile as NSString).deletingPathExtension
+            XCTAssertNotNil(Bundle(for: CareAlertManager.self).url(forResource: name, withExtension: "caf") ?? Bundle.main.url(forResource: name, withExtension: "caf"), kind.soundFile)
+        }
     }
 
     func testJWTIsSignedWithAP8Key() throws {

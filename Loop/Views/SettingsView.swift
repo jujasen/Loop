@@ -296,6 +296,14 @@ extension SettingsView {
                             descriptiveText: NSLocalizedString("Diabetes Treatment", comment: "Descriptive text for Therapy Settings"))
             }
 
+            NavigationLink(destination: SettingsHistoryView().environmentObject(displayGlucosePreference)) {
+                LargeButton(action: { },
+                            includeArrow: false,
+                            imageView: Image(systemName: "clock.arrow.circlepath").resizable().aspectRatio(contentMode: .fit).foregroundColor(.accentColor).frame(width: 30),
+                            label: String(localized: "Settings History", comment: "Settings history: title"),
+                            descriptiveText: String(localized: "Who changed what, and going back", comment: "Settings history: descriptive text in Settings"))
+            }
+
             ForEach(pluginMenuItems.filter {$0.section == .configuration}) { item in
                 item.view
             }

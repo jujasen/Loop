@@ -468,6 +468,7 @@ extension ServicesManager: ServiceDelegate {
     }
 
     func applyRemoteTherapySettings(_ change: RemoteTherapySettingsChange) async throws {
+        await SettingsHistoryManager.shared.expect(.loopFollow)
         do {
             if let daySet = change.daySet {
                 try await applyRemoteTherapySettings(change, toSet: daySet)
@@ -485,6 +486,16 @@ extension ServicesManager: ServiceDelegate {
     /// A change from LoopFollow for the set for kindergarten days or the one for home days. When that set
     /// is in use it is Loop's settings and changes like any remote change. Otherwise the change is held to
     /// the same limits against that set and kept until Loop changes to it, without touching the pump.
+    /// A change from the settings history: to the settings in use, or to a day set.
+    func applyHistoryChange(_ change: RemoteTherapySettingsChange) async throws {
+        if let daySet = change.daySet {
+            try await applyRemoteTherapySettings(change, toSet: daySet)
+        } else {
+            try await applyTherapySettings(change)
+            await DayProfileManager.shared.syncShared()
+        }
+    }
+
     private func applyRemoteTherapySettings(_ change: RemoteTherapySettingsChange, toSet name: String) async throws {
         guard let kind = InsightDayKind(rawValue: name) else { throw RemoteTherapySettingsError.unknownDaySet(name) }
         guard change.changesOnlySetSchedules else { throw RemoteTherapySettingsError.notForDaySet }

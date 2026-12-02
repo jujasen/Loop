@@ -2,12 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>AnthropicAPIKey</key>
+	<string>$(ANTHROPIC_API_KEY)</string>
 	<key>AppGroupIdentifier</key>
 	<string>$(APP_GROUP_IDENTIFIER)</string>
 	<key>AppStoreURL</key>
 	<string>$(APP_STORE_URL)</string>
-	<key>AnthropicAPIKey</key>
-	<string>$(ANTHROPIC_API_KEY)</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.loopkit.background-task.critical-event-log.historical-export</string>
@@ -59,6 +59,8 @@
 	<string>$(LOOP_LOCAL_CACHE_DURATION_DAYS)</string>
 	<key>NFCReaderUsageDescription</key>
 	<string>The app uses NFC to pair with diabetes devices.</string>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Loop rings an alarm for low glucose, also when the phone is on silent.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>The app needs to use Bluetooth to send and receive data from your diabetes devices.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>

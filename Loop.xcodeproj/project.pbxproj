@@ -7,6 +7,15 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		FB00C0010000000000000725 /* SettingsHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000726 /* SettingsHistoryTests.swift */; };
+		FB00C0010000000000000723 /* SettingsHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000724 /* SettingsHistoryView.swift */; };
+		FB00C0010000000000000721 /* SettingsHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000722 /* SettingsHistory.swift */; };
+		FB00C0010000000000000701 /* CareAlertAlarm.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000702 /* CareAlertAlarm.swift */; };
+		FB00C0010000000000000703 /* loop-urgent-low.caf in Resources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000704 /* loop-urgent-low.caf */; };
+		FB00C0010000000000000705 /* loop-low.caf in Resources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000706 /* loop-low.caf */; };
+		FB00C0010000000000000707 /* loop-falling.caf in Resources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000708 /* loop-falling.caf */; };
+		FB00C0010000000000000709 /* loop-high.caf in Resources */ = {isa = PBXBuildFile; fileRef = FB00C001000000000000070A /* loop-high.caf */; };
+		FB00C001000000000000070B /* loop-attention.caf in Resources */ = {isa = PBXBuildFile; fileRef = FB00C001000000000000070C /* loop-attention.caf */; };
 		FB0090010000000000000701 /* RemoteMealBolusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0090010000000000000702 /* RemoteMealBolusTests.swift */; };
 		FB0090010000000000000601 /* RemoteMealBolus.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0090010000000000000602 /* RemoteMealBolus.swift */; };
 		FA006001000000000000000B /* GlucoseInsightNightscout.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA006001000000000000000C /* GlucoseInsightNightscout.swift */; };
@@ -830,6 +839,15 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		FB00C0010000000000000726 /* SettingsHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsHistoryTests.swift; sourceTree = "<group>"; };
+		FB00C0010000000000000724 /* SettingsHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsHistoryView.swift; sourceTree = "<group>"; };
+		FB00C0010000000000000722 /* SettingsHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsHistory.swift; sourceTree = "<group>"; };
+		FB00C0010000000000000702 /* CareAlertAlarm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CareAlertAlarm.swift; path = CareAlertAlarm.swift; sourceTree = "<group>"; };
+		FB00C0010000000000000704 /* loop-urgent-low.caf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "loop-urgent-low.caf"; path = "../Resources/AlertSounds/loop-urgent-low.caf"; sourceTree = "<group>"; };
+		FB00C0010000000000000706 /* loop-low.caf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "loop-low.caf"; path = "../Resources/AlertSounds/loop-low.caf"; sourceTree = "<group>"; };
+		FB00C0010000000000000708 /* loop-falling.caf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "loop-falling.caf"; path = "../Resources/AlertSounds/loop-falling.caf"; sourceTree = "<group>"; };
+		FB00C001000000000000070A /* loop-high.caf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "loop-high.caf"; path = "../Resources/AlertSounds/loop-high.caf"; sourceTree = "<group>"; };
+		FB00C001000000000000070C /* loop-attention.caf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "loop-attention.caf"; path = "../Resources/AlertSounds/loop-attention.caf"; sourceTree = "<group>"; };
 		FB0090010000000000000702 /* RemoteMealBolusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteMealBolusTests.swift; sourceTree = "<group>"; };
 		FB0090010000000000000602 /* RemoteMealBolus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteMealBolus.swift; sourceTree = "<group>"; };
 		FA006001000000000000000C /* GlucoseInsightNightscout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlucoseInsightNightscout.swift; sourceTree = "<group>"; };
@@ -1715,6 +1733,7 @@
 				FB0080010000000000000402 /* EveningWatchTests.swift */,
 				FB00C0010000000000000402 /* LowWatchTests.swift */,
 				FB00C0010000000000000652 /* CareAlertTests.swift */,
+				FB00C0010000000000000726 /* SettingsHistoryTests.swift */,
 				FB0090010000000000000402 /* ManualDoseLogTests.swift */,
 				FB0090010000000000000702 /* RemoteMealBolusTests.swift */,
 				FB00A0010000000000000402 /* BGChartDeviceChangeTests.swift */,
@@ -2140,6 +2159,7 @@
 				FB0080010000000000000302 /* EveningWatchViews.swift */,
 				FB00C0010000000000000302 /* LowWatchViews.swift */,
 				FB00C0010000000000000642 /* CareAlertViews.swift */,
+				FB00C0010000000000000724 /* SettingsHistoryView.swift */,
 				FB00C0012811000000000502 /* WatchesView.swift */,
 				FB00C0012911000000000202 /* DayProfilesSection.swift */,
 				FA0060010000000000000008 /* GlucoseInsightView.swift */,
@@ -2207,7 +2227,14 @@
 				FB00C0010000000000000102 /* LowWatch.swift */,
 				FB00C0010000000000000632 /* CareAlertManager.swift */,
 				FB00C0010000000000000622 /* CareAlertNightscout.swift */,
+				FB00C0010000000000000702 /* CareAlertAlarm.swift */,
+				FB00C0010000000000000704 /* loop-urgent-low.caf */,
+				FB00C0010000000000000706 /* loop-low.caf */,
+				FB00C0010000000000000708 /* loop-falling.caf */,
+				FB00C001000000000000070A /* loop-high.caf */,
+				FB00C001000000000000070C /* loop-attention.caf */,
 				FB00C0010000000000000612 /* CareAlertText.swift */,
+				FB00C0010000000000000722 /* SettingsHistory.swift */,
 				FB00C0010000000000000602 /* CareAlerts.swift */,
 				FB0090010000000000000202 /* ManualDoseLog.swift */,
 				FB0090010000000000000602 /* RemoteMealBolus.swift */,
@@ -3304,6 +3331,11 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FB00C0010000000000000703 /* loop-urgent-low.caf in Resources */,
+				FB00C0010000000000000705 /* loop-low.caf in Resources */,
+				FB00C0010000000000000707 /* loop-falling.caf in Resources */,
+				FB00C0010000000000000709 /* loop-high.caf in Resources */,
+				FB00C001000000000000070B /* loop-attention.caf in Resources */,
 				B66D1F392E6A5D6600471149 /* InfoPlist.xcstrings in Resources */,
 				C13255D6223E7BE2008AF50C /* BolusProgressTableViewCell.xib in Resources */,
 				C1EE9E812A38D0FB0064784A /* BuildDetails.plist in Resources */,
@@ -3660,6 +3692,7 @@
 				FB0080010000000000000301 /* EveningWatchViews.swift in Sources */,
 				FB00C0010000000000000301 /* LowWatchViews.swift in Sources */,
 				FB00C0010000000000000641 /* CareAlertViews.swift in Sources */,
+				FB00C0010000000000000723 /* SettingsHistoryView.swift in Sources */,
 				FB00C0012811000000000501 /* WatchesView.swift in Sources */,
 				FB00C0012911000000000201 /* DayProfilesSection.swift in Sources */,
 				FA0060010000000000000007 /* GlucoseInsightView.swift in Sources */,
@@ -3686,7 +3719,9 @@
 				FB00C0010000000000000101 /* LowWatch.swift in Sources */,
 				FB00C0010000000000000631 /* CareAlertManager.swift in Sources */,
 				FB00C0010000000000000621 /* CareAlertNightscout.swift in Sources */,
+				FB00C0010000000000000701 /* CareAlertAlarm.swift in Sources */,
 				FB00C0010000000000000611 /* CareAlertText.swift in Sources */,
+				FB00C0010000000000000721 /* SettingsHistory.swift in Sources */,
 				FB00C0010000000000000601 /* CareAlerts.swift in Sources */,
 				FB0090010000000000000201 /* ManualDoseLog.swift in Sources */,
 				FB0090010000000000000601 /* RemoteMealBolus.swift in Sources */,
@@ -4013,6 +4048,7 @@
 				FB0080010000000000000401 /* EveningWatchTests.swift in Sources */,
 				FB00C0010000000000000401 /* LowWatchTests.swift in Sources */,
 				FB00C0010000000000000651 /* CareAlertTests.swift in Sources */,
+				FB00C0010000000000000725 /* SettingsHistoryTests.swift in Sources */,
 				FB0090010000000000000401 /* ManualDoseLogTests.swift in Sources */,
 				FB0090010000000000000701 /* RemoteMealBolusTests.swift in Sources */,
 				FB00A0010000000000000401 /* BGChartDeviceChangeTests.swift in Sources */,

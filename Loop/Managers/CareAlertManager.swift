@@ -138,10 +138,12 @@ final class CareAlertManager: ObservableObject {
                 }
             }
             if isEnabled {
-                for ack in await CareAlertNightscout.takeAcks(now: now) {
-                    acknowledge(ack.alertID, by: ack.by, now: now)
-                }
+                await takeAcks(now: now)
             }
+        } else if isEnabled, state.episodes.contains(where: { $0.isOpen && !$0.isAcknowledged }) {
+            // Something is waiting for a confirmation: look before deciding, so a repeat is never
+            // sent for what someone has already confirmed in LoopFollow.
+            await takeAcks(now: now)
         }
 
         if force || lastSubscribersAt.map({ now.timeIntervalSince($0) >= Self.subscribersInterval }) ?? true {
@@ -175,7 +177,13 @@ final class CareAlertManager: ObservableObject {
 
     // MARK: - Confirming
 
-    /// A tap on this phone's notification, which opened Loop.
+    private func takeAcks(now: Date) async {
+        for ack in await CareAlertNightscout.takeAcks(now: now) {
+            acknowledge(ack.alertID, by: ack.by, now: now)
+        }
+    }
+
+    /// A tap on this phone's notification, which opened Loop, or «Confirm» in the alert screen.
     func acknowledgeHere(_ episodeID: String) {
         acknowledge(episodeID, by: loopPhone.person, now: Date())
         Task { await share(now: Date(), force: true) }
@@ -203,27 +211,32 @@ final class CareAlertManager: ObservableObject {
             let title = CareAlertText.title(episode, reason: reason, unit: unit, arrow: arrow)
             let body = CareAlertText.body(episode, reason: reason, rule: rule, unit: unit)
             log.default("Care alert %{public}@ (%{public}@): %{public}@", episode.id, reason.rawValue, title)
-            if loopPhone.choice(episode.kind).receive {
-                postLocal(episode, state: "firing", title: title, body: body, sound: loopPhone.makesSound(episode.kind, at: now), passive: false)
+            let here = loopPhone.level(episode.kind, at: now)
+            if here != .off {
+                // The alarm first: if it rings, it plays the melody and the notification is quiet.
+                let rings = here == .alarm ? await CareAlertAlarm.ring(episode.kind, episodeID: episode.id, title: title) : false
+                postLocal(episode, state: "firing", title: title, body: body, level: here, alarmRings: rings)
             }
-            await push(to: { $0.delivery.choice(episode.kind).receive }) { subscriber in
+            await push(to: { $0.delivery.level(episode.kind, at: now) != .off }) { subscriber in
                 CareAlertPusher.Message(kind: episode.kind, episodeID: episode.id, state: "firing", title: title, body: body,
-                                        sound: subscriber.delivery.makesSound(episode.kind, at: now), passive: false, by: nil)
+                                        level: subscriber.delivery.level(episode.kind, at: now), by: nil, alarmPlaysSound: subscriber.alarmReady)
             }
 
         case let .acknowledged(episode):
+            CareAlertAlarm.stop(episode.kind)
             let title = CareAlertText.acknowledgedTitle(episode)
             let body = CareAlertText.acknowledgedBody(episode, unit: unit)
             if episode.ackBy == loopPhone.person {
                 removeLocal(episode.kind)
-            } else if loopPhone.choice(episode.kind).receive {
-                postLocal(episode, state: "acknowledged", title: title, body: body, sound: false, passive: true)
+            } else if loopPhone.receives(episode.kind) {
+                postLocal(episode, state: "acknowledged", title: title, body: body, level: nil)
             }
-            await push(to: { $0.delivery.choice(episode.kind).receive && $0.delivery.person != episode.ackBy }) { _ in
-                CareAlertPusher.Message(kind: episode.kind, episodeID: episode.id, state: "acknowledged", title: title, body: body, sound: false, passive: true, by: episode.ackBy)
+            await push(to: { $0.delivery.receives(episode.kind) && $0.delivery.person != episode.ackBy }) { _ in
+                CareAlertPusher.Message(kind: episode.kind, episodeID: episode.id, state: "acknowledged", title: title, body: body, level: nil, by: episode.ackBy)
             }
 
         case let .ended(episode):
+            CareAlertAlarm.stop(episode.kind)
             guard episode.pushes > 0 else { return }
             if episode.isAcknowledged {
                 removeLocal(episode.kind)
@@ -231,11 +244,11 @@ final class CareAlertManager: ObservableObject {
             }
             let title = CareAlertText.endedTitle(episode)
             let body = CareAlertText.endedBody(episode, unit: unit)
-            if loopPhone.choice(episode.kind).receive {
-                postLocal(episode, state: "ended", title: title, body: body, sound: false, passive: true)
+            if loopPhone.receives(episode.kind) {
+                postLocal(episode, state: "ended", title: title, body: body, level: nil)
             }
-            await push(to: { $0.delivery.choice(episode.kind).receive }) { _ in
-                CareAlertPusher.Message(kind: episode.kind, episodeID: episode.id, state: "ended", title: title, body: body, sound: false, passive: true, by: nil)
+            await push(to: { $0.delivery.receives(episode.kind) }) { _ in
+                CareAlertPusher.Message(kind: episode.kind, episodeID: episode.id, state: "ended", title: title, body: body, level: nil, by: nil)
             }
         }
     }
@@ -258,12 +271,15 @@ final class CareAlertManager: ObservableObject {
         defaults.careAlertStatuses = statuses
     }
 
-    private func postLocal(_ episode: CareAlertEpisode, state: String, title: String, body: String, sound: Bool, passive: Bool) {
+    /// `level` nil: a quiet update (seen by someone, over) that only replaces the last one.
+    private func postLocal(_ episode: CareAlertEpisode, state: String, title: String, body: String, level: CareAlertLevel?, alarmRings: Bool = false) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
-        content.interruptionLevel = passive ? .passive : .timeSensitive
-        content.sound = sound ? .default : nil
+        content.interruptionLevel = level == nil ? .passive : .timeSensitive
+        // On «Alarm» the alarm plays the melody when it can ring; otherwise the notification does.
+        let melody = level == .sound || (level == .alarm && !alarmRings)
+        content.sound = melody ? UNNotificationSound(named: UNNotificationSoundName(episode.kind.soundFile)) : nil
         content.threadIdentifier = "careAlert"
         content.userInfo = [Self.episodeUserInfoKey: episode.id, Self.stateUserInfoKey: state]
         // The same identifier for each kind: a new push replaces the last instead of piling up.
@@ -278,6 +294,7 @@ final class CareAlertManager: ObservableObject {
 
     private func removeAllLocal() {
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: CareAlertKind.allCases.map { Self.notificationPrefix + $0.rawValue })
+        CareAlertKind.allCases.forEach(CareAlertAlarm.stop)
     }
 
     // MARK: - Sharing
@@ -301,7 +318,7 @@ final class CareAlertManager: ObservableObject {
         }
     }
 
-    private static func describe(_ error: Error) -> String {
+    static func describe(_ error: Error) -> String {
         switch error as? CareAlertNightscout.NightscoutError {
         case .noNightscout:
             return String(localized: "Nightscout is not set up.", comment: "Glucose insight sharing error: no Nightscout credentials")
@@ -343,7 +360,7 @@ extension UserDefaults {
 
     var careAlertRules: [CareAlertKind: CareAlertRule] {
         get {
-            let saved = data(forKey: CareAlertKey.rules.rawValue).flatMap { try? JSONDecoder().decode([CareAlertRule].self, from: $0) } ?? []
+            let saved = data(forKey: CareAlertKey.rules.rawValue).map(CareAlertRule.decodeList) ?? []
             var rules = CareAlertRule.standardRules
             for rule in saved { rules[rule.kind] = rule.clamped() }
             return rules
@@ -353,12 +370,11 @@ extension UserDefaults {
 
     var careAlertLoopPhone: CareAlertDelivery {
         get {
-            guard let saved = data(forKey: CareAlertKey.loopPhone.rawValue).flatMap({ try? JSONDecoder().decode(CareAlertDelivery.self, from: $0) }) else {
-                var standard = CareAlertDelivery.loopPhoneStandard
-                // Loop's own «Loop not running» notifications already cover this phone.
-                standard.choices[.notLooping] = CareAlertChoice(receive: false, sound: .day)
-                return standard
+            // Loop's own «Loop not running» notifications already cover this phone, so it is off here by default.
+            guard var saved = data(forKey: CareAlertKey.loopPhone.rawValue).flatMap({ try? JSONDecoder().decode(CareAlertDelivery.self, from: $0) }) else {
+                return .loopPhoneStandard
             }
+            saved.isLoopPhone = true
             return saved
         }
         set { set(try? JSONEncoder().encode(newValue), forKey: CareAlertKey.loopPhone.rawValue) }

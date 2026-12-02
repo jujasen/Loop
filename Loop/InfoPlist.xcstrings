@@ -1175,6 +1175,17 @@
           }
         }
       }
+    },
+    "NSAlarmKitUsageDescription" : {
+      "comment" : "Privacy - AlarmKit usage description",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop ringer en alarm ved lavt blodsukker, også når telefonen er på lydløs."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

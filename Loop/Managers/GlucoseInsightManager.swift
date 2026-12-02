@@ -816,6 +816,7 @@ extension GlucoseInsightManager {
         let days = DayProfileManager.shared
         if days.isEnabled, let set, set != days.state.active {
             guard let stored = days.settings(for: set) else { throw GlucoseInsightActivationError.noSchedule }
+            SettingsHistoryManager.shared.expect(.insight)
             days.store(stored.replacing(setting, with: items.map(GlucoseInsightActivation.Item.init)), for: set)
             return
         }

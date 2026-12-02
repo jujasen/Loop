@@ -14,7 +14,11 @@
 //
 //  Defaults were set against 42 days of Walter's data (20 Oct – 1 Dec 2026) with someone confirming
 //  within two minutes: urgent low 0.2, low 1.2, high 1.2 pushes a day; Loop not running for 20
-//  minutes 0.3 a day.
+//  minutes 0.3 a day. Falling fast (2 Dec 2026, 38 days): 3 mg/dL a minute under 10 mmol/L, 1.3 a day.
+//
+//  Each phone says per kind how it wants it by day and by night: an alarm that plays the kind's
+//  melody through silent mode and Focus, a notification with the melody, one without sound, or
+//  nothing (Julia, 2 December 2026: «lav og kritisk lav må jo dominere»).
 //
 
 import Foundation
@@ -23,21 +27,37 @@ import LoopKit
 enum CareAlertKind: String, Codable, CaseIterable, Identifiable {
     case urgentLow
     case low
+    case fallingFast
     case high
     case notLooping
     case pumpFailure
 
     var id: String { rawValue }
 
-    var usesGlucose: Bool { self == .urgentLow || self == .low || self == .high }
+    var usesGlucose: Bool { self == .urgentLow || self == .low || self == .fallingFast || self == .high }
     var hasThreshold: Bool { usesGlucose }
     var hasDelay: Bool { self == .low || self == .high || self == .notLooping }
+    var hasRate: Bool { self == .fallingFast }
+
+    /// The melody, the same file in Loop and LoopFollow.
+    var soundFile: String {
+        switch self {
+        case .urgentLow: return "loop-urgent-low.caf"
+        case .low: return "loop-low.caf"
+        case .fallingFast: return "loop-falling.caf"
+        case .high: return "loop-high.caf"
+        case .notLooping, .pumpFailure: return "loop-attention.caf"
+        }
+    }
+
+    var isLow: Bool { self == .urgentLow || self == .low }
 }
 
 /// One rule per kind, the same for everyone. Glucose in mg/dL, times in minutes.
 struct CareAlertRule: Codable, Equatable {
     var kind: CareAlertKind
     var isOn: Bool
+    /// mg/dL. Falling fast: only under this (400 = at any level).
     var threshold: Double
     /// How long the condition must hold first (low and high: every reading in that time).
     var delay: Int
@@ -45,11 +65,27 @@ struct CareAlertRule: Codable, Equatable {
     var `repeat`: Int
     /// Minutes of quiet after someone confirmed.
     var quiet: Int
+    /// Falling fast: mg/dL a minute over the last 15 minutes (Dexcom offers 2 and 3).
+    var rate: Double?
+
+    init(kind: CareAlertKind, isOn: Bool, threshold: Double, delay: Int, repeat: Int, quiet: Int, rate: Double? = nil) {
+        self.kind = kind
+        self.isOn = isOn
+        self.threshold = threshold
+        self.delay = delay
+        self.repeat = `repeat`
+        self.quiet = quiet
+        self.rate = rate
+    }
+
+    /// Falling fast at any level.
+    static let anyLevel: Double = 400
 
     static func standard(_ kind: CareAlertKind) -> CareAlertRule {
         switch kind {
         case .urgentLow: return CareAlertRule(kind: kind, isOn: true, threshold: 54, delay: 0, repeat: 5, quiet: 15)
         case .low: return CareAlertRule(kind: kind, isOn: true, threshold: 70, delay: 0, repeat: 15, quiet: 30)
+        case .fallingFast: return CareAlertRule(kind: kind, isOn: true, threshold: 180, delay: 0, repeat: 0, quiet: 60, rate: 3)
         case .high: return CareAlertRule(kind: kind, isOn: true, threshold: 252, delay: 30, repeat: 30, quiet: 120)
         case .notLooping: return CareAlertRule(kind: kind, isOn: true, threshold: 0, delay: 20, repeat: 30, quiet: 60)
         case .pumpFailure: return CareAlertRule(kind: kind, isOn: true, threshold: 0, delay: 0, repeat: 30, quiet: 60)
@@ -74,6 +110,10 @@ struct CareAlertRule: Codable, Equatable {
             return rule
         case .low:
             rule.threshold = clamp(threshold, 60, 100)
+        case .fallingFast:
+            rule.threshold = clamp(threshold, 100, Self.anyLevel)
+            rule.rate = clamp(rate ?? 3, 1.5, 4)
+            rule.delay = 0
         case .high:
             rule.threshold = clamp(threshold, 160, 400)
         case .notLooping:
@@ -86,26 +126,134 @@ struct CareAlertRule: Codable, Equatable {
         if kind == .low || kind == .high {
             rule.delay = clamp(delay, 0, 120)
         }
+        if !kind.hasRate { rule.rate = nil }
         rule.repeat = self.repeat <= 0 ? 0 : clamp(self.repeat, 5, 120)
         rule.quiet = clamp(quiet, 5, 240)
         return rule
     }
+
+    /// Rules one by one: a kind this Loop doesn't know (from a newer LoopFollow) skips that rule only.
+    static func decodeList(_ data: Data) -> [CareAlertRule] {
+        guard let raw = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else { return [] }
+        return raw.compactMap { item in
+            guard let itemData = try? JSONSerialization.data(withJSONObject: item) else { return nil }
+            return try? JSONDecoder().decode(CareAlertRule.self, from: itemData)
+        }
+    }
 }
 
+/// How one phone wants one kind at a time of day.
+enum CareAlertLevel: String, Codable, CaseIterable, Identifiable {
+    /// The melody until someone stops it, through silent mode and Focus (AlarmKit), and the notification.
+    case alarm
+    /// A notification with the melody; quiet when the phone is on silent.
+    case sound
+    /// A notification without sound.
+    case silent
+    /// Nothing on this phone.
+    case off
+
+    var id: String { rawValue }
+    var makesSound: Bool { self == .alarm || self == .sound }
+}
+
+/// What alerts v1 said per phone, still written for an older Loop or LoopFollow.
 enum CareAlertSound: String, Codable, CaseIterable, Identifiable {
-    /// A sound day and night.
     case always
-    /// A sound outside the night; silent at night.
     case day
-    /// Never a sound.
     case never
 
     var id: String { rawValue }
 }
 
+/// One kind on one phone: by day and by night.
 struct CareAlertChoice: Codable, Equatable {
-    var receive: Bool
-    var sound: CareAlertSound
+    var day: CareAlertLevel
+    var night: CareAlertLevel
+
+    init(day: CareAlertLevel, night: CareAlertLevel) {
+        self.day = day
+        self.night = night
+    }
+
+    init(_ both: CareAlertLevel) {
+        self.init(day: both, night: both)
+    }
+
+    /// From alerts v1. Lows that had a sound become alarms: they must get through.
+    init(receive: Bool, sound: CareAlertSound, kind: CareAlertKind) {
+        if !receive {
+            self.init(.off)
+        } else {
+            switch sound {
+            case .always: self.init(.sound)
+            case .day: self.init(day: .sound, night: .silent)
+            case .never: self.init(.silent)
+            }
+            if kind.isLow {
+                if day == .sound { day = .alarm }
+                if night == .sound { night = .alarm }
+            }
+        }
+    }
+
+    var receive: Bool { day != .off || night != .off }
+
+    var legacySound: CareAlertSound {
+        if day.makesSound && night.makesSound { return .always }
+        return day.makesSound ? .day : .never
+    }
+
+    func level(night isNight: Bool) -> CareAlertLevel { isNight ? night : day }
+
+    /// What a parent's LoopFollow gets until its owner chooses.
+    static func followerStandard(_ kind: CareAlertKind) -> CareAlertChoice {
+        switch kind {
+        case .urgentLow, .low: return CareAlertChoice(.alarm)
+        case .high: return CareAlertChoice(day: .sound, night: .silent)
+        case .fallingFast, .notLooping, .pumpFailure: return CareAlertChoice(.sound)
+        }
+    }
+
+    /// What the phone by the child gets: a sound by day, silent at night, when a parent's phone wakes someone.
+    static func loopPhoneStandard(_ kind: CareAlertKind) -> CareAlertChoice {
+        switch kind {
+        case .urgentLow, .low: return CareAlertChoice(day: .alarm, night: .silent)
+        case .notLooping: return CareAlertChoice(.off)
+        default: return CareAlertChoice(day: .sound, night: .silent)
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case day, night, receive, sound
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(day, forKey: .day)
+        try container.encode(night, forKey: .night)
+        try container.encode(receive, forKey: .receive)
+        try container.encode(legacySound, forKey: .sound)
+    }
+
+    /// Without the kind no v1 choice can be read; `CareAlertDelivery` reads those.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        day = try container.decode(CareAlertLevel.self, forKey: .day)
+        night = try container.decode(CareAlertLevel.self, forKey: .night)
+    }
+
+    /// v2 when it has day and night, else v1.
+    static func decode(_ raw: Any, kind: CareAlertKind) -> CareAlertChoice? {
+        guard let dictionary = raw as? [String: Any] else { return nil }
+        if let day = (dictionary["day"] as? String).flatMap(CareAlertLevel.init(rawValue:)),
+           let night = (dictionary["night"] as? String).flatMap(CareAlertLevel.init(rawValue:)) {
+            return CareAlertChoice(day: day, night: night)
+        }
+        let receive = dictionary["receive"] as? Bool ?? true
+        let sound = (dictionary["sound"] as? String).flatMap(CareAlertSound.init(rawValue:)) ?? .always
+        return CareAlertChoice(receive: receive, sound: sound, kind: kind)
+    }
 }
 
 /// The night, in minutes after local midnight; may run over midnight.
@@ -123,49 +271,52 @@ struct CareAlertNight: Codable, Equatable {
     }
 }
 
-/// What one phone wants: which kinds, and when with a sound.
+/// What one phone wants: per kind, how by day and how by night.
 struct CareAlertDelivery: Codable, Equatable {
     var person: String
     var night: CareAlertNight
     var choices: [CareAlertKind: CareAlertChoice]
+    /// For kinds it doesn't mention (a phone from before falling fast, say).
+    var isLoopPhone = false
 
-    /// This phone is by the child: a sound by day, silent at night, when a parent's LoopFollow wakes someone.
     static var loopPhoneStandard: CareAlertDelivery {
         CareAlertDelivery(
             person: String(localized: "Loop Phone", comment: "Care alerts: default name of the phone running Loop, shown as who confirmed"),
             night: .standard,
-            choices: Dictionary(uniqueKeysWithValues: CareAlertKind.allCases.map { ($0, CareAlertChoice(receive: true, sound: .day)) })
+            choices: Dictionary(uniqueKeysWithValues: CareAlertKind.allCases.map { ($0, CareAlertChoice.loopPhoneStandard($0)) }),
+            isLoopPhone: true
         )
     }
 
     func choice(_ kind: CareAlertKind) -> CareAlertChoice {
-        choices[kind] ?? CareAlertChoice(receive: true, sound: .always)
+        choices[kind] ?? (isLoopPhone ? .loopPhoneStandard(kind) : .followerStandard(kind))
     }
 
-    func makesSound(_ kind: CareAlertKind, at date: Date, calendar: Calendar = .current) -> Bool {
-        switch choice(kind).sound {
-        case .always: return true
-        case .never: return false
-        case .day: return !night.contains(date, calendar: calendar)
-        }
+    func level(_ kind: CareAlertKind, at date: Date, calendar: Calendar = .current) -> CareAlertLevel {
+        choice(kind).level(night: night.contains(date, calendar: calendar))
     }
+
+    func receives(_ kind: CareAlertKind) -> Bool { choice(kind).receive }
 
     private enum CodingKeys: String, CodingKey {
         case person, night, delivery
     }
 
-    init(person: String, night: CareAlertNight, choices: [CareAlertKind: CareAlertChoice]) {
+    init(person: String, night: CareAlertNight, choices: [CareAlertKind: CareAlertChoice], isLoopPhone: Bool = false) {
         self.person = person
         self.night = night
         self.choices = choices
+        self.isLoopPhone = isLoopPhone
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         person = try container.decodeIfPresent(String.self, forKey: .person) ?? ""
         night = try container.decodeIfPresent(CareAlertNight.self, forKey: .night) ?? .standard
-        let raw = try container.decodeIfPresent([String: CareAlertChoice].self, forKey: .delivery) ?? [:]
-        choices = Dictionary(uniqueKeysWithValues: raw.compactMap { key, value in CareAlertKind(rawValue: key).map { ($0, value) } })
+        let raw = try container.decodeIfPresent([String: AnyChoice].self, forKey: .delivery) ?? [:]
+        choices = Dictionary(uniqueKeysWithValues: raw.compactMap { key, value in
+            CareAlertKind(rawValue: key).flatMap { kind in CareAlertChoice.decode(value.dictionary, kind: kind).map { (kind, $0) } }
+        })
     }
 
     func encode(to encoder: Encoder) throws {
@@ -173,6 +324,29 @@ struct CareAlertDelivery: Codable, Equatable {
         try container.encode(person, forKey: .person)
         try container.encode(night, forKey: .night)
         try container.encode(Dictionary(uniqueKeysWithValues: choices.map { ($0.key.rawValue, $0.value) }), forKey: .delivery)
+    }
+
+    /// A choice as it was written, v1 or v2.
+    private struct AnyChoice: Decodable {
+        var dictionary: [String: Any] = [:]
+
+        private struct Key: CodingKey {
+            var stringValue: String
+            var intValue: Int? { nil }
+            init?(stringValue: String) { self.stringValue = stringValue }
+            init?(intValue: Int) { nil }
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: Key.self)
+            for key in container.allKeys {
+                if let bool = try? container.decode(Bool.self, forKey: key) {
+                    dictionary[key.stringValue] = bool
+                } else if let string = try? container.decode(String.self, forKey: key) {
+                    dictionary[key.stringValue] = string
+                }
+            }
+        }
     }
 }
 
@@ -193,6 +367,10 @@ struct CareAlertEpisode: Codable, Equatable, Identifiable {
     var quietUntil: Date?
     /// What to say besides glucose (the pump check's finding, when Loop last ran).
     var detail: String?
+    /// The confirmation before a reminder or a worse push, to say who saw it and at what.
+    var lastAckBy: String?
+    var lastAckAt: Date?
+    var lastAckGlucose: Double?
 
     var isOpen: Bool { endedAt == nil }
     var isAcknowledged: Bool { ackAt != nil }
@@ -265,8 +443,9 @@ enum CareAlerts {
         // Urgent low first: an open urgent low keeps the low quiet.
         for kind in CareAlertKind.allCases {
             let rule = (rules[kind] ?? .standard(kind)).clamped()
-            let condition = self.condition(kind, rule: rule, input: input, now: now)
-            let suppressed = kind == .low && state.open(.urgentLow) != nil
+            let condition = self.condition(kind, rule: rule, input: input, now: now, rules: rules)
+            let suppressed = (kind == .low && state.open(.urgentLow) != nil)
+                || (kind == .fallingFast && (state.open(.urgentLow) != nil || state.open(.low) != nil))
 
             if var episode = state.open(kind), let index = state.episodes.lastIndex(where: { $0.id == episode.id }) {
                 if !rule.isOn || condition.clears {
@@ -362,8 +541,33 @@ enum CareAlerts {
         var detail: String?
     }
 
-    static func condition(_ kind: CareAlertKind, rule: CareAlertRule, input: Input, now: Date) -> Condition {
+    /// mg/dL a minute from the reading about `minutes` before the newest to the newest; nil without one.
+    static func fall(_ readings: [Reading], over minutes: Double) -> Double? {
+        guard let last = readings.last else { return nil }
+        let target = minutes * 60
+        guard let before = readings.last(where: { abs(last.date.timeIntervalSince($0.date) - target) <= 90 }) else { return nil }
+        return (last.mgdl - before.mgdl) / (last.date.timeIntervalSince(before.date) / 60)
+    }
+
+    static func condition(_ kind: CareAlertKind, rule: CareAlertRule, input: Input, now: Date, rules: [CareAlertKind: CareAlertRule] = [:]) -> Condition {
         switch kind {
+        case .fallingFast:
+            guard let latest = input.readings.last else {
+                return Condition(holds: false, clears: false)
+            }
+            if now.timeIntervalSince(latest.date) > staleEpisode {
+                return Condition(holds: false, clears: true, glucose: nil)
+            }
+            let rate = rule.rate ?? 3
+            guard let perMinute = fall(input.readings, over: 15) else {
+                return Condition(holds: false, clears: false, glucose: latest.mgdl)
+            }
+            let step = fall(input.readings, over: 5).map { $0 * 5 } ?? 0
+            let fresh = now.timeIntervalSince(latest.date) <= freshReading
+            let lowLimit = (rules[.low] ?? .standard(.low)).clamped().threshold
+            let holds = fresh && perMinute <= -rate && step <= -2.5 * rate && latest.mgdl >= lowLimit && latest.mgdl < rule.threshold
+            return Condition(holds: holds, clears: perMinute > -rate / 2, glucose: latest.mgdl, detail: String(format: "%.1f", perMinute))
+
         case .urgentLow, .low, .high:
             guard let latest = input.readings.last else {
                 return Condition(holds: false, clears: false)
@@ -406,7 +610,7 @@ enum CareAlerts {
         switch kind {
         case .urgentLow, .low: return glucose <= then - worseLow
         case .high: return glucose >= then + worseHigh
-        case .notLooping, .pumpFailure: return false
+        case .fallingFast, .notLooping, .pumpFailure: return false
         }
     }
 
@@ -416,6 +620,9 @@ enum CareAlerts {
     }
 
     private static func clearAcknowledgement(_ episode: inout CareAlertEpisode) {
+        episode.lastAckBy = episode.ackBy
+        episode.lastAckAt = episode.ackAt
+        episode.lastAckGlucose = episode.ackGlucose
         episode.ackAt = nil
         episode.ackBy = nil
         episode.ackGlucose = nil
