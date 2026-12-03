@@ -220,7 +220,10 @@ struct HomeGlucoseCard: View {
                     }
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.5)
+                    // Always at full size: with four characters (12,3) the column was squeezed
+                    // until the arrow was cut away. The value shrinks instead.
+                    .fixedSize()
+                    .layoutPriority(2)
                 }
             }
             .contentShape(Rectangle())
@@ -233,13 +236,15 @@ struct HomeGlucoseCard: View {
     /// "mmol/L · 2:15 min ago", counting every second as LoopFollow's.
     private var glucoseDetail: some View {
         TimelineView(.periodic(from: .now, by: 1)) { second in
+            // Unit and age on two lines, so the glucose and its arrow keep the width.
             let detail = [model.glucoseUnitText, model.glucose.map { Self.ageText(of: $0.date, now: second.date) } ?? ""]
                 .filter { !$0.isEmpty }
-                .joined(separator: " · ")
+                .joined(separator: "\n")
             Text(detail)
+                .multilineTextAlignment(.trailing)
                 .font(.footnote.weight(.medium).monospacedDigit())
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .lineLimit(2)
                 .minimumScaleFactor(0.7)
         }
     }
