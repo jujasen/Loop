@@ -54,6 +54,12 @@ final class GlucoseInsightManager: ObservableObject {
     static let remoteActivationMaximumAge: TimeInterval = .hours(1)
     /// The work started last, so a pull to refresh can wait for it.
     private var running: Task<Void, Never>?
+    /// The board's changes that are not schedules, by id, from the last build.
+    private var boardActions: [String: InsightBoardAction] = [:]
+    private var lastBoardBuild: Date?
+    private var buildingBoard = false
+    /// How each change on the board is going in this app, by id.
+    @Published private(set) var boardProgress: [String: InsightBoardChangeProgress] = [:]
 
     init(store: NightscoutHistoryStore = .shared, defaults: UserDefaults = .standard, fileURL: URL? = nil) {
         self.store = store
@@ -195,6 +201,7 @@ final class GlucoseInsightManager: ObservableObject {
         shared.profile = profile
         shared.dayProfiles = DayProfileManager.shared.shared()
         shared.remoteActivation = remoteActivation
+        shared.board = board(status.board)
         return shared
     }
 
@@ -233,6 +240,7 @@ final class GlucoseInsightManager: ObservableObject {
                 status.dataUpdatedAt = now
                 status.lastError = nil
                 await analyze(history, into: &status, now: now)
+                await buildBoard(history: history, into: &status, now: now)
             } catch {
                 log.error("Reading Nightscout failed: %{public}@", String(describing: error))
                 status.lastError = error.localizedDescription
@@ -388,12 +396,183 @@ final class GlucoseInsightManager: ObservableObject {
         let isNew = status.assessment?.kind != assessment.kind
         status.assessment = assessment
         status.todayText?.now = InsightNowText.title(assessment)
+        if !buildingBoard, now.timeIntervalSince(lastBoardBuild ?? .distantPast) >= .minutes(5) {
+            let history = await store.history()
+            await buildBoard(history: history, into: &status, now: now)
+            publish(status)
+            return
+        }
         if isNew || now.timeIntervalSince(lastAssessmentShared ?? .distantPast) >= .minutes(30) {
             lastAssessmentShared = now
             publish(status)
         } else {
             self.status = status
         }
+    }
+
+    // MARK: The board
+
+    /// Works the board out again from the history, the settings now and Loop now.
+    private func buildBoard(history: NightscoutHistory, into status: inout GlucoseInsightStatus, now: Date) async {
+        guard !buildingBoard else { return }
+        buildingBoard = true
+        defer { buildingBoard = false }
+        if moments.isEmpty {
+            moments = await Task.detached(priority: .utility) { InsightMoments.moments(history: history) }.value
+        }
+        let days = DayProfileManager.shared
+        var daySets: [InsightDayKind: TherapySnapshot]?
+        if days.isEnabled {
+            daySets = [InsightDayKind.kindergarten, .home].reduce(into: [:]) { sets, kind in
+                if let set = days.settings(for: kind) { sets[kind] = TherapySnapshot(set) }
+            }
+        }
+        let input = InsightBoardInput(
+            history: history,
+            now: now,
+            loop: await LoopNow.current(),
+            therapy: settings().map { TherapySnapshot($0) } ?? TherapySnapshot(),
+            daySets: daySets,
+            profile: profile,
+            settingsHistory: SettingsHistoryManager.shared.entries,
+            highWatch: EveningWatchManager.shared.settings,
+            highWatchState: EveningWatchManager.shared.state,
+            moments: moments
+        )
+        let result = await Task.detached(priority: .utility) { InsightBoardBuilder.build(input) }.value
+        status.board = result.board
+        status.analysis?.recommendations = result.suggestions
+        status.longTermText?.suggestions = result.suggestions
+        boardActions = result.actions
+        lastBoardBuild = now
+    }
+
+    /// The board as shown now: each change with how the setting is now.
+    var board: InsightBoard? { board(status.board) }
+
+    private func board(_ board: InsightBoard?) -> InsightBoard? {
+        guard var board else { return nil }
+        let suggestions = suggestionsNow()
+        board.settings = board.settings.map { check in
+            guard var change = check.change else { return check }
+            var check = check
+            if let suggestion = suggestions.first(where: { $0.remoteID == change.id }) {
+                let activation = activation(for: suggestion)
+                change.state = suggestion.state.map { $0 == .open ? .open : $0 == .done ? .done : .changed } ?? .changed
+                change.activatedAt = activation?.date
+                change.canUndo = activation != nil
+            } else if let action = boardActions[change.id] {
+                change.state = boardActionState(action)
+                let activation = boardActivations.last { $0.id == change.id }
+                change.activatedAt = activation?.date
+                change.canUndo = change.state == .done && activation != nil
+            }
+            check.change = change
+            return check
+        }
+        return board
+    }
+
+    private func boardActionState(_ action: InsightBoardAction) -> InsightBoard.Change.State {
+        switch action {
+        case let .suspendThreshold(from, to):
+            guard let now = settings().map({ TherapySnapshot($0) })?.suspendThreshold else { return .changed }
+            if abs(now - to) < 1 { return .done }
+            if abs(now - from) < 1 { return .open }
+            return .changed
+        case let .highWatch(from, to, forgetLearned):
+            let now = EveningWatchManager.shared.settings
+            if now.startUnits == to.startUnits, !forgetLearned || EveningWatchManager.shared.state.learnedUnits == nil { return .done }
+            if now.startUnits == from.startUnits { return .open }
+            return .changed
+        }
+    }
+
+    /// Turns a change on from the board in Loop.
+    func activateBoardChange(_ change: InsightBoard.Change) {
+        boardProgress[change.id] = .working
+        Task {
+            do {
+                if let suggestion = suggestionsNow().first(where: { $0.remoteID == change.id }) {
+                    try await activate(suggestion)
+                } else {
+                    try await applyBoardAction(change.id)
+                }
+                boardProgress[change.id] = nil
+            } catch {
+                boardProgress[change.id] = .failed(error.localizedDescription)
+            }
+            shareDayProfiles()
+        }
+    }
+
+    func undoBoardChange(_ change: InsightBoard.Change) {
+        boardProgress[change.id] = .working
+        Task {
+            do {
+                if let suggestion = suggestionsNow().first(where: { $0.remoteID == change.id }) {
+                    guard let activation = activation(for: suggestion) else { throw GlucoseInsightActivationError.changedSince }
+                    try await undo(activation)
+                } else {
+                    try await undoBoardAction(change.id)
+                }
+                boardProgress[change.id] = nil
+            } catch {
+                boardProgress[change.id] = .failed(error.localizedDescription)
+            }
+            shareDayProfiles()
+        }
+    }
+
+    private struct BoardActivation: Codable, Equatable {
+        var id: String
+        var date: Date
+        var action: InsightBoardAction
+    }
+
+    private static let boardActivationsKey = "com.loopkit.Loop.insightBoardActivations"
+
+    private var boardActivations: [BoardActivation] {
+        get { defaults.data(forKey: Self.boardActivationsKey).flatMap { try? JSONDecoder().decode([BoardActivation].self, from: $0) } ?? [] }
+        set { defaults.set(try? JSONEncoder().encode(Array(newValue.suffix(20))), forKey: Self.boardActivationsKey) }
+    }
+
+    private func applyBoardAction(_ id: String) async throws {
+        guard let action = boardActions[id] else { throw GlucoseInsightActivationError.nothingToChange }
+        guard boardActionState(action) == .open else {
+            throw boardActionState(action) == .done ? GlucoseInsightActivationError.nothingToChange : GlucoseInsightActivationError.changedSince
+        }
+        switch action {
+        case let .suspendThreshold(_, to):
+            try await applySuspendThreshold(to)
+        case let .highWatch(_, to, forgetLearned):
+            EveningWatchManager.shared.update(to)
+            if forgetLearned { EveningWatchManager.shared.forgetLearnedDose() }
+        }
+        boardActivations = boardActivations + [BoardActivation(id: id, date: Date(), action: action)]
+        log.default("Turned on insight board change: %{public}@", id)
+    }
+
+    private func undoBoardAction(_ id: String) async throws {
+        guard let activation = boardActivations.last(where: { $0.id == id }), boardActionState(activation.action) == .done else {
+            throw GlucoseInsightActivationError.changedSince
+        }
+        switch activation.action {
+        case let .suspendThreshold(from, _):
+            try await applySuspendThreshold(from)
+        case let .highWatch(from, _, _):
+            EveningWatchManager.shared.update(from)
+        }
+        boardActivations = boardActivations.filter { $0 != activation }
+        log.default("Undid insight board change: %{public}@", id)
+    }
+
+    private func applySuspendThreshold(_ mgdl: Double) async throws {
+        guard let applyChange else { throw GlucoseInsightActivationError.unavailable }
+        var snapshot = TherapySnapshot()
+        snapshot.suspendThreshold = mgdl
+        SettingsHistoryManager.shared.expect(.insight)
+        try await applyChange(try snapshot.change(for: [.suspendThreshold], daySet: nil).change)
     }
 
     // MARK: What the family says
@@ -480,6 +659,20 @@ final class GlucoseInsightManager: ObservableObject {
         if let sent = message.date, Date().timeIntervalSince(sent) > Self.remoteActivationMaximumAge {
             log.default("Insight %{public}@ from LoopFollow is too old: %{public}@", action, target)
             finish(false, String(localized: "Sent too long ago, so nothing was changed. Try again.", comment: "Glucose insight: a suggestion turned on from LoopFollow arrived over an hour late"))
+            return
+        }
+        if suggestionsNow().first(where: { $0.remoteID == target }) == nil, boardActions[target] != nil {
+            do {
+                if message.action == .undo {
+                    try await undoBoardAction(target)
+                } else {
+                    try await applyBoardAction(target)
+                }
+                finish(true, nil)
+            } catch {
+                log.error("Insight %{public}@ from LoopFollow failed: %{public}@", action, String(describing: error))
+                finish(false, error.localizedDescription)
+            }
             return
         }
         guard let suggestion = suggestionsNow().first(where: { $0.remoteID == target }) else {

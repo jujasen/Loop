@@ -1,6 +1,36 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Each assessment is checked three hours later against what happened." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hver vurdering sjekkes tre timer senere mot det som skjedde."
+          }
+        }
+      }
+    },
+    "How the Assessments Have Gone" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hvordan vurderingene har truffet"
+          }
+        }
+      }
+    },
+    "Nothing checked yet." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingenting sjekket ennå."
+          }
+        }
+      }
+    },
     "Sent too long ago, so nothing was changed. Try again." : {
       "comment" : "Glucose insight: a suggestion turned on from LoopFollow arrived over an hour late",
       "extractionState" : "manual",

@@ -282,6 +282,8 @@ struct GlucoseInsightStatus: Codable, Equatable {
     var dayProfiles: DayProfilesShared? = nil
     /// Since 1 December 2026: how the last suggestion turned on or undone from LoopFollow went.
     var remoteActivation: GlucoseInsightRemoteActivation? = nil
+    /// Since 3 December 2026: the insight as both apps show it (InsightBoard.swift).
+    var board: InsightBoard? = nil
 }
 
 /// The outcome of a suggestion LoopFollow asked Loop to turn on or undo.

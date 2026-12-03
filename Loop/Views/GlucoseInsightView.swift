@@ -36,22 +36,39 @@ struct GlucoseInsightView: View {
     var body: some View {
         NavigationView {
             List {
-                nowSection
-                if let text = status.ai {
-                    textSection(text)
+                if let board = manager.board {
+                    // Since 3 December 2026: the same board as in LoopFollow.
+                    InsightBoardSections(
+                        board: board,
+                        activate: { manager.activateBoardChange($0) },
+                        undo: { manager.undoBoardChange($0) },
+                        progress: { manager.boardProgress[$0.id] ?? .idle }
+                    )
+                    if aiEnabled, let text = status.ai {
+                        textSection(text)
+                    }
+                } else {
+                    nowSection
+                    todaySection
                 }
-                todaySection
-                if let analysis = status.analysis {
-                    patternSections(analysis)
+                if daySets.isEnabled {
+                    DayProfilesSection(manager: daySets)
                 }
-                // Checked against the settings now: what has been done already is not suggested again.
-                let suggestions = manager.suggestionsNow().filter { $0.state != .changed || manager.activation(for: $0) != nil }
-                if !suggestions.isEmpty {
-                    suggestionsSection(suggestions)
+                Section {
+                    DisclosureGroup {
+                        accuracyContent
+                    } label: {
+                        Text("How the Assessments Have Gone", comment: "Insight: folded section of how the assessments of now have gone")
+                    }
+                    DisclosureGroup {
+                        aboutContent
+                    } label: {
+                        Text("About Him", comment: "Insight: header of what the family has told the insight")
+                    }
                 }
-                DayProfilesSection(manager: daySets)
-                accuracySection
-                aboutSection
+                if !daySets.isEnabled {
+                    DayProfilesSection(manager: daySets)
+                }
                 updateSection
             }
             .insetGroupedListStyle()
@@ -351,9 +368,11 @@ struct GlucoseInsightView: View {
     // MARK: How it has gone
 
     @ViewBuilder
-    private var accuracySection: some View {
+    private var accuracyContent: some View {
         if let accuracy = status.accuracy, !accuracy.lines.isEmpty || accuracy.helpful + accuracy.notHelpful > 0 {
-            Section {
+                Text("Each assessment is checked three hours later against what happened.", comment: "Insight accuracy: how assessments are checked, short")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 ForEach(accuracy.lines, id: \.kind) { line in
                     LabeledValue(
                         label: InsightNowText.kindName(line.kind),
@@ -371,18 +390,16 @@ struct GlucoseInsightView: View {
                 } label: {
                     Text("All Assessments", comment: "Insight: link to the assessments of now with what followed")
                 }
-            } header: {
-                Text("How It Has Gone · 14 Days", comment: "Insight: header of how the assessments of now have gone")
-            } footer: {
-                Text("Each assessment is checked three hours later against what happened. Your comments go to the AI next time.", comment: "Insight accuracy: how assessments are checked")
-            }
+        } else {
+            Text("Nothing checked yet.", comment: "Insight accuracy: no assessments yet")
+                .foregroundStyle(.secondary)
         }
     }
 
     // MARK: About him
 
-    private var aboutSection: some View {
-        Section {
+    @ViewBuilder
+    private var aboutContent: some View {
             ForEach(manager.profile.proposed) { note in
                 VStack(alignment: .leading, spacing: 8) {
                     Label {
@@ -416,13 +433,6 @@ struct GlucoseInsightView: View {
                     value: "\(manager.profile.notes.count)"
                 )
             }
-        } header: {
-            Text("About Him", comment: "Insight: header of what the family has told the insight")
-        } footer: {
-            if !manager.profile.proposed.isEmpty {
-                Text("The AI has noticed this. It is only used once you say it is right.", comment: "Insight: footer under facts the AI proposes")
-            }
-        }
     }
 
     // MARK: Updating

@@ -7,6 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		FB00C0013011000000000109 /* InsightBoardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0013011000000000110 /* InsightBoardTests.swift */; };
+		FB00C0013011000000000107 /* InsightBoard.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = FB00C0013011000000000108 /* InsightBoard.xcstrings */; };
+		FB00C0013011000000000105 /* InsightBoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0013011000000000106 /* InsightBoardView.swift */; };
+		FB00C0013011000000000103 /* InsightBoardBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0013011000000000104 /* InsightBoardBuilder.swift */; };
+		FB00C0013011000000000101 /* InsightBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0013011000000000102 /* InsightBoard.swift */; };
 		FB00C0010000000000000725 /* SettingsHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000726 /* SettingsHistoryTests.swift */; };
 		FB00C0010000000000000723 /* SettingsHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000724 /* SettingsHistoryView.swift */; };
 		FB00C0010000000000000721 /* SettingsHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000722 /* SettingsHistory.swift */; };
@@ -839,6 +844,11 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		FB00C0013011000000000110 /* InsightBoardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightBoardTests.swift; sourceTree = "<group>"; };
+		FB00C0013011000000000108 /* InsightBoard.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InsightBoard.xcstrings; sourceTree = "<group>"; };
+		FB00C0013011000000000106 /* InsightBoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightBoardView.swift; sourceTree = "<group>"; };
+		FB00C0013011000000000104 /* InsightBoardBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightBoardBuilder.swift; sourceTree = "<group>"; };
+		FB00C0013011000000000102 /* InsightBoard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightBoard.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000726 /* SettingsHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsHistoryTests.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000724 /* SettingsHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsHistoryView.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000722 /* SettingsHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsHistory.swift; sourceTree = "<group>"; };
@@ -1740,6 +1750,7 @@
 				FA006001000000000000000A /* GlucoseInsightTests.swift */,
 				FB00C0012811000000000702 /* InsightAnalysisTests.swift */,
 				FB00C0012911000000000302 /* DayProfilesTests.swift */,
+				FB00C0013011000000000110 /* InsightBoardTests.swift */,
 				FA0021010000000000000004 /* CarbFoodLabelTests.swift */,
 				C650897E395CC0BE3FB14F18 /* RemoteTherapySettingsTests.swift */,
 				A9FBA436B65D340522DB7E92 /* RemoteCarbEditTests.swift */,
@@ -1908,6 +1919,7 @@
 			children = (
 				C16DA84022E8E104008624C2 /* Plugins */,
 				B66D1F322E6A5D6600471149 /* Localizable.xcstrings */,
+				FB00C0013011000000000108 /* InsightBoard.xcstrings */,
 				B66D1F382E6A5D6600471149 /* InfoPlist.xcstrings */,
 				43EDEE6B1CF2E12A00393BE3 /* Loop.entitlements */,
 				43F5C2D41B92A4A6003EB13D /* Info.plist */,
@@ -2162,6 +2174,7 @@
 				FB00C0010000000000000724 /* SettingsHistoryView.swift */,
 				FB00C0012811000000000502 /* WatchesView.swift */,
 				FB00C0012911000000000202 /* DayProfilesSection.swift */,
+				FB00C0013011000000000106 /* InsightBoardView.swift */,
 				FA0060010000000000000008 /* GlucoseInsightView.swift */,
 				431A8C3F1EC6E8AB00823B9C /* CircleMaskView.swift */,
 				A9A056B224B93C62007CF06D /* CriticalEventLogExportView.swift */,
@@ -2244,6 +2257,8 @@
 				FA0060010000000000000004 /* GlucoseInsightManager.swift */,
 				FB00C0012811000000000606 /* InsightWriter.swift */,
 				FB00C0012811000000000604 /* InsightAssessment.swift */,
+				FB00C0013011000000000104 /* InsightBoardBuilder.swift */,
+				FB00C0013011000000000102 /* InsightBoard.swift */,
 				FB00C0012811000000000602 /* InsightAnalysis.swift */,
 				FB00C0012911000000000102 /* DayProfiles.swift */,
 				FA0060010000000000000006 /* NightscoutHistoryStore.swift */,
@@ -3331,6 +3346,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FB00C0013011000000000107 /* InsightBoard.xcstrings in Resources */,
 				FB00C0010000000000000703 /* loop-urgent-low.caf in Resources */,
 				FB00C0010000000000000705 /* loop-low.caf in Resources */,
 				FB00C0010000000000000707 /* loop-falling.caf in Resources */,
@@ -3635,6 +3651,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FB00C0013011000000000105 /* InsightBoardView.swift in Sources */,
+				FB00C0013011000000000103 /* InsightBoardBuilder.swift in Sources */,
+				FB00C0013011000000000101 /* InsightBoard.swift in Sources */,
 				0E7581AAE73F45918914D143 /* PlaceholderDataSeeder.swift in Sources */,
 				0D0A46F469F245AFA36D0EE7 /* BGChartModel.swift in Sources */,
 				5FCAE91DEFF4489DBD0A8ADB /* BGChartModel+Loop.swift in Sources */,
@@ -4055,6 +4074,7 @@
 				FA0060010000000000000009 /* GlucoseInsightTests.swift in Sources */,
 				FB00C0012811000000000701 /* InsightAnalysisTests.swift in Sources */,
 				FB00C0012911000000000301 /* DayProfilesTests.swift in Sources */,
+				FB00C0013011000000000109 /* InsightBoardTests.swift in Sources */,
 				FA0021010000000000000003 /* CarbFoodLabelTests.swift in Sources */,
 				BD1206B9B83F9E39D186A15D /* RemoteTherapySettingsTests.swift in Sources */,
 				7E4B231F2C40125FD8712E3B /* RemoteCarbEditTests.swift in Sources */,
