@@ -70,6 +70,11 @@ final class CarbEntryViewModel: ObservableObject {
     let shouldBeginEditingQuantity: Bool
     
     @Published var carbsQuantity: Double? = nil
+    /// The carbs the estimate or the entry being edited put in the field. Only a number typed in
+    /// here is «carbs I know» for the estimate: Julia asked about 3 biscuits, started over and
+    /// asked about one, and the field's 3-biscuit carbs went along as known, so the answer stayed
+    /// at 3 (4 December 2026).
+    private var carbsNotTyped: Double?
     var preferredCarbUnit = HKUnit.gram()
     var maxCarbEntryQuantity = LoopConstants.maxCarbEntryQuantity
     var warningCarbEntryQuantity = LoopConstants.warningCarbEntryQuantity
@@ -182,6 +187,9 @@ final class CarbEntryViewModel: ObservableObject {
             self.mealNutrition = UserDefaults.standard.mealNutrition[id]
             self.isFatProteinBoostDeclined = UserDefaults.standard.fatProteinBoostDeclined[id] != nil
         }
+
+        // The saved carbs are not typed in here.
+        carbsNotTyped = carbsQuantity
 
         observeLoopUpdates()
         observeFatProteinInputs()
@@ -529,7 +537,7 @@ final class CarbEntryViewModel: ObservableObject {
         var content = description.isEmpty ? "Estimate the meal in the photos." : description
         // Carbs typed in before asking are known (from the label or the recipe): kept as they are,
         // so the estimate is about the absorption time.
-        if let known = carbsQuantity, known > 0, selectedFavoriteFoodIndex == -1 {
+        if let known = carbsQuantity, known > 0, selectedFavoriteFoodIndex == -1, known != carbsNotTyped {
             content += "\n\n" + MealCarbEstimator.knownCarbsNote(known)
         }
         requestMealEstimate(conversation: [MealCarbEstimator.Message(
@@ -548,7 +556,7 @@ final class CarbEntryViewModel: ObservableObject {
             MealCarbEstimator.assistantMessage(for: mealEstimate),
             MealCarbEstimator.Message(
                 role: "user",
-                content: followUp.isEmpty ? "More photos of the same meal." : "More information about the same meal: \(followUp)",
+                content: followUp.isEmpty ? "More photos of the same meal." : "A correction or more about the same meal (a new amount replaces the earlier one): \(followUp)",
                 images: mealPhotos
             ),
         ])
@@ -625,6 +633,7 @@ final class CarbEntryViewModel: ObservableObject {
         selectedPortionID = nil
         absorptionEditIsProgrammatic = true
         carbsQuantity = estimate.roundedCarbs
+        carbsNotTyped = estimate.roundedCarbs
         foodType = estimate.foodTypeEmoji
         foodName = estimate.name
         usesCustomFoodType = true

@@ -52,7 +52,7 @@ struct GlucoseInsightView: View {
                     todaySection
                 }
                 if daySets.isEnabled {
-                    DayProfilesSection(manager: daySets)
+                    DayProfilesSection(manager: daySets, showsComparison: manager.board?.sets == nil)
                 }
                 Section {
                     DisclosureGroup {

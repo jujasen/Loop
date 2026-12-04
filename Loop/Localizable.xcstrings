@@ -1,6 +1,30 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "24 h" : {
+      "comment" : "Statistics card toggle: the last 24 hours",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "24 t"
+          }
+        }
+      }
+    },
+    "%@ in range" : {
+      "comment" : "Headline of the time-in-range card on the status screen, next to the Today / 24 h toggle (1: percentage)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ i målområdet"
+          }
+        }
+      }
+    },
     "Each assessment is checked three hours later against what happened." : {
       "localizations" : {
         "nb" : {

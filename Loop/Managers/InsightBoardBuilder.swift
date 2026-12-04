@@ -245,7 +245,8 @@ enum InsightBoardBuilder {
             settings: checks,
             days: daysPart(input, glucose: glucose, misses: misses),
             meals: mealsPart(input, episodes: episodes, glucose: glucose, carbGroups: carbRatio.groups),
-            splitByDayKind: split
+            splitByDayKind: split,
+            sets: setTable(input, suggestions: suggestions)
         )
         return InsightBoardResult(
             board: board,
@@ -256,6 +257,74 @@ enum InsightBoardBuilder {
             },
             actions: actions
         )
+    }
+
+    // MARK: - The two sets side by side
+
+    /// Both sets, stretch by stretch, next to the suggestions on the board (Julia, 4 December
+    /// 2026: the comparison "må også komme lenger opp, nærmere innstillingsforslagene så man ser
+    /// en klar sammenheng").
+    static func setTable(_ input: InsightBoardInput, suggestions: [GlucoseInsightSuggestion]) -> InsightBoard.SetTable? {
+        guard let kindergarten = input.daySets?[.kindergarten], let home = input.daySets?[.home] else { return nil }
+        let keys: [(key: TherapySnapshot.Key, setting: GlucoseInsightSuggestion.Setting, name: String, unit: String, scale: Double, format: (Double) -> String)] = [
+            (.carbRatio, .carbRatio, text("Carb ratio", "Insight board: the carb ratio in the table of both sets"), text("g/U", "Insight board: unit of the carb ratio"), 1, factor),
+            (.insulinSensitivity, .insulinSensitivity, text("Insulin sensitivity", "Insight board: the insulin sensitivity in the table of both sets"), text("mmol/L per U", "Insight board: unit of the insulin sensitivity"), mgdlPerMmol, factor),
+            (.basalRate, .basalRate, text("Basal rate", "Insight board: the basal rate in the table of both sets"), text("U/h", "Insight board: unit of the basal rate"), 1, units),
+        ]
+        var rows: [InsightBoard.SetRow] = []
+        for entry in keys {
+            guard let first = kindergarten.items(entry.key), let second = home.items(entry.key), !first.isEmpty, !second.isEmpty else { continue }
+            let starts = Set([0, DayProfileSettings.dayStart, DayProfileSettings.dayEnd] + (first + second).map(\.start)).filter { $0 < 86400 }.sorted()
+            var stretches: [(start: TimeInterval, end: TimeInterval, a: Double, b: Double)] = []
+            for (index, start) in starts.enumerated() {
+                let end = index + 1 < starts.count ? starts[index + 1] : 86400
+                guard let a = value(at: start, in: first), let b = value(at: start, in: second) else { continue }
+                let sameSide = stretches.last.map { ($0.start < DayProfileSettings.dayStart || $0.start >= DayProfileSettings.dayEnd) == (start < DayProfileSettings.dayStart || start >= DayProfileSettings.dayEnd) } ?? false
+                if let last = stretches.last, sameSide, abs(last.a - a) < 1e-9, abs(last.b - b) < 1e-9 {
+                    stretches[stretches.count - 1].end = end
+                } else {
+                    stretches.append((start, end, a, b))
+                }
+            }
+            // The evening and night from 17:00, through midnight, as the sets share them.
+            let day = stretches.filter { $0.start >= DayProfileSettings.dayStart && $0.start < DayProfileSettings.dayEnd }
+            let evening = stretches.filter { $0.start >= DayProfileSettings.dayEnd }
+            var night = stretches.filter { $0.start < DayProfileSettings.dayStart }
+            var shared = evening
+            if let last = shared.last, let first = night.first, abs(last.a - first.a) < 1e-9, abs(last.b - first.b) < 1e-9 {
+                // Over midnight as one stretch: "21–06" rather than "21–00" and "00–06".
+                shared[shared.count - 1].end = first.end
+                night.removeFirst()
+            }
+            shared += night
+            for stretch in day + shared {
+                let isShared = stretch.start < DayProfileSettings.dayStart || stretch.start >= DayProfileSettings.dayEnd
+                func proposed(_ set: InsightDayKind) -> String? {
+                    suggestions.first { suggestion in
+                        guard suggestion.setting == entry.setting, suggestion.dayKind == nil || suggestion.dayKind == set else { return false }
+                        let start = TimeInterval(suggestion.startHour * 3600)
+                        let end = TimeInterval(suggestion.endHour * 3600)
+                        if stretch.end <= stretch.start {
+                            // Over midnight.
+                            return end > stretch.start || start < stretch.end
+                        }
+                        return start < stretch.end && end > stretch.start
+                    }.map { entry.format($0.proposed) }
+                }
+                rows.append(InsightBoard.SetRow(
+                    setting: entry.name,
+                    unit: entry.unit,
+                    hours: hours(stretch.start, stretch.end),
+                    shared: isShared,
+                    kindergarten: entry.format(stretch.a / entry.scale),
+                    home: entry.format(stretch.b / entry.scale),
+                    kindergartenProposed: proposed(.kindergarten),
+                    homeProposed: proposed(.home)
+                ))
+            }
+        }
+        guard !rows.isEmpty else { return nil }
+        return InsightBoard.SetTable(today: setSymbol(dayKind(of: input.now, input)), rows: rows)
     }
 
     // MARK: - Sensitivity
@@ -920,21 +989,34 @@ enum InsightBoardBuilder {
         let loopIn2h = loop.forecast.first { $0.minutes == 120 }?.mmol ?? loop.forecast.last?.mmol
         let expected = loopIn2h.map { $0 + (typicalMiss ?? 0) }
 
-        // Insulin on board against what the food on board needs.
+        // Insulin on board against what the food on board needs, in two plain sentences (Julia,
+        // 4 December 2026, of the two bars: "Skjønner heller ikke «maten trenger» diagrammet").
         let carbsNeed = cob / max(carbRatio, 1)
         let surplus = iob - carbsNeed
         var balance: InsightBoard.Balance?
-        if iob >= 0.05 || cob >= 3 {
-            let text: String
+        if iob >= 0.05, cob < 3 {
+            // No food left: every unit on board is there to bring him down. A number in mmol/L
+            // would read as a promise, while Loop's forecast also counts what pushes him up.
+            balance = InsightBoard.Balance(
+                insulinUnits: (iob * 100).rounded() / 100,
+                carbsNeedUnits: 0,
+                text: format("Active insulin %@ U, and no food left to take up: all of it works to bring him down.", "Insight board: insulin on board and no carbs (1: units)", units(iob)),
+                tone: current < 6 ? .low : .good
+            )
+        } else if iob >= 0.05 || cob >= 3 {
+            var text = format("Active insulin %1$@ U. Active carbs %2$@ g, which need about %3$@ U.", "Insight board: insulin and carbs on board (1: units)(2: grams)(3: units the carbs need)", units(iob), whole(cob), units(carbsNeed))
             let tone: InsightBoard.Tone
+            let effect = abs(surplus) * sensitivity
             if surplus >= 0.05 {
-                text = format("%@ U more than the food needs", "Insight board: insulin beyond the food on board (1: units)", units(surplus))
-                tone = current < 6 ? .low : .good
+                text += " " + (effect >= 0.5
+                    ? format("That is %1$@ U more than the food needs, which can take him about %2$@ lower.", "Insight board: insulin beyond the food on board (1: units)(2: mmol/L)", units(surplus), mmol(effect))
+                    : format("That is %@ U more than the food needs, too little to matter.", "Insight board: a little insulin beyond the food (1: units)", units(surplus)))
+                tone = current < 6 && effect >= 0.5 ? .low : .good
             } else if surplus <= -0.05 {
-                text = format("%@ U short for the food", "Insight board: insulin short of the food on board (1: units)", units(-surplus))
-                tone = .watch
+                text += " " + format("That is %1$@ U too little for the food, which can take him about %2$@ higher.", "Insight board: insulin short of the food on board (1: units)(2: mmol/L)", units(-surplus), mmol(effect))
+                tone = effect >= 1 ? .watch : .good
             } else {
-                text = Self.text("The insulin covers the food", "Insight board: insulin matches food on board")
+                text += " " + Self.text("The insulin covers the food.", "Insight board: insulin matches food on board")
                 tone = .good
             }
             balance = InsightBoard.Balance(insulinUnits: (iob * 100).rounded() / 100, carbsNeedUnits: (carbsNeed * 100).rounded() / 100, text: text, tone: tone)
@@ -953,28 +1035,29 @@ enum InsightBoardBuilder {
             let mealSeconds = secondsOfDay(meal.date, calendar: calendar)
             let group = carbGroups.first { $0.start <= mealSeconds && mealSeconds < $0.end && ($0.set == nil || $0.set == set) }
             let emoji = meal.foodType.flatMap { $0.first.map(String.init) } ?? "🍽"
-            var text = format("%1$@ g at %2$@ · %3$@ U", "Insight board: the last meal (1: grams)(2: time)(3: units)", whole(grams), clock(mealSeconds), units(bolus))
-            var tone = InsightBoard.Tone.neutral
-            if let group, let need = group.needed, group.status == .tooWeak || group.status == .varies, bolus > 0 {
-                text += " · " + format("this meal needs ~%@ g/U", "Insight board: what the meal usually needs (1: g/U)", factor(need))
-                tone = .watch
+            // Whole sentences, no g/U (Julia, 4 December 2026: "DEt må være veldig praktisk og
+            // enkelt forklart").
+            let text = bolus >= 0.05
+                ? format("Ate %1$@ g at %2$@ and got %3$@ U.", "Insight board: the last meal and its bolus (1: grams)(2: time)(3: units)", whole(grams), clock(mealSeconds), units(bolus))
+                : format("Ate %1$@ g at %2$@, with no bolus.", "Insight board: the last meal without a bolus (1: grams)(2: time)", whole(grams), clock(mealSeconds))
+            drivers.append(InsightBoard.Driver(symbol: emoji, symbolIsSystem: false, text: text, tone: .neutral))
+            if let group, let need = group.needed, group.status == .tooWeak || group.status == .varies, bolus > 0, grams / need > bolus * 1.1 {
+                drivers.append(InsightBoard.Driver(
+                    symbol: "exclamationmark.triangle.fill",
+                    symbolIsSystem: true,
+                    text: format("Meals at this time have needed more insulin than set: %1$@ g has needed about %2$@ U.", "Insight board: what the meal usually needs (1: grams)(2: units)", whole(grams), units(roundTo(grams / need, 0.05))),
+                    tone: .watch
+                ))
             }
-            drivers.append(InsightBoard.Driver(symbol: emoji, symbolIsSystem: false, text: text, tone: tone))
         } else if change15 >= 0.3 {
-            drivers.append(InsightBoard.Driver(symbol: "arrow.up.right", symbolIsSystem: true, text: text("Rising without food", "Insight board: glucose rises with no carbs eaten"), tone: .watch))
+            drivers.append(InsightBoard.Driver(symbol: "arrow.up.right", symbolIsSystem: true, text: text("He is rising without having eaten.", "Insight board: glucose rises with no carbs eaten"), tone: .watch))
         }
         if let stretch = effectiveSensitivity.at(seconds, set: set), let effective = stretch.effective, effective < stretch.setting * 0.8 {
             let share = Int((effective / stretch.setting * 100).rounded())
-            drivers.append(InsightBoard.Driver(symbol: "drop.fill", symbolIsSystem: true, text: format("Insulin works ~%d %% of what Loop counts on now", "Insight board: insulin weaker than set at this time (1: percent)", share), tone: .watch))
-        }
-        if let typicalMiss, abs(typicalMiss) >= 0.8 {
-            let text = typicalMiss > 0
-                ? format("Loop misses here: he ends %@ higher", "Insight board: Loop's forecast too low at this time (1: mmol/L)", mmol(typicalMiss))
-                : format("Loop misses here: he ends %@ lower", "Insight board: Loop's forecast too high at this time (1: mmol/L)", mmol(-typicalMiss))
-            drivers.append(InsightBoard.Driver(symbol: "chart.line.uptrend.xyaxis", symbolIsSystem: true, text: text, tone: typicalMiss > 0 ? .watch : .low))
+            drivers.append(InsightBoard.Driver(symbol: "drop.fill", symbolIsSystem: true, text: format("At this time of day the insulin only does about %d %% of what Loop counts on.", "Insight board: insulin weaker than set at this time (1: percent)", share), tone: .watch))
         }
         if let site = input.history.lastSiteChange, now.timeIntervalSince(site) >= .hours(60), current >= 10 {
-            drivers.append(InsightBoard.Driver(symbol: "◉", symbolIsSystem: false, text: format("Pod %d h old", "Insight board: pod age (1: hours)", Int(now.timeIntervalSince(site) / 3600)), tone: .watch))
+            drivers.append(InsightBoard.Driver(symbol: "◉", symbolIsSystem: false, text: format("The pod is %d hours old. An old pod often works less well.", "Insight board: pod age (1: hours)", Int(now.timeIntervalSince(site) / 3600)), tone: .watch))
         }
 
         // Headline and what to do.
@@ -1049,6 +1132,28 @@ enum InsightBoardBuilder {
             expectation += " · " + format("similar times ended %1$@–%2$@", "Insight board: where similar moments ended (1: low)(2: high)", mmol(band.low), mmol(band.high))
         }
 
+        // The same in plain words: one number to go by, and why (Julia, 4 December 2026, of
+        // "12,6 → loop venter 6,3 om 2 t · med vanlig bom 7,4 · lignende ganger endte 9,0–13":
+        // "gir ingen form for kjapp oversikt").
+        var outlook: String?
+        var explanation: [String] = []
+        if let loopIn2h {
+            let best = expected ?? loopIn2h
+            outlook = format("In 2 hours: about %@", "Insight board: where glucose is heading (1: mmol/L)", mmol(best))
+            if let typicalMiss, abs(typicalMiss) >= 0.5 {
+                explanation.append(typicalMiss > 0
+                    ? format("Loop counts on %1$@. At this time of day he has ended about %2$@ higher than Loop counted on, the last two weeks.", "Insight board: Loop's forecast and its usual miss upwards (1: mmol/L)(2: mmol/L)", mmol(loopIn2h), mmol(typicalMiss))
+                    : format("Loop counts on %1$@. At this time of day he has ended about %2$@ lower than Loop counted on, the last two weeks.", "Insight board: Loop's forecast and its usual miss downwards (1: mmol/L)(2: mmol/L)", mmol(loopIn2h), mmol(-typicalMiss)))
+            } else if typicalMiss != nil {
+                explanation.append(text("That is what Loop counts on, and Loop has been right at this time of day the last two weeks.", "Insight board: Loop's forecast has been right here"))
+            } else {
+                explanation.append(text("That is what Loop counts on.", "Insight board: the outlook is Loop's forecast"))
+            }
+        }
+        if let band {
+            explanation.append(format("The %1$d times he was about like now in the last four weeks, he ended between %2$@ and %3$@ two hours later.", "Insight board: where similar moments ended (1: count)(2: low)(3: high)", band.count, mmol(band.low), mmol(band.high)))
+        }
+
         return InsightBoard.Now(
             date: now,
             mmol: current,
@@ -1060,6 +1165,8 @@ enum InsightBoardBuilder {
             similar: band,
             markers: markers,
             expectation: expectation,
+            outlook: outlook,
+            explanation: explanation.isEmpty ? nil : explanation,
             drivers: Array(drivers.prefix(4)),
             balance: balance,
             action: action,
@@ -1220,26 +1327,37 @@ enum InsightBoardBuilder {
             ? (episode.slotName.isEmpty ? text("Meal", "Insight board: a meal without a name") : episode.slotName)
             : counts.prefix(3).map { $0.1 > 1 ? "\($0.0) ×\($0.1)" : $0.0 }.joined(separator: ", ")
 
-        var amounts = format("%1$@ g · %2$@ U", "Insight board: a meal's carbs and bolus (1: grams)(2: units)", whole(episode.carbsGrams), units(episode.bolusUnits))
-        if let perUnit = episode.gramsPerUnit {
-            amounts += " · " + format("%@ g/U", "Insight board: a carb ratio (1: grams per unit)", factor(perUnit))
-        }
+        // Plain words, no g/U (Julia, 4 December 2026: "hva vil det si når den lister måltid, og
+        // sier dette måltidet trenger «tall» g/E? Skjønner ikke").
+        var amounts = format("%1$@ g carbs · got %2$@ U", "Insight board: a meal's carbs and bolus (1: grams)(2: units)", whole(episode.carbsGrams), units(episode.bolusUnits))
         if episode.automaticUnits >= 0.1 {
-            amounts += " · " + format("+%@ U Loop", "Insight board: Loop's automatic insulin after a meal (1: units)", units(episode.automaticUnits))
+            amounts += " · " + format("Loop added %@ U", "Insight board: Loop's automatic insulin after a meal (1: units)", units(episode.automaticUnits))
         }
-        let course = [episode.startMmol, episode.peakMmol, episode.endMmol].compactMap { $0 }.map(mmol).joined(separator: " → ")
-
         let ongoing = episode.end > now
+        var courseParts: [String] = []
+        if let start = episode.startMmol {
+            courseParts.append(format("%@ before", "Insight board: glucose before a meal (1: mmol/L)", mmol(start)))
+        }
+        if let peak = episode.peakMmol {
+            courseParts.append(format("highest %@", "Insight board: highest glucose after a meal (1: mmol/L)", mmol(peak)))
+        }
+        if ongoing, let latest = glucose.mmol(at: now) {
+            courseParts.append(format("now %@", "Insight board: glucose now, during a meal (1: mmol/L)", mmol(latest)))
+        } else if let endValue = episode.endMmol {
+            courseParts.append(format("%@ after", "Insight board: glucose when a meal is over (1: mmol/L)", mmol(endValue)))
+        }
+        let course = courseParts.isEmpty ? "" : text("Glucose", "Insight board: before the glucose of a meal") + " " + courseParts.joined(separator: " · ")
+
         let low = episode.wentLow
         let high = episode.endsHigh
         let outcome: InsightBoard.Meal.Outcome = ongoing ? .ongoing : (low && high ? .both : low ? .tooMuch : high ? .tooLittle : .hit)
         let outcomeText: String
         switch outcome {
         case .ongoing: outcomeText = text("Ongoing", "Insight board: a meal still going on")
-        case .hit: outcomeText = text("Hit", "Insight board: a meal that ended in range")
-        case .tooLittle: outcomeText = text("Too little", "Insight board: a meal that got too little insulin")
-        case .tooMuch: outcomeText = text("Too much", "Insight board: a meal that got too much insulin")
-        case .both: outcomeText = text("Both", "Insight board: a meal that went low and then high")
+        case .hit: outcomeText = text("Good", "Insight board: a meal that ended in range")
+        case .tooLittle: outcomeText = text("Too little insulin", "Insight board: a meal that got too little insulin")
+        case .tooMuch: outcomeText = text("Too much insulin", "Insight board: a meal that got too much insulin")
+        case .both: outcomeText = text("Low, then high", "Insight board: a meal that went low and then high")
         }
 
         let seconds = secondsOfDay(episode.date, calendar: calendar)
@@ -1249,24 +1367,24 @@ enum InsightBoardBuilder {
         switch outcome {
         case .tooMuch, .both:
             if correctionBefore >= 0.1 {
-                why = format("a correction of %@ U just before", "Insight board: why a meal went low (1: units)", units(correctionBefore))
+                why = format("He had a correction of %@ U just before the food.", "Insight board: why a meal went low (1: units)", units(correctionBefore))
             } else if let start = episode.startMmol, start < 5.5 {
-                why = format("started low (%@)", "Insight board: a meal that started low (1: mmol/L)", mmol(start))
+                why = format("He started low (%@), so the food needed less insulin.", "Insight board: a meal that started low (1: mmol/L)", mmol(start))
             } else if let lowest = episode.lowestMmol {
-                why = format("low %@", "Insight board: the lowest after a meal (1: mmol/L)", mmol(lowest))
+                why = format("He went down to %@.", "Insight board: the lowest after a meal (1: mmol/L)", mmol(lowest))
             }
             if outcome == .both {
-                why = [why, text("then high again", "Insight board: high after a low")].compactMap { $0 }.joined(separator: ", ")
+                why = [why, text("Then he went high again.", "Insight board: high after a low")].compactMap { $0 }.joined(separator: " ")
             }
         case .tooLittle:
             if let start = episode.startMmol, start >= 10 {
-                why = format("started high (%@)", "Insight board: a meal that started high (1: mmol/L)", mmol(start))
+                why = format("He started high (%@), so it needed extra insulin.", "Insight board: a meal that started high (1: mmol/L)", mmol(start))
             } else if let minutes = episode.lateBolusMinutes {
-                why = format("bolus %d min after the food", "Insight board: a late bolus (1: minutes)", minutes)
+                why = format("The insulin came %d minutes after the food.", "Insight board: a late bolus (1: minutes)", minutes)
             } else if let need = group?.needed, let given = episode.gramsPerUnit, given > need * 1.1 {
-                why = format("gave %1$@ g/U, it needs ~%2$@", "Insight board: a meal given too little (1: given g/U)(2: needed g/U)", factor(given), factor(need))
+                why = format("It got %1$@ U, but it probably needed about %2$@ U.", "Insight board: a meal given too little (1: given units)(2: needed units)", units(episode.bolusUnits), units(roundTo(episode.carbsGrams / need, 0.05)))
             } else if let sensitivity = group, sensitivity.status == .varies {
-                why = text("this meal goes both ways", "Insight board: a meal slot that varies")
+                why = text("Meals at this time sometimes go too high and sometimes too low.", "Insight board: a meal slot that varies")
             }
         case .hit, .ongoing:
             break

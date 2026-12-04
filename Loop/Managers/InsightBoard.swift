@@ -25,6 +25,8 @@ struct InsightBoard: Codable, Equatable {
     var meals: [MealDay]
     /// Loop keeps one set for kindergarten days and one for home days: rows say which set.
     var splitByDayKind: Bool
+    /// Both sets side by side, next to what is suggested for each (since 4 December 2026).
+    var sets: SetTable?
 
     enum Tone: String, Codable {
         case good
@@ -58,8 +60,14 @@ struct InsightBoard: Codable, Equatable {
         var similar: Band?
         /// Meals and doses on the graph, in minutes from now.
         var markers: [Marker]
-        /// "9.9 → Loop expects 5.8 · similar mornings ended 7–10".
+        /// "9.9 → Loop expects 5.8 · similar mornings ended 7–10". Older boards only; since
+        /// 4 December 2026 `outlook` and `explanation` say it in plain words.
         var expectation: String
+        /// "In 2 hours: about 7.4", the one number to go by.
+        var outlook: String?
+        /// Whole sentences behind the outlook: what Loop expects, how it usually misses here,
+        /// where the times most like now ended.
+        var explanation: [String]?
         /// What drives it now: the food, the insulin, how Loop has missed at this time of day.
         var drivers: [Driver]
         /// Insulin on board against what the carbs on board need.
@@ -101,7 +109,8 @@ struct InsightBoard: Codable, Equatable {
     struct Balance: Codable, Equatable {
         var insulinUnits: Double
         var carbsNeedUnits: Double
-        /// "0.15 U more than the food needs ≈ −3.2".
+        /// A whole sentence: "There is 0.4 U more insulin working than the food left needs. It
+        /// takes him about 2 lower."
         var text: String
         var tone: Tone
     }
@@ -191,6 +200,32 @@ struct InsightBoard: Codable, Equatable {
         var text: String
     }
 
+    // MARK: The two sets
+
+    /// The settings of both sets, stretch by stretch, with what is suggested for each.
+    struct SetTable: Codable, Equatable {
+        /// "🏫" or "🏠": the set for today, chosen first.
+        var today: String?
+        var rows: [SetRow]
+    }
+
+    struct SetRow: Codable, Equatable, Identifiable {
+        var id: String { setting + hours }
+        /// "Carb ratio".
+        var setting: String
+        /// "g/U".
+        var unit: String
+        /// "06–11".
+        var hours: String
+        /// From 17:00 to 06:00, the same in both sets.
+        var shared: Bool
+        var kindergarten: String
+        var home: String
+        /// "18", what a suggestion on the board would make it.
+        var kindergartenProposed: String?
+        var homeProposed: String?
+    }
+
     // MARK: Meals
 
     struct MealDay: Codable, Equatable, Identifiable {
@@ -217,7 +252,7 @@ struct InsightBoard: Codable, Equatable {
         var name: String
         /// "16 g · 0.8 U · 20 g/U".
         var amounts: String
-        /// "8.2 → 9.9 → 7.1".
+        /// "Started 8.2, highest 9.9, ended 7.1".
         var course: String
         var outcome: Outcome
         var outcomeText: String

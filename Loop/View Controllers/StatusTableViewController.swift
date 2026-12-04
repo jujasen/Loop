@@ -56,6 +56,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
         tableView.register(MuteAlertsWarningCell.self, forCellReuseIdentifier: MuteAlertsWarningCell.className)
         tableView.register(BolusRecoveryBannerCell.self, forCellReuseIdentifier: BolusRecoveryBannerCell.className)
         tableView.register(LowWatchCell.self, forCellReuseIdentifier: LowWatchCell.className)
+        tableView.register(HighWatchCell.self, forCellReuseIdentifier: HighWatchCell.className)
         tableView.register(ChartDetailsHeaderCell.self, forCellReuseIdentifier: ChartDetailsHeaderCell.className)
         tableView.register(ChartDetailsNavigationCell.self, forCellReuseIdentifier: ChartDetailsNavigationCell.className)
         tableView.register(HomeHeaderTableViewCell.self, forCellReuseIdentifier: HomeHeaderTableViewCell.className)
@@ -164,17 +165,21 @@ final class StatusTableViewController: LoopChartsTableViewController {
             }
             .store(in: &cancellables)
 
-        // The high watch has no card on Home any more (Julia, 28 November 2026): an open
-        // suggestion marks the watch button in the toolbar, and is answered behind it.
+        // The high watch's card left Home on 28 November 2026, but then only the notification said
+        // anything (Julia, 4 December 2026: "får kun push varsel fra høyvakt, inni appen er det
+        // ingen banner?"). It is back as a banner while a suggestion waits, and for an hour after
+        // the watch gave a dose, as the notification said.
         EveningWatchManager.shared.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 // objectWillChange fires before the change; read it on the next turn.
                 DispatchQueue.main.async {
                     self?.updateWatchItem()
+                    self?.refreshHighWatchBanner()
                 }
             }
             .store(in: &cancellables)
+        highWatchBanner = Self.highWatchBanner()
         // The low watch's suggestion, in its own section above the evening watch.
         lowWatchSuggestion = LowWatchManager.shared.open
         LowWatchManager.shared.objectWillChange
@@ -998,6 +1003,8 @@ final class StatusTableViewController: LoopChartsTableViewController {
         /// The low watch: fast carbs to enter or decline. The high watch has no card here: it
         /// is behind the watch button in the toolbar.
         case lowWatch
+        /// The high watch: an open suggestion of insulin, or the dose it gave in the last hour.
+        case highWatch
         case charts
         /// Outcome of the last manual bolus, shown while it is in flight and after it failed.
         /// Last on purpose: it sits under the statistics rather than pushing the glucose chart
@@ -1234,6 +1241,25 @@ final class StatusTableViewController: LoopChartsTableViewController {
 
     /// The low watch's open suggestion, a snapshot for the same reason.
     private var lowWatchSuggestion: LowWatchAction?
+    /// The high watch's banner: an open suggestion, or a dose it gave in the last hour.
+    private var highWatchBanner: EveningWatchCardContent?
+
+    private static func highWatchBanner(now: Date = Date()) -> EveningWatchCardContent? {
+        guard let card = EveningWatchManager.shared.card else { return nil }
+        if card.isSuggestion { return card }
+        if let last = card.tonight.last, now.timeIntervalSince(last.date) < .hours(1) { return card }
+        return nil
+    }
+
+    private func refreshHighWatchBanner() {
+        let banner = Self.highWatchBanner()
+        guard banner != highWatchBanner else { return }
+        highWatchBanner = banner
+        guard isViewLoaded else { return }
+        tableView.reloadSections(IndexSet(integer: Section.highWatch.rawValue), with: .automatic)
+        tableView.reloadSections(IndexSet(integer: Section.charts.rawValue), with: .none)
+        updateScrollEnabled()
+    }
 
     private var shouldShowBannerWarning: Bool {
         alertPermissionsChecker.showWarning || alertMuter.configuration.shouldMute
@@ -1369,6 +1395,11 @@ final class StatusTableViewController: LoopChartsTableViewController {
     /// Time in range over the last 24 hours, counted against the same thresholds the
     /// chart shades and colours by — the in-range range, not the correction range.
     private func updateGlucoseStats(now: Date) {
+        // With each new reading: the high watch's banner for a dose goes after an hour. On the
+        // next turn, so it never reloads rows in the middle of another update.
+        DispatchQueue.main.async { [weak self] in
+            self?.refreshHighWatchBanner()
+        }
         let windowStart = now.addingTimeInterval(-.hours(24))
         let samples = cachedChartGlucoseSamples.filter { $0.startDate >= windowStart }
 
@@ -1391,8 +1422,13 @@ final class StatusTableViewController: LoopChartsTableViewController {
             high: BGChartSettings.shared.inRangeHighMGDL
         )
         let summary = TimeInRangeSummary(stats: todayStats, periodSeconds: now.timeIntervalSince(midnight))
-        if timeInRangeModel.summary != summary {
-            timeInRangeModel.summary = summary
+        if timeInRangeModel.today != summary {
+            timeInRangeModel.today = summary
+        }
+        // And the last 24 hours, as LoopFollow counts by default; the card toggles between them.
+        let daySummary = TimeInRangeSummary(stats: stats, periodSeconds: .hours(24))
+        if timeInRangeModel.last24Hours != daySummary {
+            timeInRangeModel.last24Hours = daySummary
         }
     }
 
@@ -1458,6 +1494,8 @@ final class StatusTableViewController: LoopChartsTableViewController {
             return bolusRecoveryAttempt != nil ? 1 : 0
         case .lowWatch:
             return lowWatchSuggestion != nil ? 1 : 0
+        case .highWatch:
+            return highWatchBanner != nil ? 1 : 0
         case .alertWarning:
             return shouldShowBannerWarning ? 1 : 0
         case .hud:
@@ -1727,6 +1765,22 @@ final class StatusTableViewController: LoopChartsTableViewController {
         }
     }
 
+    /// The high watch: its suggestion with Review and Decline, or the dose it just gave.
+    private class HighWatchCell: UITableViewCell {
+        func configure(card: EveningWatchCardContent, onReview: @escaping (EveningWatchAction) -> Void, onDecline: @escaping (EveningWatchAction) -> Void) {
+            selectionStyle = .none
+            backgroundColor = .clear
+            contentConfiguration = UIHostingConfiguration {
+                EveningWatchCard(card: card, onReview: onReview, onDecline: onDecline)
+                    .padding(.vertical, 12)
+                    .padding(.horizontal)
+                    .background(CardBackground())
+            }
+            .margins(.horizontal, HomeLayout.horizontalMargin)
+            .margins(.vertical, HomeLayout.verticalMargin)
+        }
+    }
+
     /// The carb screen with the low watch's grams, eaten now, to change or save.
     private func enterLowWatchCarbs(_ actionID: String) {
         guard let action = LowWatchManager.shared.action(withID: actionID), action.state == .open else { return }
@@ -1800,6 +1854,16 @@ final class StatusTableViewController: LoopChartsTableViewController {
                     action: action,
                     onEnter: { [weak self] action in self?.enterLowWatchCarbs(action.id) },
                     onDecline: { action in LowWatchManager.shared.decline(action.id) }
+                )
+            }
+            return cell
+        case .highWatch:
+            let cell = tableView.dequeueReusableCell(withIdentifier: HighWatchCell.className, for: indexPath) as! HighWatchCell
+            if let card = highWatchBanner {
+                cell.configure(
+                    card: card,
+                    onReview: { [weak self] action in self?.reviewEveningWatchSuggestion(action.id) },
+                    onDecline: { action in EveningWatchManager.shared.decline(action.id) }
                 )
             }
             return cell
@@ -2055,7 +2119,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
                     cell.setSubtitleLabel(label: nil)
                 }
             }
-        case .hud, .status, .alertWarning, .bolusRecovery, .lowWatch:
+        case .hud, .status, .alertWarning, .bolusRecovery, .lowWatch, .highWatch:
             break
         }
     }
@@ -2100,6 +2164,9 @@ final class StatusTableViewController: LoopChartsTableViewController {
                 if lowWatchSuggestion != nil {
                     remaining -= UIFontMetrics(forTextStyle: .body).scaledValue(for: Self.lowWatchRowEstimatedHeight)
                 }
+                if let banner = highWatchBanner {
+                    remaining -= UIFontMetrics(forTextStyle: .body).scaledValue(for: banner.isSuggestion ? Self.lowWatchRowEstimatedHeight : 64)
+                }
                 for row in visibleChartRows.prefix(while: { $0 != .detailsHeader }) where row != .glucose {
                     remaining -= fixedChartRowHeight(row)
                 }
@@ -2114,7 +2181,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
             case .iob, .dose, .cob:
                 return max(106, 0.21 * availableSize)
             }
-        case .hud, .status, .alertWarning, .bolusRecovery, .lowWatch:
+        case .hud, .status, .alertWarning, .bolusRecovery, .lowWatch, .highWatch:
             return UITableView.automaticDimension
         }
     }
@@ -2124,7 +2191,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
         case .bolusRecovery:
             tableView.deselectRow(at: indexPath, animated: true)
             bolusRecoveryBannerTapped()
-        case .lowWatch:
+        case .lowWatch, .highWatch:
             tableView.deselectRow(at: indexPath, animated: true)
         case .alertWarning:
             if alertPermissionsChecker.showWarning {

@@ -578,42 +578,39 @@ struct HomeStatsCard: View {
 
     var body: some View {
         let summary = model.summary
-        Button {
-            onMore?()
-        } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(summary.headline)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Spacer(minLength: 8)
-                    HStack(spacing: 3) {
-                        Text(NSLocalizedString("More", comment: "Opens the full statistics from the time-in-range card"))
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                    }
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Color.accentColor)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
+                Text(summary.headline)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 4)
+                StatsPeriodToggle(showsToday: $model.showsToday)
+                HStack(spacing: 3) {
+                    Text(NSLocalizedString("More", comment: "Opens the full statistics from the time-in-range card"))
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
                 }
-
-                DistributionBar(segments: segments(summary))
-                    .frame(height: 8)
-
-                HStack(alignment: .top, spacing: 8) {
-                    legend(NSLocalizedString("Low", comment: "Time-in-range card: below range"), summary.low, summary.hasData, Self.lowColor, alignment: .leading)
-                    legend(NSLocalizedString("In range", comment: "Time-in-range card: in range"), summary.inRange, summary.hasData, Self.inRangeColor, alignment: .center)
-                    legend(NSLocalizedString("High", comment: "Time-in-range card: above range"), summary.high, summary.hasData, Self.highColor, alignment: .trailing)
-                }
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Color.accentColor)
+                .accessibilityAddTraits(.isButton)
             }
-            .homeCard(padding: 12)
-            .contentShape(Rectangle())
+
+            DistributionBar(segments: segments(summary))
+                .frame(height: 8)
+
+            HStack(alignment: .top, spacing: 8) {
+                legend(NSLocalizedString("Low", comment: "Time-in-range card: below range"), summary.low, summary.hasData, Self.lowColor, alignment: .leading)
+                legend(NSLocalizedString("In range", comment: "Time-in-range card: in range"), summary.inRange, summary.hasData, Self.inRangeColor, alignment: .center)
+                legend(NSLocalizedString("High", comment: "Time-in-range card: above range"), summary.high, summary.hasData, Self.highColor, alignment: .trailing)
+            }
         }
-        .buttonStyle(.plain)
+        .homeCard(padding: 12)
+        .contentShape(Rectangle())
+        // The toggle takes its own taps; the rest of the card opens the full statistics.
+        .onTapGesture { onMore?() }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
     }
 
     private func segments(_ summary: TimeInRangeSummary) -> [(color: Color, fraction: CGFloat)] {
@@ -642,6 +639,40 @@ struct HomeStatsCard: View {
         .lineLimit(1)
         .minimumScaleFactor(0.8)
         .frame(maxWidth: .infinity, alignment: frameAlignment)
+    }
+}
+
+/// "Today | 24 h": which period the statistics card counts.
+struct StatsPeriodToggle: View {
+    @Binding var showsToday: Bool
+
+    var body: some View {
+        HStack(spacing: 2) {
+            segment(NSLocalizedString("Today", comment: "Statistics card toggle: since midnight"), selected: showsToday) { showsToday = true }
+            segment(NSLocalizedString("24 h", comment: "Statistics card toggle: the last 24 hours"), selected: !showsToday) { showsToday = false }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(.tertiarySystemFill)))
+    }
+
+    private func segment(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption.weight(selected ? .semibold : .regular))
+                .foregroundStyle(selected ? Color.primary : Color.secondary)
+                .lineLimit(1)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background {
+                    if selected {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(HomePalette.selectedSegment)
+                            .shadow(color: .black.opacity(0.12), radius: 1, y: 1)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

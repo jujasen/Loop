@@ -100,6 +100,32 @@ final class InsightBoardTests: XCTestCase {
         XCTAssertEqual(result.board.settings.first { $0.id == "isf-75600-all" }?.status, .unknown)
     }
 
+    func testBothSetsSideBySideWithTheSuggestions() throws {
+        var kindergarten = therapy(isf: 14)
+        kindergarten.carbRatio = [.init(start: 0, value: 20), .init(start: 6 * 3600, value: 15), .init(start: 17 * 3600, value: 20)]
+        let home = therapy(isf: 14)
+        var input = input(weakEvenings(days: 10...17), now: date(18, 12), therapy: kindergarten)
+        input.daySets = [.kindergarten: kindergarten, .home: home]
+        let result = InsightBoardBuilder.build(input)
+        let table = try XCTUnwrap(result.board.sets)
+        // 18 November 2026 is a Wednesday: a kindergarten day.
+        XCTAssertEqual(table.today, "🏫")
+        let carbDay = try XCTUnwrap(table.rows.first { !$0.shared && $0.unit == "g/U" })
+        XCTAssertEqual(carbDay.hours, "06–17")
+        XCTAssertEqual(carbDay.kindergarten, "15")
+        XCTAssertEqual(carbDay.home, "20")
+        // The evening and night in order from 17:00, with the evening suggestion on 21–00.
+        let isfShared = table.rows.filter { $0.shared && $0.unit == "mmol/L per U" }
+        XCTAssertEqual(isfShared.map(\.hours), ["17–21", "21–00", "00–06"])
+        XCTAssertEqual(isfShared[1].kindergarten, "14")
+        XCTAssertEqual(isfShared[1].kindergartenProposed, "11")
+        XCTAssertEqual(isfShared[1].homeProposed, "11")
+        XCTAssertNil(isfShared[0].kindergartenProposed)
+        // Basal is the same all day: one row 06–17 and one shared 17–06 over midnight.
+        XCTAssertEqual(table.rows.filter { $0.unit == "U/h" }.map(\.hours), ["06–17", "17–06"])
+        XCTAssertTrue(result.board.splitByDayKind)
+    }
+
     func testBoardRoundTripsAsShared() throws {
         let history = weakEvenings(days: 10...17)
         let board = InsightBoardBuilder.build(input(history, now: date(18, 12), therapy: therapy(isf: 14))).board

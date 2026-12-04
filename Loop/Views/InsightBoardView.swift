@@ -27,6 +27,8 @@ struct InsightBoardSections: View {
 
     @State private var confirming: InsightBoard.Change?
     @State private var showsFitting = false
+    /// The settings tab chosen; nil for the set of today.
+    @State private var setTab: String?
 
     private static func text(_ key: String.LocalizationValue) -> String {
         String(localized: key, table: "InsightBoard")
@@ -68,20 +70,49 @@ struct InsightBoardSections: View {
                         .font(.title3.weight(.bold).monospacedDigit())
                         .foregroundStyle(InsightBoardColor.tone(now.tone))
                 }
-                InsightBoardNowChart(now: now)
-                    .frame(height: 130)
-                Text(now.expectation)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                if !now.drivers.isEmpty {
-                    InsightBoardFlow(spacing: 6) {
-                        ForEach(now.drivers) { driver in
-                            InsightBoardChip(driver: driver)
+                if let outlook = now.outlook {
+                    // Since 4 December 2026: no chart (Home has Loop's), and whole sentences.
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(outlook)
+                            .font(.title3.weight(.semibold))
+                        ForEach(now.explanation ?? [], id: \.self) { line in
+                            Text(line)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                }
-                if let balance = now.balance {
-                    InsightBoardBalanceView(balance: balance)
+                    if !now.drivers.isEmpty || now.balance != nil {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(Self.text("Why"))
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .textCase(.uppercase)
+                            ForEach(now.drivers) { driver in
+                                InsightBoardReasonRow(symbol: driver.symbol, symbolIsSystem: driver.symbolIsSystem, text: driver.text, tone: driver.tone)
+                            }
+                            if let balance = now.balance {
+                                InsightBoardReasonRow(symbol: "scalemass.fill", symbolIsSystem: true, text: balance.text, tone: balance.tone)
+                            }
+                        }
+                    }
+                } else {
+                    // A board from an older Loop.
+                    InsightBoardNowChart(now: now)
+                        .frame(height: 130)
+                    Text(now.expectation)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    if !now.drivers.isEmpty {
+                        InsightBoardFlow(spacing: 6) {
+                            ForEach(now.drivers) { driver in
+                                InsightBoardChip(driver: driver)
+                            }
+                        }
+                    }
+                    if let balance = now.balance {
+                        InsightBoardBalanceView(balance: balance)
+                    }
                 }
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "hand.point.right.fill")
@@ -102,40 +133,85 @@ struct InsightBoardSections: View {
 
     // MARK: Settings
 
+    /// "🏫", "🏠" or "both": which settings the tabs show.
+    private func tab(of check: InsightBoard.Check) -> String {
+        check.set ?? "both"
+    }
+
+    private static func needsAttention(_ check: InsightBoard.Check) -> Bool {
+        ![.fits, .off, .unknown].contains(check.status)
+    }
+
+    @ViewBuilder
     private var settingsSection: some View {
-        let attention = board.settings.filter { ![.fits, .off, .unknown].contains($0.status) }
-        let quiet = board.settings.filter { [.fits, .off, .unknown].contains($0.status) }
-        return Section {
-            if attention.isEmpty {
-                Label(Self.text("Every setting fits what the last weeks show."), systemImage: "checkmark.seal.fill")
-                    .foregroundStyle(.green)
-                    .font(.subheadline)
-            }
-            ForEach(attention) { check in
-                checkRow(check)
-            }
-            if !quiet.isEmpty {
-                DisclosureGroup(isExpanded: $showsFitting) {
-                    ForEach(quiet) { check in
-                        checkRow(check)
-                    }
-                } label: {
-                    Text(String(format: Self.text("%d more settings: fit or too little data"), quiet.count))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+        if board.splitByDayKind {
+            // Kindergarten, home and both, as tabs, with the two sets side by side over the
+            // suggestions (Julia, 4 December 2026: "Veldig rotete å ha alt i en liste nedover").
+            let selected = setTab ?? board.sets?.today ?? "🏫"
+            let tabs: [(id: String, title: String)] = [
+                ("🏫", Self.text("Kindergarten")),
+                ("🏠", Self.text("Home")),
+                ("both", Self.text("Both Sets")),
+            ]
+            let shown = board.settings.filter { tab(of: $0) == selected }
+            Section {
+                InsightBoardTabs(
+                    tabs: tabs.map { tab in (tab.id, tab.title, board.settings.filter { self.tab(of: $0) == tab.id && Self.needsAttention($0) }.count) },
+                    selected: selected,
+                    select: { setTab = $0 }
+                )
+                .padding(.vertical, 2)
+                if let table = board.sets {
+                    InsightBoardSetTableView(table: table, tab: selected)
                 }
+                checkRows(shown, showsSet: false)
+            } header: {
+                Text(Self.text("The Settings Now"))
+            } footer: {
+                Text(selected == "both"
+                     ? Self.text("Both: what is the same every day, from 17:00 to 06:00, and the settings that are not in a set. Change one thing at a time and give it three days. Nothing changes until someone taps «Turn On».")
+                     : Self.text("From 06:00 to 17:00 each set has its own numbers. An arrow shows what a suggestion would change. Change one thing at a time and give it three days. Nothing changes until someone taps «Turn On»."))
             }
-        } header: {
-            Text(Self.text("The Settings Now"))
-        } footer: {
-            Text(Self.text("Change one thing at a time and give it three days. Nothing changes until someone taps «Turn on», and each change can be undone in the settings history."))
+        } else {
+            Section {
+                checkRows(board.settings, showsSet: true)
+            } header: {
+                Text(Self.text("The Settings Now"))
+            } footer: {
+                Text(Self.text("Change one thing at a time and give it three days. Nothing changes until someone taps «Turn on», and each change can be undone in the settings history."))
+            }
         }
     }
 
-    private func checkRow(_ check: InsightBoard.Check) -> some View {
+    @ViewBuilder
+    private func checkRows(_ checks: [InsightBoard.Check], showsSet: Bool) -> some View {
+        let attention = checks.filter(Self.needsAttention)
+        let quiet = checks.filter { !Self.needsAttention($0) }
+        if attention.isEmpty {
+            Label(Self.text("Every setting fits what the last weeks show."), systemImage: "checkmark.seal.fill")
+                .foregroundStyle(.green)
+                .font(.subheadline)
+        }
+        ForEach(attention) { check in
+            checkRow(check, showsSet: showsSet)
+        }
+        if !quiet.isEmpty {
+            DisclosureGroup(isExpanded: $showsFitting) {
+                ForEach(quiet) { check in
+                    checkRow(check, showsSet: showsSet)
+                }
+            } label: {
+                Text(String(format: Self.text("%d more settings: fit or too little data"), quiet.count))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func checkRow(_ check: InsightBoard.Check, showsSet: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                if let set = check.set {
+                if showsSet, let set = check.set {
                     Text(set)
                 }
                 Text(check.title)
@@ -291,10 +367,18 @@ struct InsightBoardSections: View {
                 Text(meal.amounts)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text([meal.course, meal.why].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if !meal.course.isEmpty {
+                    Text(meal.course)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let why = meal.why, !why.isEmpty {
+                    Text(why)
+                        .font(.caption)
+                        .foregroundStyle(InsightBoardColor.outcome(meal.outcome))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 4) {
@@ -384,7 +468,162 @@ struct InsightBoardChip: View {
     }
 }
 
-/// Insulin on board against what the food on board needs, as two bars.
+/// One reason, as a whole sentence with its symbol.
+struct InsightBoardReasonRow: View {
+    let symbol: String
+    let symbolIsSystem: Bool
+    let text: String
+    let tone: InsightBoard.Tone
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Group {
+                if symbolIsSystem {
+                    Image(systemName: symbol)
+                } else {
+                    Text(symbol)
+                }
+            }
+            .font(.subheadline)
+            .foregroundStyle(tone == .neutral ? Color.secondary : InsightBoardColor.tone(tone))
+            .frame(width: 20)
+            Text(text)
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// Tabs as buttons, each with how many settings in it want a look.
+struct InsightBoardTabs: View {
+    let tabs: [(id: String, title: String, count: Int)]
+    let selected: String
+    var select: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(tabs, id: \.id) { tab in
+                let isSelected = tab.id == selected
+                Button {
+                    select(tab.id)
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(tab.title)
+                            .font(.footnote.weight(isSelected ? .semibold : .regular))
+                            .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        if tab.count > 0 {
+                            Text("\(tab.count)")
+                                .font(.caption2.weight(.bold).monospacedDigit())
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(Color.orange, in: Capsule())
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .background {
+                        if isSelected {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(Color(.systemBackground))
+                                .shadow(color: .black.opacity(0.12), radius: 1, y: 1)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color(.tertiarySystemFill)))
+    }
+}
+
+/// Both sets side by side, with what a suggestion would make each value. The chosen set's column
+/// stands out; "both" shows the evening and night, the same in each set.
+struct InsightBoardSetTableView: View {
+    let table: InsightBoard.SetTable
+    let tab: String
+
+    private static func text(_ key: String.LocalizationValue) -> String {
+        String(localized: key, table: "InsightBoard")
+    }
+
+    var body: some View {
+        let shared = tab == "both"
+        let rows = table.rows.filter { $0.shared == shared }
+        let settings = rows.reduce(into: [String]()) { names, row in
+            if !names.contains(row.setting) { names.append(row.setting) }
+        }
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(shared ? Self.text("17–06, the same in both") : Self.text("06–17"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if !shared {
+                        column(Text(verbatim: "🏫 ") + Text(Self.text("Kindergarten")), selected: tab == "🏫")
+                        column(Text(verbatim: "🏠 ") + Text(Self.text("Home")), selected: tab == "🏠")
+                    }
+                }
+                .font(.caption2)
+                ForEach(settings, id: \.self) { setting in
+                    let group = rows.filter { $0.setting == setting }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: "\(setting) (\(group.first?.unit ?? ""))")
+                            .font(.footnote.weight(.semibold))
+                        ForEach(group) { row in
+                            HStack {
+                                Text(row.hours)
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                if shared {
+                                    value(row.kindergarten, row.kindergartenProposed, selected: true)
+                                } else {
+                                    value(row.kindergarten, row.kindergartenProposed, selected: tab == "🏫")
+                                    value(row.home, row.homeProposed, selected: tab == "🏠")
+                                }
+                            }
+                            .font(.footnote.monospacedDigit())
+                        }
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    private func column(_ title: Text, selected: Bool) -> some View {
+        title
+            .fontWeight(selected ? .semibold : .regular)
+            .foregroundStyle(selected ? Color.primary : Color.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .frame(width: 104, alignment: .trailing)
+    }
+
+    private func value(_ now: String, _ proposed: String?, selected: Bool) -> some View {
+        HStack(spacing: 3) {
+            Text(now)
+                .foregroundStyle(selected ? Color.primary : Color.secondary)
+            if let proposed {
+                Text(verbatim: "→ \(proposed)")
+                    .fontWeight(.semibold)
+                    .foregroundStyle(selected ? Color.orange : Color.orange.opacity(0.6))
+            }
+        }
+        .fontWeight(selected ? .semibold : .regular)
+        .lineLimit(1)
+        .minimumScaleFactor(0.85)
+        .frame(width: 104, alignment: .trailing)
+    }
+}
+
+/// Insulin on board against what the food on board needs, as two bars (boards from an older Loop).
 struct InsightBoardBalanceView: View {
     let balance: InsightBoard.Balance
 

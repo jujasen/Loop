@@ -10,6 +10,8 @@ import SwiftUI
 
 struct DayProfilesSection: View {
     @ObservedObject var manager: DayProfileManager
+    /// Off where the insight board shows both sets next to its suggestions.
+    var showsComparison = true
     @State private var confirmingOff = false
     @State private var working = false
 
@@ -109,7 +111,7 @@ struct DayProfilesSection: View {
                 .foregroundColor(.secondary)
         }
 
-        if let kindergarten = manager.settings(for: .kindergarten), let home = manager.settings(for: .home) {
+        if showsComparison, let kindergarten = manager.settings(for: .kindergarten), let home = manager.settings(for: .home) {
             DayProfilesComparison(kindergarten: kindergarten, home: home)
         }
 

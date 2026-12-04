@@ -205,11 +205,18 @@ final class MealCarbEstimator {
 
     /// With `webSearch` the model may search the web, and the schema is given in words instead of
     /// enforced (a search answer comes with citations, which an enforced format does not allow).
-    static func requestBody(conversation: [Message], webSearch: Bool = false) -> [String: Any] {
-        let system = webSearch ? systemPrompt + "\n\n" + webSearchPrompt : systemPrompt
+    static func requestBody(conversation: [Message], webSearch: Bool = false, childProfile: String = UserDefaults.standard.aiDoseAdviceSettings.childProfile) -> [String: Any] {
+        var system = webSearch ? systemPrompt + "\n\n" + webSearchPrompt : systemPrompt
+        // What the family has written about him (age, weight, habits), the same as the dose advice
+        // gets, so the portions are his.
+        let profile = childProfile.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !profile.isEmpty {
+            system += "\n\nWhat the caregiver has written about the child: \(profile)"
+        }
         let messages = [Message(role: "system", content: system)] + conversation
         var body: [String: Any] = [
-            "reasoning_effort": "low",
+            // Photos need a closer look to judge a child's portion.
+            "reasoning_effort": conversation.contains { !$0.images.isEmpty } ? "medium" : "low",
             "messages": messages.map { ["role": $0.role, "content": content(of: $0)] },
         ]
         if webSearch {
@@ -347,9 +354,11 @@ final class MealCarbEstimator {
 
         The caregiver often asks it as a question, the way they would ask a chatbot («Hvor mye kh i en nonstop og en seigmann?», «hvor mye karbo i grove rundstykker med havregryn»). Treat a question exactly like a description: what is named is what the child eats now. «En», «ett» or a plural without a number means one piece or one typical portion for a small child; say which in assumptions.
 
-        The caregiver may attach one or more photos of the meal, with or without text. Use them to identify the foods and judge the portions — the plate, cutlery, a glass or a hand gives the scale. Several photos are of the same meal, from different angles or at different moments; do not count food twice. When a photo shows a nutrition label, use its carbohydrate values. When the text and the photos disagree, the text wins, since the caregiver knows what was actually eaten. Name in assumptions anything in the photos you could not identify.
+        The caregiver may attach one or more photos of the meal, with or without text. Use them to identify the foods and judge the portions. The child is small, and so are the child's plate, bowl, cutlery and cup: a plate that looks full often holds a child's portion. Judge the amount from the food itself — a slice of bread is about 10 × 10 cm, a biscuit about 5 cm across, a child's cup holds 150-200 ml, a child's hand is about 6 cm across — not from how full the plate looks. Never assume an adult portion from a photo. When you can't tell, choose the smaller, child-sized amount and say so in assumptions. Several photos are of the same meal, from different angles or at different moments; do not count food twice. When a photo shows a nutrition label, use its carbohydrate values. When the text and the photos disagree, the text wins, since the caregiver knows what was actually eaten. Name in assumptions anything in the photos you could not identify.
 
-        When the caregiver gives the carbs (on its own, from a label or as «Karbo jeg vet»), use exactly that number as carbs_grams and keep the items adding up to it; do not estimate the carbs again.
+        When the caregiver gives the carbs (on its own, from a label or as «Karbo jeg vet»), use exactly that number as carbs_grams and keep the items adding up to it; do not estimate the carbs again — until the caregiver changes the amount later.
+
+        When the caregiver later changes the amount («bare én», «bare for 1 kjeks», «han spiste 2», «halvparten»), the new amount replaces the earlier one: count only what they say now, and work the carbs out again for it, even when earlier carbs were given as known. Never keep an earlier amount the caregiver has corrected.
 
         When no amount is given, assume a typical portion for a small child and say so in assumptions. Use Norwegian products and recipes when the food is Norwegian. When the caregiver adds more information later, re-evaluate the whole meal from scratch with everything you know, and return a complete new estimate, not just the change. Never give insulin or dosing advice.
         """

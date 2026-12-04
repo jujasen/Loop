@@ -34,6 +34,17 @@
         }
       }
     },
+    "%1$@ g carbs · got %2$@ U" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ g karbo · fikk %2$@ E"
+          }
+        }
+      }
+    },
     "%1$@ g · %2$@ U" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -177,6 +188,28 @@
         }
       }
     },
+    "%@ after" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ etter"
+          }
+        }
+      }
+    },
+    "%@ before" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ før"
+          }
+        }
+      }
+    },
     "%@ g/U" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -254,6 +287,28 @@
         }
       }
     },
+    "06–17" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "06–17"
+          }
+        }
+      }
+    },
+    "17–06, the same in both" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "17–06, likt i begge"
+          }
+        }
+      }
+    },
     "A correction of about %@ U." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -261,6 +316,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En korreksjon på ca. %@ E."
+          }
+        }
+      }
+    },
+    "Active insulin %1$@ U. Active carbs %2$@ g, which need about %3$@ U." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktivt insulin %1$@ E. Aktive karbo %2$@ g, som trenger ca. %3$@ E."
+          }
+        }
+      }
+    },
+    "Active insulin %@ U, and no food left to take up: all of it works to bring him down." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktivt insulin %@ E, og ingen mat igjen som tas opp: alt virker til å få ham ned."
+          }
+        }
+      }
+    },
+    "At this time of day the insulin only does about %d %% of what Loop counts on." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "På denne tiden av døgnet virker insulinet bare ca. %d %% av det Loop regner med."
+          }
+        }
+      }
+    },
+    "Ate %1$@ g at %2$@ and got %3$@ U." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spiste %1$@ g kl. %2$@ og fikk %3$@ E."
+          }
+        }
+      }
+    },
+    "Ate %1$@ g at %2$@, with no bolus." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spiste %1$@ g kl. %2$@, uten bolus."
           }
         }
       }
@@ -276,6 +386,17 @@
         }
       }
     },
+    "Basal rate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Basal"
+          }
+        }
+      }
+    },
     "Both" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -287,6 +408,28 @@
         }
       }
     },
+    "Both Sets" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Begge"
+          }
+        }
+      }
+    },
+    "Both: what is the same every day, from 17:00 to 06:00, and the settings that are not in a set. Change one thing at a time and give it three days. Nothing changes until someone taps «Turn On»." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Begge: det som er likt alle dager, fra 17:00 til 06:00, og innstillingene som ikke ligger i et sett. Endre én ting om gangen og gi det tre dager. Ingenting endres før noen trykker «Aktiver»."
+          }
+        }
+      }
+    },
     "CR" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -294,6 +437,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "KF"
+          }
+        }
+      }
+    },
+    "Carb ratio" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karbofaktor"
           }
         }
       }
@@ -408,6 +562,17 @@
         }
       }
     },
+    "From 06:00 to 17:00 each set has its own numbers. An arrow shows what a suggestion would change. Change one thing at a time and give it three days. Nothing changes until someone taps «Turn On»." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fra 06:00 til 17:00 har hvert sett egne tall. En pil viser hva et forslag vil endre. Endre én ting om gangen og gi det tre dager. Ingenting endres før noen trykker «Aktiver»."
+          }
+        }
+      }
+    },
     "Give %d g fast carbs and check again in 15 minutes." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -430,6 +595,17 @@
         }
       }
     },
+    "Glucose" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BS"
+          }
+        }
+      }
+    },
     "Glucose safety limit" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -437,6 +613,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sikkerhetsgrense"
+          }
+        }
+      }
+    },
+    "Good" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bra"
           }
         }
       }
@@ -452,6 +639,28 @@
         }
       }
     },
+    "He had a correction of %@ U just before the food." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Han fikk en korreksjon på %@ E like før maten."
+          }
+        }
+      }
+    },
+    "He is rising without having eaten." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Han stiger uten å ha spist."
+          }
+        }
+      }
+    },
     "He rose on %d of %d quiet nights." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -459,6 +668,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Han steg %d av %d rolige netter."
+          }
+        }
+      }
+    },
+    "He started high (%@), so it needed extra insulin." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Han startet høyt (%@), så det trengtes ekstra insulin."
+          }
+        }
+      }
+    },
+    "He started low (%@), so the food needed less insulin." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Han startet lavt (%@), så maten trengte mindre insulin."
+          }
+        }
+      }
+    },
+    "He went down to %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Han gikk ned til %@."
           }
         }
       }
@@ -529,6 +771,17 @@
         }
       }
     },
+    "Home" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hjemme"
+          }
+        }
+      }
+    },
     "ISF" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -547,6 +800,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ISF %@"
+          }
+        }
+      }
+    },
+    "In 2 hours: about %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Om 2 timer: ca. %@"
           }
         }
       }
@@ -584,6 +848,17 @@
         }
       }
     },
+    "Insulin sensitivity" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insulinfølsomhet"
+          }
+        }
+      }
+    },
     "Insulin works ~%d %% of what Loop counts on now" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -595,6 +870,17 @@
         }
       }
     },
+    "It got %1$@ U, but it probably needed about %2$@ U." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det ble gitt %1$@ E, men maten trengte nok ca. %2$@ E."
+          }
+        }
+      }
+    },
     "Keep an eye on it: expected ~%1$@ in 2 h. Check again at %2$@." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -602,6 +888,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Følg med: ventet ~%1$@ om 2 t. Sjekk igjen kl. %2$@."
+          }
+        }
+      }
+    },
+    "Kindergarten" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barnehage"
           }
         }
       }
@@ -624,6 +921,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lært ned til %1$@ E, og %2$@. Dere måtte gi mer selv %3$d av de siste %4$d kveldene."
+          }
+        }
+      }
+    },
+    "Loop added %@ U" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop ga %@ E ekstra"
+          }
+        }
+      }
+    },
+    "Loop counts on %1$@. At this time of day he has ended about %2$@ higher than Loop counted on, the last two weeks." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop regner med %1$@. På denne tiden av døgnet har han endt ca. %2$@ høyere enn Loop regnet med, de siste to ukene."
+          }
+        }
+      }
+    },
+    "Loop counts on %1$@. At this time of day he has ended about %2$@ lower than Loop counted on, the last two weeks." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop regner med %1$@. På denne tiden av døgnet har han endt ca. %2$@ lavere enn Loop regnet med, de siste to ukene."
           }
         }
       }
@@ -749,6 +1079,17 @@
         }
       }
     },
+    "Low, then high" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lavt, så høyt"
+          }
+        }
+      }
+    },
     "Meal" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -756,6 +1097,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Måltid"
+          }
+        }
+      }
+    },
+    "Meals at this time have needed more insulin than set: %1$@ g has needed about %2$@ U." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Måltider på denne tiden har trengt mer insulin enn innstilt: %1$@ g har trengt ca. %2$@ E."
+          }
+        }
+      }
+    },
+    "Meals at this time sometimes go too high and sometimes too low." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Måltider på denne tiden går noen ganger for høyt og noen ganger for lavt."
           }
         }
       }
@@ -925,6 +1288,72 @@
         }
       }
     },
+    "That is %1$@ U more than the food needs, which can take him about %2$@ lower." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det er %1$@ E mer enn maten trenger, og det kan ta ham ca. %2$@ ned."
+          }
+        }
+      }
+    },
+    "That is %1$@ U too little for the food, which can take him about %2$@ higher." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det er %1$@ E for lite til maten, og det kan ta ham ca. %2$@ opp."
+          }
+        }
+      }
+    },
+    "That is %@ U more than the food needs, too little to matter." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det er %@ E mer enn maten trenger, for lite til å bety noe."
+          }
+        }
+      }
+    },
+    "That is what Loop counts on, and Loop has been right at this time of day the last two weeks." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det er det Loop regner med, og Loop har truffet godt på denne tiden de siste to ukene."
+          }
+        }
+      }
+    },
+    "That is what Loop counts on." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det er det Loop regner med."
+          }
+        }
+      }
+    },
+    "The %1$d times he was about like now in the last four weeks, he ended between %2$@ and %3$@ two hours later." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De %1$d gangene han lå omtrent som nå de siste fire ukene, endte han mellom %2$@ og %3$@ to timer senere."
+          }
+        }
+      }
+    },
     "The Settings Now" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -947,6 +1376,17 @@
         }
       }
     },
+    "The insulin came %d minutes after the food." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insulinet kom %d minutter etter maten."
+          }
+        }
+      }
+    },
     "The insulin covers the food" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -954,6 +1394,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Insulinet dekker maten"
+          }
+        }
+      }
+    },
+    "The insulin covers the food." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insulinet dekker maten."
+          }
+        }
+      }
+    },
+    "The pod is %d hours old. An old pod often works less well." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poden er %d timer gammel. En gammel pod virker ofte dårligere."
+          }
+        }
+      }
+    },
+    "Then he went high again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Så gikk han høyt igjen."
           }
         }
       }
@@ -1024,6 +1497,17 @@
         }
       }
     },
+    "Too little insulin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For lite insulin"
+          }
+        }
+      }
+    },
     "Too low" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1042,6 +1526,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "For mye"
+          }
+        }
+      }
+    },
+    "Too much insulin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For mye insulin"
           }
         }
       }
@@ -1123,6 +1618,17 @@
         }
       }
     },
+    "U/h" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "E/t"
+          }
+        }
+      }
+    },
     "Undo" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1141,6 +1647,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Varierer"
+          }
+        }
+      }
+    },
+    "Why" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hvorfor"
           }
         }
       }
@@ -1255,6 +1772,17 @@
         }
       }
     },
+    "g/U" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "g/E"
+          }
+        }
+      }
+    },
     "gave %1$@ g/U, it needs ~%2$@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1288,6 +1816,17 @@
         }
       }
     },
+    "highest %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "høyest %@"
+          }
+        }
+      }
+    },
     "low %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1310,6 +1849,17 @@
         }
       }
     },
+    "mmol/L per U" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mmol/L per E"
+          }
+        }
+      }
+    },
     "needs ~%@ g/U" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1328,6 +1878,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "nå"
+          }
+        }
+      }
+    },
+    "now %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nå %@"
           }
         }
       }

@@ -346,10 +346,10 @@ struct TimeInRangeSummary: Equatable {
         hasData = stats.readingCount > 0
     }
 
-    /// "Today: 78 % in range".
+    /// "78 % in range"; the toggle beside it says over which period.
     var headline: String {
         let percent = hasData ? HomeFormat.percent(inRange.percent) : "–"
-        return String(format: NSLocalizedString("Today: %@ in range", comment: "Headline of the time-in-range card on the status screen (1: percentage)"), percent)
+        return String(format: NSLocalizedString("%@ in range", comment: "Headline of the time-in-range card on the status screen, next to the Today / 24 h toggle (1: percentage)"), percent)
     }
 
     static func durationText(_ band: Band, hasData: Bool) -> String {
@@ -358,7 +358,21 @@ struct TimeInRangeSummary: Equatable {
     }
 }
 
-/// Today's time in range, for the statistics card.
+/// Time in range today and over the last 24 hours, for the statistics card, which toggles
+/// between them (Julia, 4 December 2026: LoopFollow counted 24 h and Loop today, so they
+/// differed; "Det kan være en kjapp toggle på statistikkbanneret: i dag/ 24t").
 final class TimeInRangeModel: ObservableObject {
-    @Published var summary = TimeInRangeSummary()
+    private static let showsTodayKey = "com.loopkit.Loop.HomeStatsShowsToday"
+
+    @Published var today = TimeInRangeSummary()
+    @Published var last24Hours = TimeInRangeSummary()
+    @Published var showsToday: Bool {
+        didSet { UserDefaults.standard.set(showsToday, forKey: Self.showsTodayKey) }
+    }
+
+    init() {
+        showsToday = UserDefaults.standard.object(forKey: Self.showsTodayKey) as? Bool ?? true
+    }
+
+    var summary: TimeInRangeSummary { showsToday ? today : last24Hours }
 }

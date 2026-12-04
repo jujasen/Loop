@@ -113,6 +113,16 @@ final class MealCarbEstimatorTests: XCTestCase {
         XCTAssertNoThrow(try JSONSerialization.data(withJSONObject: body))
     }
 
+    func testTheChildProfileGoesWithTheSystemPrompt() throws {
+        let conversation = [MealCarbEstimator.Message(role: "user", content: "3 kjeks")]
+        let body = MealCarbEstimator.requestBody(conversation: conversation, childProfile: "Walter, 4 år, 17 kg")
+        let messages = try XCTUnwrap(body["messages"] as? [[String: String]])
+        XCTAssertTrue(messages.first?["content"]?.hasSuffix("What the caregiver has written about the child: Walter, 4 år, 17 kg") == true)
+        let without = try XCTUnwrap(MealCarbEstimator.requestBody(conversation: conversation, childProfile: " ")["messages"] as? [[String: String]])
+        XCTAssertFalse(without.first?["content"]?.contains("written about the child") == true)
+        XCTAssertEqual(body["reasoning_effort"] as? String, "low")
+    }
+
     func testPhotosGoAfterTheTextAsImageParts() throws {
         let photo = Data([0xFF, 0xD8, 0xFF])
         let conversation = [MealCarbEstimator.Message(role: "user", content: "middag", images: [photo, photo])]
