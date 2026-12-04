@@ -37,37 +37,42 @@ struct GlucoseInsightView: View {
         NavigationView {
             List {
                 if let board = manager.board {
-                    // Since 3 December 2026: the same board as in LoopFollow.
+                    // Since 3 December 2026: the same board as in LoopFollow. Since 4 December
+                    // in groups: now and the AI's points; the settings with the sets and the
+                    // kindergarten days; how it has gone; about him; about the insight.
                     InsightBoardSections(
                         board: board,
                         activate: { manager.activateBoardChange($0) },
                         undo: { manager.undoBoardChange($0) },
-                        progress: { manager.boardProgress[$0.id] ?? .idle }
+                        progress: { manager.boardProgress[$0.id] ?? .idle },
+                        setup: { DaySetSetup(manager: daySets, insight: manager) },
+                        afterNow: {
+                            if aiEnabled, let text = status.ai {
+                                textSection(text)
+                            }
+                        }
                     )
-                    if aiEnabled, let text = status.ai {
-                        textSection(text)
+                    Section {
+                        aboutContent
+                    } header: {
+                        Text("About Him", comment: "Insight: header of what the family has told the insight")
                     }
                 } else {
                     nowSection
                     todaySection
-                }
-                if daySets.isEnabled {
-                    DayProfilesSection(manager: daySets, showsComparison: manager.board?.sets == nil)
-                }
-                Section {
-                    DisclosureGroup {
-                        accuracyContent
-                    } label: {
-                        Text("How the Assessments Have Gone", comment: "Insight: folded section of how the assessments of now have gone")
+                    if daySets.isEnabled {
+                        DayProfilesSection(manager: daySets)
                     }
-                    DisclosureGroup {
-                        aboutContent
-                    } label: {
-                        Text("About Him", comment: "Insight: header of what the family has told the insight")
+                    Section {
+                        DisclosureGroup {
+                            aboutContent
+                        } label: {
+                            Text("About Him", comment: "Insight: header of what the family has told the insight")
+                        }
                     }
-                }
-                if !daySets.isEnabled {
-                    DayProfilesSection(manager: daySets)
+                    if !daySets.isEnabled {
+                        DayProfilesSection(manager: daySets)
+                    }
                 }
                 updateSection
             }
@@ -426,7 +431,7 @@ struct GlucoseInsightView: View {
                 .padding(.vertical, 4)
             }
             NavigationLink {
-                InsightProfileView(manager: manager)
+                InsightProfileView(manager: manager, part: .notes)
             } label: {
                 LabeledValue(
                     label: String(localized: "What It Knows About Him", comment: "Insight: link to the family's facts and kindergarten days"),
@@ -439,6 +444,11 @@ struct GlucoseInsightView: View {
 
     private var updateSection: some View {
         Section {
+            DisclosureGroup {
+                accuracyContent
+            } label: {
+                Text("How the Assessments Have Gone", comment: "Insight: folded section of how the assessments of now have gone")
+            }
             Button {
                 manager.updateIfDue(force: true, manual: true)
             } label: {
@@ -451,6 +461,8 @@ struct GlucoseInsightView: View {
                 }
             }
             .disabled(manager.isUpdating)
+        } header: {
+            Text("About the Insight", comment: "Insight: header of how the assessments have gone and updating")
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 if let updated = status.dataUpdatedAt {
@@ -750,6 +762,12 @@ private struct InsightComplaintSheet: View {
 /// Kindergarten days and meal times, and the facts the insight takes as given.
 struct InsightProfileView: View {
     @ObservedObject var manager: GlucoseInsightManager
+    /// Kindergarten days are opened from the settings, the facts from About Him.
+    var part: Part = .all
+
+    enum Part {
+        case all, kindergarten, notes
+    }
     @State private var profile = InsightProfile()
     @State private var loaded = false
     @State private var newNote = ""
@@ -762,6 +780,7 @@ struct InsightProfileView: View {
 
     var body: some View {
         List {
+            if part != .notes {
             Section {
                 HStack(spacing: 6) {
                     ForEach(Self.weekdays, id: \.day) { weekday in
@@ -803,7 +822,9 @@ struct InsightProfileView: View {
             } footer: {
                 Text("A day counts as a kindergarten day when it is one of these days and he eats at two or more of these times (±45 min). Other days are home days.", comment: "Insight profile: how kindergarten days are found")
             }
+            }
 
+            if part != .kindergarten {
             Section {
                 ForEach(profile.notes) { note in
                     Label {
@@ -828,9 +849,12 @@ struct InsightProfileView: View {
             } footer: {
                 Text("The AI takes these as given and never says anything against them. ✨ are things it noticed that you said were right. Swipe to remove.", comment: "Insight profile: what the facts are used for")
             }
+            }
         }
         .insetGroupedListStyle()
-        .navigationTitle(Text("About Him", comment: "Insight: header of what the family has told the insight"))
+        .navigationTitle(part == .kindergarten
+                         ? Text("Kindergarten Days", comment: "Insight profile: title when only kindergarten days and meals are shown")
+                         : Text("About Him", comment: "Insight: header of what the family has told the insight"))
         .onAppear {
             if !loaded {
                 profile = manager.profile

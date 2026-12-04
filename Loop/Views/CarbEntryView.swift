@@ -25,6 +25,11 @@ struct CarbEntryView: View, HorizontalSizeClassOverride {
     @State private var showFavoriteFoodPicker = false
     @State private var showFatProteinEditor = false
     @State private var isKeyboardShown = false
+    @State private var showEmojiPicker = false
+    @FocusState private var isCarbFieldFocused: Bool
+    private static let mainCardID = "mainCard"
+    @State private var showsTimeWheel = false
+    @State private var showsAbsorptionWheel = false
     
     private let isNewEntry: Bool
 
@@ -68,28 +73,33 @@ struct CarbEntryView: View, HorizontalSizeClassOverride {
             Color(.systemGroupedBackground)
                 .edgesIgnoringSafeArea(.all)
             
+            ScrollViewReader { scrollProxy in
             ScrollView {
                 warningsCard
 
-                // Asking comes first: the answer fills in the entry right under it, which is
-                // read top to bottom like a form: find the carbs, check them, continue.
+                // The everyday way first: one tap on a usual food fills in the whole entry.
+                if canSaveFavoriteFoods, !viewModel.favoriteFoods.isEmpty {
+                    usualFoodsCard
+                        .padding(.top, 8)
+                }
+
+                // Anything else is asked about; the answer fills in the amount right under it.
                 if viewModel.mealEstimator != nil {
                     MealEstimateCard(
                         viewModel: viewModel,
-                        onSaveFavorite: canSaveFavoriteFoods ? saveAsFavoriteFood : nil
+                        onSaveFavorite: canSaveFavoriteFoods ? saveAsFavoriteFood : nil,
+                        asksForSomethingElse: canSaveFavoriteFoods && !viewModel.favoriteFoods.isEmpty
                     )
-                    .padding(.top, 8)
+                    .padding(.top, 16)
                 }
 
-                mainCard
-                    .padding(.top, viewModel.mealEstimator != nil ? 16 : 8)
-
-                // Favorites before the way on, so a chosen one is followed by "Continue"
-                // rather than a scroll back up.
-                if canSaveFavoriteFoods {
-                    favoriteFoodsCard
-                        .padding(.top, 16)
+                VStack(spacing: 0) {
+                    mainCard
+                    // Room for the floating "Done" above the keyboard, so it covers nothing.
+                    Color.clear.frame(height: isKeyboardShown ? 56 : 0)
                 }
+                .id(Self.mainCardID)
+                .padding(.top, 16)
 
                 if isKeyboardShown {
                     // Out of the keyboard's way; the bar below comes back when it closes.
@@ -110,8 +120,30 @@ struct CarbEntryView: View, HorizontalSizeClassOverride {
                         .background(.bar)
                 }
             }
-            // Dragging the screen takes the keyboard down, as does "Done" above it.
+            // Dragging the screen takes the keyboard down, as do "Done" above it and a tap
+            // anywhere that is not a text field.
             .scrollDismissesKeyboard(.interactively)
+            .onChange(of: isCarbFieldFocused) { isFocused in
+                guard isFocused else { return }
+                // The whole card above the keyboard, once the keyboard is up: the amount with
+                // the time, the absorption and the name that go with it.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        scrollProxy.scrollTo(Self.mainCardID, anchor: .bottom)
+                    }
+                }
+            }
+            }
+        }
+        .background(KeyboardDismissOnTapOutside())
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button(action: KeyboardDoneBar.dismissKeyboard) {
+                    Text("Done", comment: "Button above the keyboard that puts the keyboard away")
+                        .fontWeight(.semibold)
+                }
+            }
         }
         .keyboardDoneBar()
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
@@ -151,27 +183,34 @@ struct CarbEntryView: View, HorizontalSizeClassOverride {
         }
     }
     
+    /// The amount large in the middle, with the time and the absorption under it as two
+    /// buttons; each opens its own setting under them. There is no food type: the absorption
+    /// time is what Loop uses, and the emoji is chosen with the name below.
     private var mainCard: some View {
-        VStack(spacing: 10) {
-            let amountConsumedFocused: Binding<Bool> = Binding(get: { expandedRow == .amountConsumed }, set: { expandedRow = $0 ? .amountConsumed : nil })
-            let timeFocused: Binding<Bool> = Binding(get: { expandedRow == .time }, set: { expandedRow = $0 ? .time : nil })
-            let foodTypeFocused: Binding<Bool> = Binding(get: { expandedRow == .foodType }, set: { expandedRow = $0 ? .foodType : nil })
-            let absorptionTimeFocused: Binding<Bool> = Binding(get: { expandedRow == .absorptionTime }, set: { expandedRow = $0 ? .absorptionTime : nil })
-            
-            CarbQuantityRow(quantity: $viewModel.carbsQuantity, isFocused: amountConsumedFocused, title: NSLocalizedString("Amount Consumed", comment: "Label for carb quantity entry row on carb entry screen"), preferredCarbUnit: viewModel.preferredCarbUnit)
+        VStack(spacing: 12) {
+            BigCarbField(quantity: $viewModel.carbsQuantity, unit: viewModel.preferredCarbUnit, isFocused: $isCarbFieldFocused)
 
-            CardSectionDivider()
-            
-            MealTimeRow(date: $viewModel.time, isFocused: timeFocused, minimumDate: viewModel.minimumDate, maximumDate: viewModel.maximumDate)
-            
-            CardSectionDivider()
-            
-            FoodTypeRow(foodType: $viewModel.foodType, absorptionTime: $viewModel.absorptionTime, selectedDefaultAbsorptionTimeEmoji: $viewModel.selectedDefaultAbsorptionTimeEmoji, usesCustomFoodType: $viewModel.usesCustomFoodType, absorptionTimeWasEdited: $viewModel.absorptionTimeWasEdited, isFocused: foodTypeFocused, defaultAbsorptionTimes: viewModel.defaultAbsorptionTimes)
-            
-            CardSectionDivider()
-            
-            AbsorptionTimePickerRow(absorptionTime: $viewModel.absorptionTime, isFocused: absorptionTimeFocused, validDurationRange: viewModel.absorptionRimesRange, showHowAbsorptionTimeWorks: $showHowAbsorptionTimeWorks)
-                .padding(.bottom, 2)
+            HStack(spacing: 10) {
+                detailButton(systemImage: "clock", text: timeString, row: .time)
+                detailButton(systemImage: "hourglass", text: absorptionString, row: .absorptionTime)
+            }
+
+            if expandedRow == .time {
+                CardSectionDivider()
+
+                MealTimeRow(date: $viewModel.time, isFocused: $showsTimeWheel, minimumDate: viewModel.minimumDate, maximumDate: viewModel.maximumDate)
+                    .transition(.opacity)
+            }
+
+            if expandedRow == .absorptionTime {
+                CardSectionDivider()
+
+                absorptionPresets
+                    .transition(.opacity)
+
+                AbsorptionTimePickerRow(absorptionTime: $viewModel.absorptionTime, isFocused: $showsAbsorptionWheel, validDurationRange: viewModel.absorptionRimesRange, showHowAbsorptionTimeWorks: $showHowAbsorptionTimeWorks)
+                    .transition(.opacity)
+            }
 
             if UserDefaults.standard.fatProteinBoostSettings.isEnabled {
                 CardSectionDivider()
@@ -182,13 +221,182 @@ struct CarbEntryView: View, HorizontalSizeClassOverride {
                 }
                 .padding(.bottom, 2)
             }
+
+            CardSectionDivider()
+
+            nameSection
         }
-        .padding(.vertical, 12)
+        .padding(.vertical, 14)
         .padding(.horizontal)
         .background(CardBackground())
         .padding(.horizontal)
+        .animation(.easeInOut(duration: 0.2), value: expandedRow)
     }
-    
+
+    private func detailButton(systemImage: String, text: String, row: Row) -> some View {
+        let isOpen = expandedRow == row
+        return Button(action: { expandedRow = isOpen ? nil : row }) {
+            HStack(spacing: 6) {
+                Image(systemName: systemImage)
+                Text(text)
+                    .monospacedDigit()
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .rotationEffect(.degrees(isOpen ? 180 : 0))
+                    .foregroundColor(.secondary)
+            }
+            .font(.body.weight(.medium))
+            .foregroundColor(isOpen ? .accentColor : .primary)
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(isOpen ? Color.accentColor.opacity(0.14) : Color(.tertiarySystemFill))
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Loop's three absorption times as buttons, with the wheel under them for anything else.
+    private var absorptionPresets: some View {
+        let presets: [(String, TimeInterval)] = [
+            (String(localized: "Fast", comment: "Button choosing the fast absorption time on the carb entry screen"), viewModel.defaultAbsorptionTimes.fast),
+            (String(localized: "Medium", comment: "Button choosing the medium absorption time on the carb entry screen"), viewModel.defaultAbsorptionTimes.medium),
+            (String(localized: "Slow", comment: "Button choosing the slow absorption time on the carb entry screen"), viewModel.defaultAbsorptionTimes.slow)
+        ]
+        return HStack(spacing: 8) {
+            ForEach(presets, id: \.1) { title, duration in
+                let isChosen = abs(viewModel.absorptionTime - duration) < 60
+                Button(action: {
+                    viewModel.absorptionTime = duration
+                    viewModel.absorptionTimeWasEdited = true
+                }) {
+                    VStack(spacing: 1) {
+                        Text(title)
+                            .font(.subheadline.weight(.semibold))
+                        Text(Self.durationFormatter.string(from: duration) ?? "")
+                            .font(.caption)
+                            .foregroundColor(isChosen ? .accentColor : .secondary)
+                    }
+                    .foregroundColor(isChosen ? .accentColor : .primary)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(isChosen ? Color.accentColor.opacity(0.14) : Color(.tertiarySystemFill))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(isChosen ? Color.accentColor : .clear, lineWidth: 1.5)
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var timeString: String {
+        let formatter = DateFormatter()
+        formatter.timeStyle = .short
+        if Calendar.current.isDateInToday(viewModel.time) {
+            formatter.dateStyle = .none
+        } else {
+            formatter.dateStyle = .short
+            formatter.doesRelativeDateFormatting = true
+        }
+        return formatter.string(from: viewModel.time)
+    }
+
+    private var absorptionString: String {
+        Self.durationFormatter.string(from: viewModel.absorptionTime) ?? ""
+    }
+
+    /// "3 t" and "30 min", as the absorption row writes them.
+    private static let durationFormatter: DateComponentsFormatter = {
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = [.hour, .minute]
+        formatter.unitsStyle = .short
+        return formatter
+    }()
+
+    // MARK: - Name and emoji
+
+    /// The name and emoji, at the bottom of the amount's card. Both are optional but always
+    /// there. The emoji is chosen from a list of food emojis. Once the meal is not already a
+    /// favorite, it offers to save it as one.
+    private var nameSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Button(action: { showEmojiPicker = true }) {
+                    Group {
+                        if emoji.wrappedValue.isEmpty {
+                            Image(systemName: "face.smiling")
+                                .font(.title3)
+                                .foregroundColor(.secondary)
+                                .overlay(alignment: .bottomTrailing) {
+                                    Image(systemName: "plus.circle.fill")
+                                        .font(.caption2)
+                                        .foregroundColor(.accentColor)
+                                        .background(Circle().fill(Color(.systemBackground)))
+                                        .offset(x: 5, y: 4)
+                                }
+                        } else {
+                            Text(emoji.wrappedValue)
+                                .font(.title2)
+                        }
+                    }
+                    .frame(width: 60, height: 44)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color(.tertiarySystemFill))
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Emoji", comment: "Accessibility label of the emoji field on the carb entry screen"))
+
+                TextField(String(localized: "Name (optional)", comment: "Placeholder of the meal name field on the carb entry screen"), text: $viewModel.foodName)
+                    .font(.body)
+                    .padding(.horizontal, 12)
+                    .frame(height: 44)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color(.tertiarySystemFill))
+                    )
+            }
+
+            if canSaveFavoriteFoods, !viewModel.saveFavoriteFoodButtonDisabled {
+                Button(action: saveAsFavoriteFood) {
+                    Label(saveFavoriteTitle, systemImage: "star")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.top, 2)
+            }
+        }
+        .sheet(isPresented: $showEmojiPicker) {
+            FoodEmojiPicker(selected: emoji.wrappedValue) { picked in
+                emoji.wrappedValue = picked
+                showEmojiPicker = false
+            }
+        }
+    }
+
+    private var saveFavoriteTitle: String {
+        let name = viewModel.foodName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.isEmpty {
+            return String(localized: "Save as favorite food", comment: "Button label for saving current carb entry as a new Favorite Food")
+        }
+        return String(format: String(localized: "Save “%@” as a favorite?", comment: "Suggestion under the meal name to save the meal as a favorite food (1: the meal's name)"), name)
+    }
+
+    /// The meal's emoji: at most two, the last ones typed, or the one tapped.
+    private var emoji: Binding<String> {
+        Binding(
+            get: { viewModel.usesCustomFoodType ? viewModel.foodType : viewModel.selectedDefaultAbsorptionTimeEmoji },
+            set: { newValue in
+                viewModel.foodType = String(newValue.suffix(2))
+                viewModel.usesCustomFoodType = true
+            }
+        )
+    }
+
     private var canSaveFavoriteFoods: Bool {
         isNewEntry && FeatureFlags.allowExperimentalFeatures
     }
@@ -279,70 +487,69 @@ extension CarbEntryView {
 
 // MARK: - Favorite Foods Card
 extension CarbEntryView {
-    private var favoriteFoodsCard: some View {
+    /// The six foods he eats most, as tiles of three across, with "All" by the title opening
+    /// the whole searchable list.
+    private var usualFoodsCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("FAVORITE FOODS", comment: "The section title for Carb entry screen where Favorite Foods can be selected")
-                .font(.footnote)
-                .foregroundColor(.secondary)
-                .padding(.horizontal, 26)
-            
-            VStack(spacing: 12) {
-                if !viewModel.favoriteFoods.isEmpty {
-                    quickPickRow
+            HStack(alignment: .firstTextBaseline) {
+                Text("WHAT HE USUALLY EATS", comment: "The section title for the favorite foods at the top of the carb entry screen")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
 
-                    CardSectionDivider()
+                Spacer()
 
-                    browseFavoritesButton
-
-                    CardSectionDivider()
+                Button(action: { showFavoriteFoodPicker = true }) {
+                    HStack(spacing: 2) {
+                        Text("All", comment: "Button by the usual foods opening the searchable list of all favorite foods")
+                        Image(systemName: "chevron.forward")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .font(.subheadline.weight(.medium))
                 }
-                
-                Button(action: saveAsFavoriteFood) {
-                    Text("Save as favorite food", comment: "Button label for saving current carb entry as a new Favorite Food")
-                        .frame(maxWidth: .infinity)
-                }
-                .disabled(viewModel.saveFavoriteFoodButtonDisabled)
             }
-            .padding(.vertical, 12)
-            .padding(.horizontal)
-            .background(CardBackground())
-            .padding(.horizontal)
+            .padding(.horizontal, 26)
+
+            quickPickGrid
+                .padding(8)
+                .background(CardBackground())
+                .padding(.horizontal)
         }
     }
 
     /// One tap applies a favorite. Foods saved with several amounts open a short menu of those
-    /// amounts instead, so a "slice" can be logged as a whole, a half or a quarter.
-    ///
-    /// Only the foods eaten most lately are chips (`FavoriteFoodUsage`); the rest are under
-    /// "Browse all favorites". The chips wrap onto as many lines as they need rather than
-    /// scrolling sideways, and a long name wraps instead of being cut off.
-    private var quickPickRow: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 148), spacing: 8)], spacing: 8) {
-            ForEach(viewModel.quickPickFavorites) { food in
+    /// amounts instead, so a "slice" can be logged as a whole, a half or a quarter. Only the
+    /// foods eaten most lately are here (`FavoriteFoodUsage`); the rest are under "All".
+    private var quickPickGrid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
+            ForEach(viewModel.quickPickFavorites.prefix(6)) { food in
                 if food.hasMultiplePortions {
                     Menu {
                         portionMenuItems(for: food)
                     } label: {
-                        chip(for: food)
+                        tile(for: food)
                     }
                 }
                 else {
                     Button(action: { viewModel.toggleFavoriteFood(food) }) {
-                        chip(for: food)
+                        tile(for: food)
                     }
                     .buttonStyle(.plain)
                 }
             }
         }
-        .padding(.vertical, 2)
     }
 
-    private func chip(for food: StoredFavoriteFood) -> some View {
-        FavoriteFoodQuickPickChip(
-            food: food,
-            selectedPortion: viewModel.isSelected(food) ? viewModel.selectedPortion : nil,
-            isSelected: viewModel.isSelected(food)
-        )
+    private func tile(for food: StoredFavoriteFood) -> some View {
+        let isSelected = viewModel.isSelected(food)
+        let detail: String
+        if isSelected, let portion = viewModel.selectedPortion {
+            detail = portion.carbsString(formatter: viewModel.carbFormatter)
+        } else if food.hasMultiplePortions {
+            detail = String(format: String(localized: "%lld sizes", comment: "Number of serving sizes shown on a favorite food chip (1: number of serving sizes)"), food.portions.count)
+        } else {
+            detail = food.defaultPortion.carbsString(formatter: viewModel.carbFormatter)
+        }
+        return FavoriteFoodTile(food: food, detail: detail, isSelected: isSelected)
     }
 
     @ViewBuilder
@@ -366,37 +573,6 @@ extension CarbEntryView {
         }
     }
 
-    private var browseFavoritesButton: some View {
-        Button(action: { showFavoriteFoodPicker = true }) {
-            HStack {
-                Image(systemName: "magnifyingglass")
-                    .font(.footnote.weight(.semibold))
-
-                Text("Browse all favorites", comment: "Button label opening the searchable list of Favorite Foods from the carb entry screen")
-
-                Spacer()
-
-                if let selectedFavoriteFood = viewModel.selectedFavoriteFood {
-                    Text(selectedFavoriteFoodLabel(for: selectedFavoriteFood))
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-
-                Image(systemName: "chevron.forward")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundColor(Color(UIColor.tertiaryLabel))
-            }
-        }
-    }
-
-    private func selectedFavoriteFoodLabel(for food: StoredFavoriteFood) -> String {
-        if let portion = viewModel.selectedPortion, portion.hasName, food.hasMultiplePortions {
-            return "\(food.name) · \(portion.name)"
-        }
-        return food.name
-    }
-    
     private func saveAsFavoriteFood() {
         self.showAddFavoriteFood = true
     }
@@ -408,84 +584,142 @@ extension CarbEntryView {
     }
 }
 
-/// A compact, one-tap representation of a favorite food used in the carb entry screen.
-struct FavoriteFoodQuickPickChip: View {
+/// A favorite food as a small square tile: the emoji large, the name under it and the carbs
+/// under that. A chosen one is tinted, with a check in its corner.
+struct FavoriteFoodTile: View {
     @Environment(\.carbTintColor) private var carbTintColor
 
     let food: StoredFavoriteFood
-    let selectedPortion: FavoriteFoodPortion?
+    let detail: String
     let isSelected: Bool
 
-    private let cornerRadius: CGFloat = 14
-
-    private var subtitle: String? {
-        if let selectedPortion, selectedPortion.hasName {
-            return selectedPortion.name
-        }
-        if food.hasMultiplePortions {
-            return String(
-                format: String(localized: "%lld sizes", comment: "Number of serving sizes shown on a favorite food chip (1: number of serving sizes)"),
-                food.portions.count
-            )
-        }
-        return food.hasServingSize ? food.servingSize : nil
-    }
-
     var body: some View {
-        HStack(spacing: 8) {
+        VStack(spacing: 2) {
             if food.foodType.isEmpty {
                 Image(systemName: "fork.knife")
                     .font(.footnote)
                     .foregroundColor(carbTintColor)
-            }
-            else {
+                    .frame(height: 24)
+            } else {
                 Text(food.foodType)
-                    .font(.body)
+                    .font(.system(size: 20))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .frame(height: 24)
             }
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text(food.name)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundColor(.primary)
-                    .lineLimit(nil)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .multilineTextAlignment(.leading)
+            Text(food.name)
+                .font(.caption.weight(.semibold))
+                .foregroundColor(.primary)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
 
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
+            Spacer(minLength: 0)
+
+            HStack(spacing: 2) {
+                Text(detail)
+                if food.hasMultiplePortions, !isSelected {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 8, weight: .bold))
                 }
             }
-
-            Spacer(minLength: 4)
-
-            if isSelected {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.footnote)
-                    .foregroundColor(.secondary)
-            }
-            else if food.hasMultiplePortions {
-                Image(systemName: "chevron.down")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundColor(.secondary)
-            }
+            .font(.caption2)
+            .foregroundColor(isSelected ? carbTintColor : .secondary)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, minHeight: 44, maxHeight: .infinity, alignment: .leading)
+        .padding(.horizontal, 4)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(isSelected ? carbTintColor.opacity(0.18) : Color(.tertiarySystemFill))
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(isSelected ? carbTintColor.opacity(0.16) : Color(.tertiarySystemFill))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(isSelected ? carbTintColor : .clear, lineWidth: 1.5)
         )
+        .overlay(alignment: .topTrailing) {
+            if isSelected {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.caption)
+                    .foregroundColor(carbTintColor)
+                    .padding(4)
+            }
+        }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// Every food and drink emoji, in groups, to choose the meal's emoji from.
+struct FoodEmojiPicker: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let selected: String
+    let onPick: (String) -> Void
+
+    static let groups: [(title: String, emojis: [String])] = [
+        (String(localized: "Fruit and vegetables", comment: "Group of fruit and vegetable emojis in the meal emoji picker"),
+         ["🍎", "🍏", "🍐", "🍊", "🍋", "🍌", "🍉", "🍇", "🍓", "🫐", "🍈", "🍒", "🍑", "🥭", "🍍", "🥥", "🥝", "🍅", "🍆", "🥑", "🥦", "🥬", "🥒", "🌶️", "🫑", "🌽", "🥕", "🫒", "🧄", "🧅", "🥔", "🍠", "🫛", "🥜", "🫘", "🌰"]),
+        (String(localized: "Bread and breakfast", comment: "Group of bread and breakfast emojis in the meal emoji picker"),
+         ["🍞", "🥐", "🥖", "🫓", "🥨", "🥯", "🥞", "🧇", "🥣", "🧀", "🥚", "🍳", "🧈", "🥓", "🍯"]),
+        (String(localized: "Dinner", comment: "Group of dinner emojis in the meal emoji picker"),
+         ["🍝", "🍕", "🍔", "🍟", "🌭", "🥪", "🌮", "🌯", "🫔", "🥙", "🧆", "🥗", "🥘", "🫕", "🍲", "🍛", "🍜", "🍚", "🍙", "🍘", "🍣", "🍱", "🥟", "🍤", "🍗", "🍖", "🥩", "🐟", "🥫"]),
+        (String(localized: "Snacks and sweets", comment: "Group of snack and sweet emojis in the meal emoji picker"),
+         ["🍪", "🍫", "🍬", "🍭", "🍩", "🧁", "🍰", "🎂", "🥧", "🍮", "🍦", "🍨", "🍧", "🍿", "🥠", "🍡", "🥮"]),
+        (String(localized: "Drinks", comment: "Group of drink emojis in the meal emoji picker"),
+         ["🥛", "🍼", "🧃", "🥤", "🧋", "☕️", "🍵", "🫖", "🧉", "💧"])
+    ]
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    ForEach(Self.groups, id: \.title) { group in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(group.title)
+                                .font(.footnote.weight(.semibold))
+                                .foregroundColor(.secondary)
+                                .textCase(.uppercase)
+
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 6) {
+                                ForEach(group.emojis, id: \.self) { emoji in
+                                    Button(action: { onPick(emoji) }) {
+                                        Text(emoji)
+                                            .font(.system(size: 30))
+                                            .frame(maxWidth: .infinity, minHeight: 50)
+                                            .background(
+                                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                    .fill(emoji == selected ? Color.accentColor.opacity(0.18) : Color.clear)
+                                            )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding()
+            }
+            .navigationBarTitle(String(localized: "Choose an emoji", comment: "Title of the meal emoji picker"), displayMode: .inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    if !selected.isEmpty {
+                        Button(action: { onPick("") }) {
+                            Text("No emoji", comment: "Button in the meal emoji picker removing the emoji")
+                        }
+                    }
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(action: dismiss.callAsFunction) {
+                        Text("Cancel", comment: "Button label for cancel")
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 
@@ -866,5 +1100,130 @@ extension View {
     /// A "Done" bar above the keyboard for every field in this view. See `KeyboardDoneBar`.
     func keyboardDoneBar() -> some View {
         modifier(KeyboardDoneBar())
+    }
+}
+
+/// The meal's carbs, large and centred: the one number on the screen that matters most.
+/// Tapping it opens the number pad; a favorite or an AI answer fills it in.
+struct BigCarbField: View {
+    @Binding var quantity: Double?
+    let unit: HKUnit
+    /// Owned by the screen, so it can bring the whole card above the keyboard.
+    var isFocused: FocusState<Bool>.Binding
+    @State private var text = ""
+
+    private static let numberFont = Font.system(size: 52, weight: .bold, design: .rounded)
+
+    private var unitLabel: some View {
+        Text(QuantityFormatter(for: unit).localizedUnitStringWithPlurality())
+            .font(.title2.weight(.semibold))
+            .foregroundColor(.secondary)
+    }
+
+    private let formatter: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.maximumIntegerDigits = 3
+        formatter.maximumFractionDigits = 1
+        return formatter
+    }()
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // The field spans the card, so a tap anywhere near the number lands in it (a tap
+            // anywhere else puts the keyboard away). The unit is drawn over it, right after
+            // the number, with the number kept in the middle.
+            TextField("0", text: $text)
+                .keyboardType(.decimalPad)
+                .focused(isFocused)
+                .font(Self.numberFont)
+                .multilineTextAlignment(.center)
+                .monospacedDigit()
+                .frame(maxWidth: .infinity)
+                .overlay(
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        unitLabel.hidden()
+                        Text(text.isEmpty ? "0" : text)
+                            .font(Self.numberFont)
+                            .monospacedDigit()
+                            .hidden()
+                        unitLabel
+                    }
+                    .allowsHitTesting(false)
+                )
+
+            Text("Carbs", comment: "Label under the large carb amount on the carb entry screen")
+                .font(.footnote)
+                .foregroundColor(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+        .onChange(of: text) { newValue in
+            let trimmed = String(newValue.prefix(5))
+            if trimmed != newValue {
+                text = trimmed
+                return
+            }
+            let parsed = formatter.number(from: trimmed)?.doubleValue
+            if parsed != quantity {
+                quantity = parsed
+            }
+        }
+        .onChange(of: quantity) { newValue in
+            guard formatter.number(from: text)?.doubleValue != newValue else { return }
+            text = newValue.flatMap { formatter.string(from: NSNumber(value: $0)) } ?? ""
+        }
+        .onAppear {
+            text = quantity.flatMap { formatter.string(from: NSNumber(value: $0)) } ?? ""
+        }
+    }
+}
+
+/// Puts the keyboard away when the screen is tapped anywhere but a text field. Buttons and
+/// rows still get their tap: the recognizer sits on the window and cancels nothing.
+struct KeyboardDismissOnTapOutside: UIViewRepresentable {
+    func makeUIView(context: Context) -> InstallerView { InstallerView() }
+    func updateUIView(_ uiView: InstallerView, context: Context) {}
+
+    static func dismantleUIView(_ uiView: InstallerView, coordinator: ()) {
+        uiView.removeRecognizer()
+    }
+
+    final class InstallerView: UIView, UIGestureRecognizerDelegate {
+        private var recognizer: UITapGestureRecognizer?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            removeRecognizer()
+            guard let window else { return }
+            let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+            tap.cancelsTouchesInView = false
+            tap.delegate = self
+            window.addGestureRecognizer(tap)
+            recognizer = tap
+        }
+
+        func removeRecognizer() {
+            if let recognizer {
+                recognizer.view?.removeGestureRecognizer(recognizer)
+            }
+            recognizer = nil
+        }
+
+        @objc private func tapped() {
+            KeyboardDoneBar.dismissKeyboard()
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            var view = touch.view
+            while let current = view {
+                if current is UITextField || current is UITextView || current is UIInputView { return false }
+                view = current.superview
+            }
+            return true
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            true
+        }
     }
 }

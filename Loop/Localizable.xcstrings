@@ -1,6 +1,270 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "The set today" : {
+      "comment" : "Insight settings: which set Loop uses today",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settet i dag"
+          }
+        }
+      }
+    },
+    "The set tomorrow" : {
+      "comment" : "Insight settings: which set Loop uses tomorrow (after 17:00)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settet i morgen"
+          }
+        }
+      }
+    },
+    "One Set" : {
+      "comment" : "Insight settings: the same settings every day, no kindergarten and home sets",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ett sett"
+          }
+        }
+      }
+    },
+    "The same settings every day. Choose Kindergarten or Home to keep one set for each: only 06–17 can differ, and both start as a copy of the settings now." : {
+      "comment" : "Insight settings: what one set means and what choosing a set does",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Samme innstillinger hver dag. Velg Barnehage eller Hjemme for å ha ett sett for hver: bare 06–17 kan være ulikt, og begge starter som en kopi av innstillingene nå."
+          }
+        }
+      }
+    },
+    "Kindergarten Days" : {
+      "comment" : "Insight profile: title when only kindergarten days and meals are shown",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barnehagedager"
+          }
+        }
+      }
+    },
+    "About the Insight" : {
+      "comment" : "Insight: header of how the assessments have gone and updating",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Om innsikten"
+          }
+        }
+      }
+    },
+    "All" : {
+      "comment" : "Button by the usual foods opening the searchable list of all favorite foods",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle"
+          }
+        }
+      }
+    },
+    "Fruit and vegetables" : {
+      "comment" : "Group of fruit and vegetable emojis in the meal emoji picker",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frukt og grønt"
+          }
+        }
+      }
+    },
+    "Bread and breakfast" : {
+      "comment" : "Group of bread and breakfast emojis in the meal emoji picker",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brød og frokost"
+          }
+        }
+      }
+    },
+    "Dinner" : {
+      "comment" : "Group of dinner emojis in the meal emoji picker",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Middag"
+          }
+        }
+      }
+    },
+    "Snacks and sweets" : {
+      "comment" : "Group of snack and sweet emojis in the meal emoji picker",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snacks og søtt"
+          }
+        }
+      }
+    },
+    "Drinks" : {
+      "comment" : "Group of drink emojis in the meal emoji picker",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drikke"
+          }
+        }
+      }
+    },
+    "Choose an emoji" : {
+      "comment" : "Title of the meal emoji picker",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velg emoji"
+          }
+        }
+      }
+    },
+    "No emoji" : {
+      "comment" : "Button in the meal emoji picker removing the emoji",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingen emoji"
+          }
+        }
+      }
+    },
+    "Fast" : {
+      "comment" : "Button choosing the fast absorption time on the carb entry screen",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rask"
+          }
+        }
+      }
+    },
+    "Medium" : {
+      "comment" : "Button choosing the medium absorption time on the carb entry screen",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Middels"
+          }
+        }
+      }
+    },
+    "Slow" : {
+      "comment" : "Button choosing the slow absorption time on the carb entry screen",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sakte"
+          }
+        }
+      }
+    },
+    "Emoji" : {
+      "comment" : "Accessibility label of the emoji field on the carb entry screen",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emoji"
+          }
+        }
+      }
+    },
+    "Name (optional)" : {
+      "comment" : "Placeholder of the meal name field on the carb entry screen",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navn (valgfritt)"
+          }
+        }
+      }
+    },
+    "Save “%@” as a favorite?" : {
+      "comment" : "Suggestion under the meal name to save the meal as a favorite food (1: the meal's name)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagre «%@» som favoritt?"
+          }
+        }
+      }
+    },
+    "WHAT HE USUALLY EATS" : {
+      "comment" : "The section title for the favorite foods at the top of the carb entry screen",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DET HAN PLEIER Å SPISE"
+          }
+        }
+      }
+    },
+    "SOMETHING ELSE? TYPE IT OR TAKE A PHOTO" : {
+      "comment" : "Section title for the meal estimate card when the usual foods are above it",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NOE ANNET? SKRIV ELLER TA BILDE"
+          }
+        }
+      }
+    },
     "24 h" : {
       "comment" : "Statistics card toggle: the last 24 hours",
       "extractionState" : "manual",

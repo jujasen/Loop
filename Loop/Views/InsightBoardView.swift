@@ -18,12 +18,44 @@ enum InsightBoardChangeProgress: Equatable {
     case failed(String)
 }
 
-struct InsightBoardSections: View {
+extension InsightBoardSections where Setup == EmptyView, AfterNow == EmptyView {
+    init(
+        board: InsightBoard,
+        activate: ((InsightBoard.Change) -> Void)? = nil,
+        undo: ((InsightBoard.Change) -> Void)? = nil,
+        progress: @escaping (InsightBoard.Change) -> InsightBoardChangeProgress = { _ in .idle }
+    ) {
+        self.init(board: board, activate: activate, undo: undo, progress: progress, setup: { EmptyView() }, afterNow: { EmptyView() })
+    }
+}
+
+struct InsightBoardSections<Setup: View, AfterNow: View>: View {
     let board: InsightBoard
     /// Turns a change on; nil where this app can't.
     var activate: ((InsightBoard.Change) -> Void)?
     var undo: ((InsightBoard.Change) -> Void)?
     var progress: (InsightBoard.Change) -> InsightBoardChangeProgress = { _ in .idle }
+    /// Each app's own rows at the top of the settings: which set Loop uses and the
+    /// kindergarten days, so everything about the sets is in one place (Julia, 4 December 2026).
+    let setup: Setup
+    /// Right under Now, such as the AI's points.
+    let afterNow: AfterNow
+
+    init(
+        board: InsightBoard,
+        activate: ((InsightBoard.Change) -> Void)? = nil,
+        undo: ((InsightBoard.Change) -> Void)? = nil,
+        progress: @escaping (InsightBoard.Change) -> InsightBoardChangeProgress = { _ in .idle },
+        @ViewBuilder setup: () -> Setup,
+        @ViewBuilder afterNow: () -> AfterNow
+    ) {
+        self.board = board
+        self.activate = activate
+        self.undo = undo
+        self.progress = progress
+        self.setup = setup()
+        self.afterNow = afterNow()
+    }
 
     @State private var confirming: InsightBoard.Change?
     @State private var showsFitting = false
@@ -36,9 +68,11 @@ struct InsightBoardSections: View {
 
     var body: some View {
         Group {
+            // Grouped: now, the settings with everything about the sets, then how it has gone.
             if let now = board.now, Date().timeIntervalSince(now.date) < 20 * 60 {
                 nowSection(now)
             }
+            afterNow
             settingsSection
             if let days = board.days {
                 daysSection(days)
@@ -155,11 +189,17 @@ struct InsightBoardSections: View {
             ]
             let shown = board.settings.filter { tab(of: $0) == selected }
             Section {
-                InsightBoardTabs(
-                    tabs: tabs.map { tab in (tab.id, tab.title, board.settings.filter { self.tab(of: $0) == tab.id && Self.needsAttention($0) }.count) },
-                    selected: selected,
-                    select: { setTab = $0 }
-                )
+                setup
+                // A heading, so these tabs aren't taken for the choice of set above them.
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(Self.text("Suggestions for"))
+                        .font(.subheadline.weight(.semibold))
+                    InsightBoardTabs(
+                        tabs: tabs.map { tab in (tab.id, tab.title, board.settings.filter { self.tab(of: $0) == tab.id && Self.needsAttention($0) }.count) },
+                        selected: selected,
+                        select: { setTab = $0 }
+                    )
+                }
                 .padding(.vertical, 2)
                 if let table = board.sets {
                     InsightBoardSetTableView(table: table, tab: selected)
@@ -174,6 +214,7 @@ struct InsightBoardSections: View {
             }
         } else {
             Section {
+                setup
                 checkRows(board.settings, showsSet: true)
             } header: {
                 Text(Self.text("The Settings Now"))

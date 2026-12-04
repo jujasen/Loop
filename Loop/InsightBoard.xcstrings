@@ -1288,6 +1288,17 @@
         }
       }
     },
+    "Suggestions for" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forslag for"
+          }
+        }
+      }
+    },
     "That is %1$@ U more than the food needs, which can take him about %2$@ lower." : {
       "extractionState" : "manual",
       "localizations" : {

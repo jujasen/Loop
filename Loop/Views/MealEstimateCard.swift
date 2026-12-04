@@ -23,6 +23,8 @@ struct MealEstimateCard: View {
     @ObservedObject var viewModel: CarbEntryViewModel
     /// Opens the favorite food editor with the answer filled in; nil where favorites can't be saved.
     var onSaveFavorite: (() -> Void)? = nil
+    /// True when the usual foods are above this card: it is then the way to log something else.
+    var asksForSomethingElse = false
 
     @FocusState private var isInputFocused: Bool
     @State private var showsBreakdown = false
@@ -37,7 +39,11 @@ struct MealEstimateCard: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
                 Image(systemName: "sparkles")
-                Text("ASK ABOUT CARBS", comment: "Section title for the meal estimate card on the carb entry screen")
+                if asksForSomethingElse {
+                    Text("SOMETHING ELSE? TYPE IT OR TAKE A PHOTO", comment: "Section title for the meal estimate card when the usual foods are above it")
+                } else {
+                    Text("ASK ABOUT CARBS", comment: "Section title for the meal estimate card on the carb entry screen")
+                }
             }
             .font(.footnote.weight(.semibold))
             .foregroundStyle(accentGradient)
@@ -103,7 +109,7 @@ struct MealEstimateCard: View {
             Group {
                 if viewModel.mealEstimate != nil {
                     Text("AI estimate — check the numbers before you continue.", comment: "Reminder under the meal estimate that the numbers must be reviewed")
-                } else {
+                } else if !asksForSomethingElse {
                     Text("Just type the food, ask a question or take a photo. The answer fills in the carbs below.", comment: "Explanation under the empty meal estimate card, which is above the carb entry")
                 }
             }
