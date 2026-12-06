@@ -318,6 +318,36 @@ final class InsightBoardTests: XCTestCase {
         XCTAssertFalse(assessment.isFresh(at: date(18, 17)))
     }
 
+    func testEveryChangeSaysWhichSettingAndWhichSet() throws {
+        var board = InsightBoardBuilder.build(input(weakEvenings(days: 10...17), now: date(18, 12), therapy: therapy(isf: 14))).board
+        let proposal = InsightChatProposal(setting: .carbRatio, set: "kindergarten", startHour: 13, endHour: 18, from: 20, to: 17, fromHigh: 0, toHigh: 0, why: "")
+        XCTAssertFalse(proposal.labelWithoutSet.contains("🏫"))
+        XCTAssertTrue(proposal.labelWithoutSet.contains("13–18"))
+        XCTAssertNotEqual(proposal.labelWithoutSet.prefix(2), "20")
+        XCTAssertEqual(InsightBoardSetTag(proposal: proposal, board: board), .kindergarten)
+
+        var both = proposal
+        both.set = "both"
+        board.sets = nil
+        XCTAssertNil(InsightBoardSetTag(proposal: both, board: board), "no tag when Loop has only one set")
+        board.sets = InsightBoard.SetTable(today: "🏫", rows: [])
+        XCTAssertEqual(InsightBoardSetTag(proposal: both, board: board), .both)
+
+        var range = proposal
+        range.setting = .correctionRange
+        XCTAssertEqual(InsightBoardSetTag(proposal: range, board: board), .both, "the correction range is the same in both sets")
+        var watch = proposal
+        watch.setting = .highWatchAllDay
+        XCTAssertNil(InsightBoardSetTag(proposal: watch, board: board), "the high watch is in no set")
+
+        XCTAssertEqual(InsightBoardSetTag(changeID: "carbRatio|home|11-14|20.000>17.000", board: board), .home)
+        XCTAssertEqual(InsightBoardSetTag(changeID: "safety-limit|70>75", board: board), .both)
+        XCTAssertNil(InsightBoardSetTag(changeID: "high-watch|0.3>0.4", board: board))
+        for check in board.settings where check.change != nil {
+            XCTAssertFalse(check.title.isEmpty)
+        }
+    }
+
     func testMealsGoBackAWeekAndTheDaysInRange() throws {
         let board = InsightBoardBuilder.build(input(weakEvenings(days: 10...17), now: date(18, 12), therapy: therapy(isf: 14))).board
         XCTAssertEqual(board.meals.count, 7)

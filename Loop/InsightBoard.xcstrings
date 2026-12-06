@@ -3553,6 +3553,50 @@
           }
         }
       }
+    },
+    "🏫 Kindergarten days" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "🏫 Barnehagedager"
+          }
+        }
+      }
+    },
+    "🏠 Home days" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "🏠 Hjemmedager"
+          }
+        }
+      }
+    },
+    "🏫🏠 Both sets" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "🏫🏠 Begge sett"
+          }
+        }
+      }
+    },
+    "%@ · today" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · i dag"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

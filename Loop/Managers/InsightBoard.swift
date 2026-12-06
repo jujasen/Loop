@@ -515,7 +515,12 @@ struct InsightChatProposal: Codable, Equatable, Hashable, Identifiable {
     }
 
     /// "Carb ratio 11–14 · 🏫: 10 → 9".
-    var label: String {
+    var label: String { describe(withSet: true) }
+
+    /// "Carb ratio 11–14: 10 → 9": the screen shows the set as its own tag beside it.
+    var labelWithoutSet: String { describe(withSet: false) }
+
+    private func describe(withSet: Bool) -> String {
         let name: String
         switch setting {
         case .carbRatio: name = Self.text("Carb ratio")
@@ -534,8 +539,8 @@ struct InsightChatProposal: Codable, Equatable, Hashable, Identifiable {
         if setting.isSchedule || setting == .correctionRange, !(startHour == 0 && endHour == 24) {
             where_.append(String(format: "%02d–%02d", startHour, endHour % 24))
         }
-        if set == "kindergarten" { where_.append("🏫") }
-        if set == "home" { where_.append("🏠") }
+        if withSet, set == "kindergarten" { where_.append("🏫") }
+        if withSet, set == "home" { where_.append("🏠") }
         let place = where_.isEmpty ? "" : " " + where_.joined(separator: " · ")
         let values: String
         switch setting {

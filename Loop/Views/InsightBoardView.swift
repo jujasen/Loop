@@ -119,9 +119,10 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
             }
         }
         .alert(item: $confirming) { change in
-            Alert(
-                title: Text(change.label),
-                message: Text(change.reason),
+            let item = ready.first { $0.change.id == change.id }
+            return Alert(
+                title: Text(item?.title ?? change.label),
+                message: Text([item?.set?.text, change.reason].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")),
                 primaryButton: .default(Text(Self.text("Turn On"))) { activate?(change) },
                 secondaryButton: .cancel()
             )
@@ -283,13 +284,20 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
         var id: String { change.id }
         var change: InsightBoard.Change
         var proposal: InsightChatProposal?
+        /// Which setting and the values: "Carb ratio 11–14: 20 → 17".
+        var title: String
+        /// Which set it changes, when Loop has two.
+        var set: InsightBoardSetTag?
     }
 
     private var ready: [Ready] {
         if let ai {
-            return ai.proposals.map { Ready(change: $0.asChange, proposal: $0) }
+            return ai.proposals.map { Ready(change: $0.asChange, proposal: $0, title: $0.labelWithoutSet, set: InsightBoardSetTag(proposal: $0, board: board)) }
         }
-        return board.settings.compactMap(\.change).filter { $0.state == .open }.map { Ready(change: $0, proposal: nil) }
+        return board.settings.compactMap { check in
+            guard let change = check.change, change.state == .open else { return nil }
+            return Ready(change: change, proposal: nil, title: "\(check.title): \(change.label)", set: InsightBoardSetTag(changeID: change.id, board: board))
+        }
     }
 
     @ViewBuilder
@@ -326,8 +334,8 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
         }
         .alert(item: $confirmingProposal) { proposal in
             Alert(
-                title: Text(proposal.label),
-                message: Text(proposal.why),
+                title: Text(proposal.labelWithoutSet),
+                message: Text([InsightBoardSetTag(proposal: proposal, board: board)?.text, proposal.why].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")),
                 primaryButton: .default(Text(Self.text("Turn On"))) { activateProposal?(proposal) },
                 secondaryButton: .cancel()
             )
@@ -337,7 +345,10 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
     private func readyRow(_ item: Ready) -> some View {
         let state = item.proposal.map(proposalProgress) ?? progress(item.change)
         return VStack(alignment: .leading, spacing: 6) {
-            Text(item.change.label)
+            if let set = item.set {
+                InsightBoardSetBadge(tag: set, today: board.sets?.today)
+            }
+            Text(item.title)
                 .font(.subheadline.weight(.semibold))
             if !item.change.reason.isEmpty {
                 Text(item.change.reason)
@@ -672,6 +683,87 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
 }
 
 /// A small bullet before a short line.
+/// Which of Loop's two sets a change is for, said in words so it is never a guess.
+enum InsightBoardSetTag: Equatable {
+    case kindergarten
+    case home
+    case both
+
+    /// The AI's or the chat's proposal. Only basal, carb ratio and ISF differ between the sets;
+    /// the correction range and the safety limit are one for every day, so both sets. The high
+    /// watch is not in a set at all.
+    init?(proposal: InsightChatProposal, board: InsightBoard) {
+        switch proposal.setting {
+        case .carbRatio, .insulinSensitivity, .basalRate: self.init(raw: proposal.set, board: board)
+        case .correctionRange, .suspendThreshold: self.init(raw: "both", board: board)
+        default: return nil
+        }
+    }
+
+    /// A change on the board: "carbRatio|kindergarten|11-14|20.000>17.000", or
+    /// "correction-range|…" and "safety-limit|…", which are the same every day.
+    init?(changeID: String, board: InsightBoard) {
+        let parts = changeID.split(separator: "|", omittingEmptySubsequences: false)
+        if parts.count == 4 {
+            self.init(raw: String(parts[1]), board: board)
+        } else if let first = parts.first, first == "correction-range" || first == "safety-limit" {
+            self.init(raw: "both", board: board)
+        } else {
+            return nil
+        }
+    }
+
+    private init?(raw: String, board: InsightBoard) {
+        switch raw {
+        case "kindergarten": self = .kindergarten
+        case "home": self = .home
+        case "both" where board.sets != nil: self = .both
+        default: return nil
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .kindergarten: return "🏫"
+        case .home: return "🏠"
+        case .both: return "🏫🏠"
+        }
+    }
+
+    var text: String {
+        switch self {
+        case .kindergarten: return String(localized: "🏫 Kindergarten days", table: "InsightBoard")
+        case .home: return String(localized: "🏠 Home days", table: "InsightBoard")
+        case .both: return String(localized: "🏫🏠 Both sets", table: "InsightBoard")
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .kindergarten: return .blue
+        case .home: return .orange
+        case .both: return .purple
+        }
+    }
+}
+
+/// A small tag over a change: "🏫 Kindergarten days · today".
+struct InsightBoardSetBadge: View {
+    let tag: InsightBoardSetTag
+    /// "🏫" or "🏠", the set in use today.
+    let today: String?
+
+    var body: some View {
+        let isToday = tag != .both && today == tag.symbol
+        Text(isToday ? String(format: String(localized: "%@ · today", table: "InsightBoard"), tag.text) : tag.text)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(tag.color)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(tag.color.opacity(0.14), in: Capsule())
+    }
+}
+
 struct InsightBoardBulletStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -1346,8 +1438,8 @@ struct InsightChatSection: View {
         }
         .alert(item: $confirming) { proposal in
             Alert(
-                title: Text(proposal.label),
-                message: Text(proposal.why),
+                title: Text(proposal.labelWithoutSet),
+                message: Text([InsightBoardSetTag(proposal: proposal, board: board)?.text, proposal.why].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")),
                 primaryButton: .default(Text(Self.text("Turn On"))) { activate?(proposal) },
                 secondaryButton: .cancel()
             )
@@ -1396,7 +1488,10 @@ struct InsightChatSection: View {
     private func proposalRow(_ proposal: InsightChatProposal) -> some View {
         let state = progress(proposal)
         VStack(alignment: .leading, spacing: 4) {
-            Text(proposal.label)
+            if let set = InsightBoardSetTag(proposal: proposal, board: board) {
+                InsightBoardSetBadge(tag: set, today: board.sets?.today)
+            }
+            Text(proposal.labelWithoutSet)
                 .font(.subheadline.weight(.semibold))
             if !proposal.why.isEmpty {
                 Text(proposal.why)
