@@ -517,6 +517,66 @@ final class EveningWatchTests: XCTestCase {
         let old = EveningWatchAction(kind: .suggestion, trigger: .high, date: at(21), glucose: 12.4, change15: 0, change30: 0, iob: 0.4, units: 0.5, scale: 1, state: .open)
         XCTAssertFalse(EveningWatchText.reason(old).isEmpty)
     }
+
+    // MARK: - Following the AI (6 December 2026)
+
+    private func decideWithAI(_ values: [Double], at now: Date, units: Double, age: TimeInterval = 300, settings: EveningWatchSettings? = nil, state: EveningWatchState = EveningWatchState(), carbs: [EveningWatch.Carbs] = [], iob: Double? = 0.3) -> (decision: EveningWatchDecision, action: EveningWatchAction?) {
+        var input = input(readings(values, until: now), carbs: carbs, iob: iob)
+        input.ai = EveningWatch.AIAdvice(id: "ai1", date: now.addingTimeInterval(-age), units: units, reason: "Gi 0,4 E korreksjon nå")
+        return EveningWatch.decide(state, input: input, settings: settings ?? self.settings(.suggest), now: now, calendar: calendar)
+    }
+
+    /// 10.5–11 for an hour and flat: under its high limit of 11 for half an hour, so its own rules wait.
+    private let flatHigh: [Double] = [10.6, 10.7, 10.6, 10.8, 10.7, 10.6, 10.7, 10.8, 10.7, 10.6, 10.7, 10.8, 10.7, 10.6, 10.7, 10.6, 10.7, 10.8, 10.7, 10.6, 10.7, 10.8, 10.7, 10.7]
+
+    func testTheAIsCorrectionIsWhatItSuggests() throws {
+        XCTAssertNil(decide(flatHigh, at: at(20, 30), settings: settings(.suggest)).action)
+        let result = decideWithAI(flatHigh, at: at(20, 30), units: 0.4)
+        let action = try XCTUnwrap(result.action)
+        XCTAssertEqual(action.units, 0.4, accuracy: 0.001)
+        XCTAssertEqual(action.basis, "ai")
+        XCTAssertEqual(action.kind, .suggestion)
+        XCTAssertTrue(action.id.hasPrefix("ai1-"))
+    }
+
+    func testInAutomaticTheAIsCorrectionIsGivenWithinItsLimits() throws {
+        let action = try XCTUnwrap(decideWithAI(flatHigh, at: at(20, 30), units: 2, settings: settings(.automatic)).action)
+        XCTAssertEqual(action.kind, .automatic)
+        XCTAssertEqual(action.givenFrom, "watch")
+        XCTAssertLessThanOrEqual(action.units, EveningWatch.Rule.maximumUnits)
+        // Its cap on insulin on board still holds.
+        XCTAssertEqual(decideWithAI(flatHigh, at: at(20, 30), units: 0.4, iob: 2).decision.kind, .highIOB)
+    }
+
+    func testTheAISayingWaitMeansNothingEvenWhenItsRulesWouldSuggest() {
+        XCTAssertNotNil(decide(high, at: at(20, 30), settings: settings(.suggest)).action)
+        XCTAssertEqual(decideWithAI(high, at: at(20, 30), units: 0).decision.kind, .aiSaysWait)
+    }
+
+    func testAnOldAssessmentOrFollowingOffUsesItsOwnRules() {
+        XCTAssertNil(decideWithAI(flatHigh, at: at(20, 30), units: 0.4, age: 45 * 60).action)
+        var off = settings(.suggest)
+        off.followsAI = false
+        XCTAssertNil(decideWithAI(flatHigh, at: at(20, 30), units: 0.4, settings: off).action)
+    }
+
+    func testOneAssessmentGivesOneActionAndNeverUnderItsFloor() throws {
+        let first = try XCTUnwrap(decideWithAI(flatHigh, at: at(20, 30), units: 0.4).action)
+        var state = EveningWatchState()
+        var given = first
+        given.state = .declined
+        state.actions = [given]
+        XCTAssertNil(decideWithAI(flatHigh, at: at(21, 30), units: 0.4, state: state).action)
+        let low = [Double](repeating: 8.0, count: 24)
+        XCTAssertEqual(decideWithAI(low, at: at(20, 30), units: 0.4).decision.kind, .belowLimit)
+    }
+
+    func testAMealHoldsTheAIsCorrectionBackOnlyHalfAnHour() {
+        let meal = [EveningWatch.Carbs(date: at(20, 10), grams: 30)]
+        XCTAssertEqual(decideWithAI(flatHigh, at: at(20, 30), units: 0.4, carbs: meal).decision.kind, .recentCarbs)
+        XCTAssertNotNil(decideWithAI(flatHigh, at: at(20, 45), units: 0.4, carbs: meal).action)
+    }
+
 }
 
 private enum Oct30 {

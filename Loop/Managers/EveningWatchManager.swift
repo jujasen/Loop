@@ -81,6 +81,7 @@ final class EveningWatchManager: ObservableObject {
             $0.state = .given
             $0.givenUnits = dose.units
             $0.closedAt = dose.date
+            $0.givenFrom = dose.source == .remote ? "loopFollow" : "loop"
         }
         removeNotification(open.id)
         refreshCard()
@@ -402,6 +403,7 @@ enum EveningWatchTreatment {
             "mealName": EveningWatchText.symbol + " " + EveningWatchText.name,
             "enteredBy": "Loop",
             "notes": EveningWatchText.suggestionTitle(action) + " " + EveningWatchText.reason(action),
+            "basis": action.basis ?? "rules",
         ]
     }
 
@@ -448,6 +450,9 @@ enum EveningWatchTreatment {
                 "state": action.state.rawValue,
             ]
             if let given = action.givenUnits { item["givenUnits"] = given }
+            if let from = action.givenFrom { item["givenFrom"] = from }
+            if let basis = action.basis { item["basis"] = basis }
+            if let reason = action.aiReason { item["aiReason"] = reason }
             if let iob = action.iob { item["iob"] = iob }
             if let change30 = action.change30 { item["change30"] = change30 }
             return item
@@ -536,6 +541,9 @@ enum EveningWatchText {
     }
 
     static func why(_ action: EveningWatchAction) -> String {
+        if action.basis == "ai", let reason = action.aiReason {
+            return String(format: NSLocalizedString("AI: %@", comment: "High watch: why, from the insight's AI (1: its reason)"), reason)
+        }
         var text: String
         switch action.trigger {
         case .rising:
@@ -612,6 +620,8 @@ enum EveningWatchText {
             return NSLocalizedString("Closed loop off or pump busy", comment: "Evening watch log")
         case .tooSmall:
             return NSLocalizedString("Dose under 0.1 U", comment: "Evening watch log")
+        case .aiSaysWait:
+            return NSLocalizedString("The AI says wait", comment: "High watch log: the insight's AI says no correction now")
         case .suggested:
             return String(format: NSLocalizedString("Suggested %@ U", comment: "Evening watch log (1: units)"), units(decision.value ?? 0))
         case .dosed:
@@ -673,5 +683,23 @@ extension UserDefaults {
     var eveningWatchUploads: EveningWatchUploads {
         get { data(forKey: EveningWatchKey.uploads.rawValue).flatMap { try? JSONDecoder().decode(EveningWatchUploads.self, from: $0) } ?? EveningWatchUploads() }
         set { set(try? JSONEncoder().encode(newValue), forKey: EveningWatchKey.uploads.rawValue) }
+    }
+}
+
+extension EveningWatchText {
+    /// "Given from LoopFollow", "Given in Loop", "Given by the high watch".
+    static func givenFrom(_ action: EveningWatchAction) -> String? {
+        switch action.givenFrom {
+        case "loopFollow": return NSLocalizedString("Given from LoopFollow", comment: "High watch: a suggestion given from LoopFollow")
+        case "loop": return NSLocalizedString("Given in Loop", comment: "High watch: a suggestion given on Walter's phone")
+        case "watch": return NSLocalizedString("Given by the high watch", comment: "High watch: a dose it gave by itself")
+        default: return nil
+        }
+    }
+
+    static func basis(_ action: EveningWatchAction) -> String {
+        action.basis == "ai"
+            ? NSLocalizedString("Suggested by the AI", comment: "High watch: the suggestion came from the insight's AI")
+            : NSLocalizedString("Suggested by the high watch", comment: "High watch: the suggestion came from its own rules")
     }
 }

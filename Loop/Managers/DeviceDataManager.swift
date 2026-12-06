@@ -819,7 +819,8 @@ final class DeviceDataManager {
             lowestForecast: loop.lowest,
             maximumBolus: settings.maximumBolus,
             canDose: canDose,
-            reducedInsulin: reducedInsulin
+            reducedInsulin: reducedInsulin,
+            ai: await MainActor.run { GlucoseInsightManager.shared.highWatchAdvice }
         )
     }
 

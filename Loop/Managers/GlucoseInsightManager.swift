@@ -148,6 +148,7 @@ final class GlucoseInsightManager: ObservableObject {
     func refresh() async {
         updateIfDue(force: true, manual: true)
         await running?.value
+        assessIfDue(manual: true)
     }
 
     /// The weeks' text was written before it was asked about the trend, or suggests a setting that
@@ -191,7 +192,7 @@ final class GlucoseInsightManager: ObservableObject {
     /// showing a suggestion that has been carried out.
     private func shareIfSettingsChanged() {
         guard !isUpdating, !suggestionsNow().isEmpty else { return }
-        uploader.upload(statusToShare(status), aiEnabled: aiEnabled, usage: defaults.aiUsage(on: Date()))
+        uploader.upload(statusToShare(status), aiEnabled: aiEnabled || AIChat.shared != nil, usage: defaults.aiUsage(on: Date()))
     }
 
     private func statusToShare(_ status: GlucoseInsightStatus) -> GlucoseInsightStatus {
@@ -213,7 +214,7 @@ final class GlucoseInsightManager: ObservableObject {
 
     /// Shares the sets with LoopFollow when they change (a new set in use, a choice, a change in a set).
     func shareDayProfiles() {
-        uploader.upload(statusToShare(status), aiEnabled: aiEnabled, usage: defaults.aiUsage(on: Date()))
+        uploader.upload(statusToShare(status), aiEnabled: aiEnabled || AIChat.shared != nil, usage: defaults.aiUsage(on: Date()))
     }
 
     /// LoopFollow asks for a fresh look by putting an «Insight Refresh» treatment in Nightscout.
@@ -230,7 +231,7 @@ final class GlucoseInsightManager: ObservableObject {
         updateIfDue(force: true, manual: true)
         // Even if nothing was due: LoopFollow waits for a newer upload.
         if !isUpdating {
-            uploader.upload(statusToShare(status), aiEnabled: aiEnabled, usage: defaults.aiUsage(on: now), force: true)
+            uploader.upload(statusToShare(status), aiEnabled: aiEnabled || AIChat.shared != nil, usage: defaults.aiUsage(on: now), force: true)
         }
     }
 
@@ -410,9 +411,8 @@ final class GlucoseInsightManager: ObservableObject {
             publish(status)
             // A long high (or repeated lows) has just begun to stand out: the AI looks at it now,
             // instead of at the next two-hourly text.
-            if !hadSpan, status.board?.now?.span != nil, aiEnabled {
-                updateIfDue(manual: true)
-            }
+            _ = hadSpan
+            assessIfDue()
             return
         }
         if isNew || now.timeIntervalSince(lastAssessmentShared ?? .distantPast) >= .minutes(30) {
@@ -484,7 +484,129 @@ final class GlucoseInsightManager: ObservableObject {
             check.change = change
             return check
         }
+        // The AI's one assessment, with what the family has said about its proposals, and the
+        // high watch as it is now, so LoopFollow shows and changes the same.
+        if var ai = latestAssessment {
+            ai.proposals = ai.proposals.map { proposal in
+                var proposal = proposal
+                proposal.decision = boardDecisions[proposal.topic].flatMap { $0.isActive(at: Date()) ? $0 : nil }
+                return proposal
+            }
+            board.ai = ai
+        }
+        board.highWatch = Self.highWatchSummary()
         return board
+    }
+
+    static func highWatchSummary() -> InsightBoard.HighWatch {
+        let watch = EveningWatchManager.shared
+        let open = watch.state.open
+        return InsightBoard.HighWatch(
+            mode: watch.settings.mode.rawValue,
+            allDay: watch.settings.allDay,
+            followsAI: watch.settings.followsAI,
+            start: watch.settings.start,
+            end: watch.settings.end,
+            openUnits: open?.units,
+            openFromAI: open.map { $0.basis == "ai" }
+        )
+    }
+
+    /// Changes the high watch from the insight in either app: "mode:suggest", "followsAI:on",
+    /// "allDay:off", comma-separated.
+    func changeWatch(_ text: String) {
+        var settings = EveningWatchManager.shared.settings
+        for part in text.split(separator: ",") {
+            let pair = part.split(separator: ":").map { String($0).trimmingCharacters(in: .whitespaces) }
+            guard pair.count == 2 else { continue }
+            switch pair[0] {
+            case "mode": settings.mode = EveningWatchSettings.Mode(rawValue: pair[1]) ?? settings.mode
+            case "followsAI": settings.followsAI = pair[1] == "on"
+            case "allDay": settings.allDay = pair[1] == "on"
+            default: break
+            }
+        }
+        EveningWatchManager.shared.update(settings)
+        shareDayProfiles()
+    }
+
+    // MARK: The AI's one assessment
+
+    private static let assessmentKey = "com.loopkit.Loop.insightAIAssessment"
+    private static let assessmentCountKey = "com.loopkit.Loop.insightAIAssessmentCount"
+    static let maximumAssessmentsPerDay = 48
+
+    /// The latest assessment by the AI, kept across launches.
+    private(set) var latestAssessment: InsightBoard.AIAssessment? {
+        get { defaults.data(forKey: Self.assessmentKey).flatMap { try? InsightBoard.decoder().decode(InsightBoard.AIAssessment.self, from: $0) } }
+        set { defaults.set(newValue.flatMap { try? InsightBoard.encoder().encode($0) }, forKey: Self.assessmentKey) }
+    }
+
+    private var assessing = false
+    private var lastAssessmentAttempt: Date?
+
+    /// What the high watch goes by: the fresh assessment's correction.
+    var highWatchAdvice: EveningWatch.AIAdvice? {
+        guard let ai = latestAssessment, Date().timeIntervalSince(ai.createdAt) <= EveningWatch.Rule.aiFresh else { return nil }
+        return EveningWatch.AIAdvice(id: ai.id, date: ai.createdAt, units: ai.correctionUnits, reason: ai.action)
+    }
+
+    /// Asks for a fresh assessment when something has happened or it is getting old: every half
+    /// hour by day, every 90 minutes at night, and at once (after ten minutes) for new food or a
+    /// dose, a low on its way, or a pull to refresh. At most 48 a day.
+    func assessIfDue(manual: Bool = false, now: Date = Date()) {
+        guard let chat = AIChat.shared, !assessing, let board = board(status.board), board.now != nil else { return }
+        let last = latestAssessment
+        let age = now.timeIntervalSince(last?.createdAt ?? .distantPast)
+        let sinceAttempt = now.timeIntervalSince(lastAssessmentAttempt ?? .distantPast)
+        guard sinceAttempt >= (manual ? .minutes(3) : .minutes(8)) else { return }
+        let hour = Calendar.current.component(.hour, from: now)
+        let night = hour < 6 || hour >= 22
+        var due = age >= (night ? .minutes(90) : .minutes(30))
+        if manual { due = true }
+        if age >= .minutes(10), let lastDate = last?.createdAt {
+            // Food or a dose by hand since: the markers on now are the last three hours of both.
+            let newTreatment = board.now.map { now in now.markers.contains { now.date.addingTimeInterval(TimeInterval($0.minutes * 60)) > lastDate } } ?? false
+            let lowSoon = (board.now?.mmol ?? 10) < 4.5
+            let spanNew = board.now?.span != nil && (last?.status ?? .good) == .good
+            if newTreatment || lowSoon || spanNew { due = true }
+        }
+        guard due else { return }
+        let day = Calendar.current.startOfDay(for: now).timeIntervalSince1970
+        var count = defaults.dictionary(forKey: Self.assessmentCountKey) as? [String: Int] ?? [:]
+        let key = String(Int(day))
+        guard (count[key] ?? 0) < Self.maximumAssessmentsPerDay else { return }
+        count = [key: (count[key] ?? 0) + 1]
+        defaults.set(count, forKey: Self.assessmentCountKey)
+
+        assessing = true
+        lastAssessmentAttempt = now
+        let decisions = board.settings.compactMap { check -> String? in
+            guard let change = check.change, let decision = change.decision, decision.isActive(at: now) else { return nil }
+            return "- \(check.title) \(change.label): \(decision.kind.rawValue)\(decision.comment.map { " («\($0)»)" } ?? "")"
+        } + (board.ai?.proposals ?? []).compactMap { proposal in
+            proposal.decision.flatMap { $0.isActive(at: now) ? "- \(proposal.label): \($0.kind.rawValue)\($0.comment.map { " («\($0)»)" } ?? "")" : nil }
+        }
+        Task {
+            defer { self.assessing = false }
+            do {
+                var assessment = try await InsightAIAssessor(chat: chat).assess(board: board, highWatch: board.highWatch, decisions: decisions, now: now)
+                // Only what Loop can carry out as it is now, and nothing held back or rejected.
+                var checked: [InsightChatProposal] = []
+                for proposal in assessment.proposals {
+                    if let decision = boardDecisions[proposal.topic], decision.isActive(at: Date()) { continue }
+                    if (try? await applyProposal(proposal, dryRun: true)) != nil { checked.append(proposal) }
+                }
+                assessment.proposals = checked
+                latestAssessment = assessment
+                log.default("Insight assessment: %{public}@, correction %{public}@ U, %d proposals", assessment.status.rawValue, String(assessment.correctionUnits), checked.count)
+                publish(self.status)
+                // The high watch looks at once, not at the next loop.
+                Task { await EveningWatchManager.shared.check() }
+            } catch {
+                log.error("Insight assessment failed: %{public}@", String(describing: error))
+            }
+        }
     }
 
     // MARK: The AI chat
@@ -567,7 +689,7 @@ final class GlucoseInsightManager: ObservableObject {
 
     /// Checks a proposal against the setting now and the limits of one step, then saves it the
     /// same way as the board's own changes (so it shows in the settings history and can be undone).
-    private func applyProposal(_ proposal: InsightChatProposal) async throws {
+    private func applyProposal(_ proposal: InsightChatProposal, dryRun: Bool = false) async throws {
         let mgdl = InsightBoardBuilder.mgdlPerMmol
         func withinStep(_ limit: Double, relative: Double? = nil) throws {
             let delta = abs(proposal.to - proposal.from)
@@ -602,7 +724,7 @@ final class GlucoseInsightManager: ObservableObject {
                     dayKind: set
                 )
                 switch state(of: suggestion) {
-                case .open?: try await activate(suggestion)
+                case .open?: if !dryRun { try await activate(suggestion) }
                 case .done?: continue
                 case .changed?: throw InsightChatProposalError.notCurrent
                 case nil: throw GlucoseInsightActivationError.noSchedule
@@ -624,12 +746,14 @@ final class GlucoseInsightManager: ObservableObject {
                 )
             }
             guard proposed.allSatisfy({ $0.min >= 4.4 * mgdl && $0.max <= 10 * mgdl }) else { throw InsightChatProposalError.tooBig }
+            if dryRun { return }
             try await applyCorrectionRange(proposed)
         case .suspendThreshold:
             guard let limit = settings().map({ TherapySnapshot($0) })?.suspendThreshold else { throw GlucoseInsightActivationError.noSchedule }
             guard abs(limit / mgdl - proposal.from) <= 0.15 else { throw InsightChatProposalError.notCurrent }
             try withinStep(0.6)
             guard (3.9 ... 6).contains(proposal.to) else { throw InsightChatProposalError.tooBig }
+            if dryRun { return }
             try await applySuspendThreshold(proposal.to * mgdl)
         case .highWatchHigh, .highWatchRising, .highWatchDose, .highWatchMaximumIOB, .highWatchMaximumPerEvening, .highWatchAllDay:
             let settings = EveningWatchManager.shared.settings
@@ -662,10 +786,11 @@ final class GlucoseInsightManager: ObservableObject {
             }
             guard abs(current - proposal.from) <= 0.051 else { throw InsightChatProposalError.notCurrent }
             guard proposed.clamped != settings else { throw GlucoseInsightActivationError.nothingToChange }
+            if dryRun { return }
             EveningWatchManager.shared.update(proposed)
             if proposal.setting == .highWatchDose { EveningWatchManager.shared.forgetLearnedDose() }
         }
-        log.default("Turned on chat proposal: %{public}@", proposal.id)
+        if !dryRun { log.default("Turned on chat proposal: %{public}@", proposal.id) }
     }
 
     // MARK: Held back and rejected
@@ -910,6 +1035,10 @@ final class GlucoseInsightManager: ObservableObject {
             }
         case .proposal:
             Task { await self.proposalFromLoopFollow(message) }
+        case .watch:
+            guard let text = message.text else { return }
+            log.default("High watch changed from LoopFollow: %{public}@", text)
+            changeWatch(text)
         case .day:
             Task {
                 switch message.text {
@@ -1029,7 +1158,7 @@ final class GlucoseInsightManager: ObservableObject {
             try? data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }
         // LoopFollow reads it from Nightscout, with the suggestions checked against the settings now.
-        uploader.upload(statusToShare(status), aiEnabled: aiEnabled, usage: defaults.aiUsage(on: Date()))
+        uploader.upload(statusToShare(status), aiEnabled: aiEnabled || AIChat.shared != nil, usage: defaults.aiUsage(on: Date()))
     }
 
 #if DEBUG
@@ -1191,7 +1320,7 @@ struct GlucoseInsightAttempts: Codable, Equatable {
         case .deep:
             deep += 1
             lastDeep = date
-        case .fast, .quick:
+        case .fast, .quick, .analysis:
             fast += 1
             lastFast = date
         }

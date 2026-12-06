@@ -30,6 +30,13 @@ struct InsightBoard: Codable, Equatable {
     /// Every setting, the high watch and the last weeks in plain text, for the AI chat in either
     /// app, so both talk from the same picture (since 6 December 2026).
     var context: String?
+    /// The AI's one assessment: what the screen, the suggestions and the high watch all go by
+    /// (Julia, 6 December 2026: "Det må være EN kontekst og EN sannhet").
+    var ai: AIAssessment?
+    /// The high watch's main settings, so either app can show and change them.
+    var highWatch: HighWatch?
+    /// Time in range 3.9–10 for each of the last 14 days, oldest first; nil without readings.
+    var dayRange: [Int?]?
 
     enum Tone: String, Codable {
         case good
@@ -193,12 +200,13 @@ struct InsightBoard: Codable, Equatable {
 
         static func topic(of id: String) -> String {
             let parts = id.split(separator: "|", omittingEmptySubsequences: false)
+            if parts.first == "chat" { return parts.prefix(4).joined(separator: "|") }
             return parts.count >= 4 ? parts.prefix(3).joined(separator: "|") : String(parts.first ?? "")
         }
     }
 
     /// What the family has said about a change instead of turning it on.
-    struct Decision: Codable, Equatable {
+    struct Decision: Codable, Equatable, Hashable {
         enum Kind: String, Codable {
             /// Not now: shown again after `until`.
             case held
@@ -350,6 +358,79 @@ extension InsightBoard {
     }
 }
 
+// MARK: - The AI's assessment
+
+extension InsightBoard {
+    /// Written by the AI (Opus) from everything Loop knows, checked by Loop, and shared as is.
+    /// Every line is short: the screen shows it without folding (Julia, 6 December 2026:
+    /// "Jeg skal IKKE ha en vegg av tekst").
+    struct AIAssessment: Codable, Equatable {
+        enum Status: String, Codable {
+            case good
+            case watch
+            case act
+        }
+
+        enum Verdict: String, Codable {
+            case good
+            case tooLittle
+            case tooMuch
+            case both
+            case ongoing
+        }
+
+        struct MealVerdict: Codable, Equatable {
+            /// "HH:mm", matching a meal on the board.
+            var time: String
+            var verdict: Verdict
+            var note: String
+        }
+
+        var id: String
+        var createdAt: Date
+        var model: String
+        var status: Status
+        /// "High after three meals, not coming down".
+        var headline: String
+        /// "10–12 for 4 hours after three meals."
+        var trend: String
+        /// Where he will be in two hours, by the AI.
+        var outlookMmol: Double?
+        /// "Give a 0.4 U correction now".
+        var action: String
+        var actionDetail: String
+        /// What it would give now; 0 for nothing. The high watch goes by this.
+        var correctionUnits: Double
+        /// At most three short reasons, behind «Why?».
+        var why: [String]
+        /// Changes ready to turn on, checked by Loop against the settings now.
+        var proposals: [InsightChatProposal]
+        var meals: [MealVerdict]
+        /// One line on the day.
+        var day: String?
+
+        /// Shown and followed while younger than this.
+        static let freshFor: TimeInterval = 45 * 60
+
+        func isFresh(at now: Date) -> Bool {
+            now.timeIntervalSince(createdAt) < Self.freshFor
+        }
+    }
+
+    struct HighWatch: Codable, Equatable {
+        /// "off", "suggest" or "automatic".
+        var mode: String
+        var allDay: Bool
+        var followsAI: Bool
+        /// Minutes after midnight.
+        var start: Int
+        var end: Int
+        /// An open suggestion: its units and whether the AI asked for it.
+        var openUnits: Double?
+        var openFromAI: Bool?
+    }
+}
+
 // MARK: - The AI chat
 
 /// One message in the conversation with the AI about him, from the insight in either app (Julia,
@@ -402,9 +483,19 @@ struct InsightChatProposal: Codable, Equatable, Hashable, Identifiable {
     var fromHigh: Double
     var toHigh: Double
     var why: String
+    /// Held back or rejected, as on the board (filled in by Loop for the AI's proposals).
+    var decision: InsightBoard.Decision? = nil
 
     var id: String {
         "chat|\(setting.rawValue)|\(set)|\(startHour)-\(endHour)|\(Self.number(from))>\(Self.number(to))|\(Self.number(toHigh))"
+    }
+
+    /// What it is about, without the values, for holding it back.
+    var topic: String { "chat|\(setting.rawValue)|\(set)|\(startHour)-\(endHour)" }
+
+    /// As a board change, so it can be held back or rejected the same way.
+    var asChange: InsightBoard.Change {
+        InsightBoard.Change(id: id, label: label, reason: why, state: .open, activatedAt: nil, canUndo: false, decision: decision)
     }
 
     static func number(_ value: Double) -> String {
@@ -441,7 +532,7 @@ struct InsightChatProposal: Codable, Equatable, Hashable, Identifiable {
         }
         var where_: [String] = []
         if setting.isSchedule || setting == .correctionRange, !(startHour == 0 && endHour == 24) {
-            where_.append(String(format: "%02d–%02d", startHour, endHour))
+            where_.append(String(format: "%02d–%02d", startHour, endHour % 24))
         }
         if set == "kindergarten" { where_.append("🏫") }
         if set == "home" { where_.append("🏠") }
@@ -480,10 +571,10 @@ enum InsightChat {
         }
         let age = Int(now.timeIntervalSince(board.computedAt) / 60)
         return """
-            Du er AI-en i innsikten til Walter, et lite barn med type 1-diabetes som bruker Loop (automatisk insulin, Omnipod DASH, Dexcom G7). Foreldrene skriver til deg på telefonen om situasjonen nå, om mønstre eller med spørsmål. Svar som en erfaren og oppegående diabetessykepleier som kjenner dataene hans godt.
+            Du er AI-en i innsikten til Walter, under to år, med type 1-diabetes og Loop (automatisk insulin, Omnipod DASH, Dexcom G7). Foreldrene skriver til deg på telefonen om situasjonen nå, om mønstre eller med spørsmål. Svar som en erfaren barnediabeteslege som kjenner dataene hans godt: praktisk og menneskelig. Snakk om Walter, maten og insulinen, ikke om at Loop bommer. Appens nåværende vurdering står under; vær enig med den med mindre du har en god grunn, og si da hvorfor.
 
             Regler:
-            - Svar konkret og kort: maks 150 ord, med tall fra dataene under. Nøytralt bokmål (for eksempel «listen», ikke «lista»). Ingen innledning, ingen forbehold, ingen generelle diabetesråd og ingen «snakk med diabetesteamet».
+            - Svar konkret og kort: maks 60 ord, korte setninger, gjerne 2–4 linjer som starter med «• ». Aldri en vegg av tekst. Bruk tall fra dataene under. Nøytralt bokmål (for eksempel «listen», ikke «lista»). Ingen innledning, ingen forbehold, ingen generelle diabetesråd og ingen «snakk med diabetesteamet».
             - Se på helheten: de siste timene, dagene og ukene, ikke bare akkurat nå. Har han ligget høyt i flere timer uten å gå ned, si hvorfor det kan være (insulinen virker svakt, poden, maten, Loop gir lite) og hva som bør gjøres.
             - Når innstillinger vurderes, vurder ALLE: karbofaktor, ISF, basal natt og dag, korreksjonsområde, før måltid-mål, sikkerhetsgrense, maks basal, maks bolus, insulinmodell, de to settene (barnehage og hjemme) og høyvaktens innstillinger (grenser, dose, tak og tidsrom). Si hvilke som er viktigst å endre, og hvorfor.
             - Når familien sier hva de ønsker (for eksempel «nærmere 6 enn 8–9»), finn hvilke innstillinger som får ham dit, og si hva det koster i flere lave. Et lite barn er svært følsomt for insulin; ta lave like alvorlig som høye.
@@ -494,6 +585,8 @@ enum InsightChat {
 
             BESLUTNINGER OM APPENS FORSLAG:
             \(decisions.isEmpty ? "Ingen." : decisions.joined(separator: "\n"))
+
+            APPENS VURDERING NÅ: \(board.ai.map { "\($0.headline). \($0.trend) Tiltak: \($0.action) (korreksjon \($0.correctionUnits) E)." } ?? "ingen ennå")
 
             DATA (regnet ut av Loop for \(age) min siden):
             \(board.context ?? "Loop har ikke delt de samlede dataene ennå; bruk det som står i appens kontroll av innstillingene.")
@@ -541,8 +634,17 @@ enum InsightChat {
         ] as [String: Any],
     ]
 
-    /// The model's JSON answer as a message; nil when it can't be read.
-    static func message(fromJSON text: String, now: Date) -> InsightChatMessage? {
+    /// The JSON object in a model's answer that may have text around it.
+    static func json(in text: String) -> Data? {
+        var json = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let start = json.firstIndex(of: "{"), let end = json.lastIndex(of: "}") {
+            json = String(json[start...end])
+        }
+        return json.data(using: .utf8)
+    }
+
+    /// The proposals in a model's JSON answer (the chat's or the assessment's), at most three.
+    static func proposals(fromJSON text: String) -> [InsightChatProposal] {
         struct Answer: Decodable {
             struct Proposal: Decodable {
                 var setting: String
@@ -556,16 +658,10 @@ enum InsightChat {
                 var why: String
             }
 
-            var answer: String
             var proposals: [Proposal]?
-            var remember: [String]?
         }
-        var json = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let start = json.firstIndex(of: "{"), let end = json.lastIndex(of: "}") {
-            json = String(json[start...end])
-        }
-        guard let data = json.data(using: .utf8), let answer = try? JSONDecoder().decode(Answer.self, from: data) else { return nil }
-        let proposals = (answer.proposals ?? []).prefix(3).compactMap { proposal -> InsightChatProposal? in
+        guard let data = json(in: text), let answer = try? JSONDecoder().decode(Answer.self, from: data) else { return [] }
+        return (answer.proposals ?? []).prefix(3).compactMap { proposal -> InsightChatProposal? in
             guard let setting = InsightChatProposal.Setting(rawValue: proposal.setting), proposal.from != proposal.to || (proposal.from_high ?? 0) != (proposal.to_high ?? 0) else { return nil }
             return InsightChatProposal(
                 setting: setting,
@@ -579,7 +675,16 @@ enum InsightChat {
                 why: proposal.why.trimmingCharacters(in: .whitespacesAndNewlines)
             )
         }
+    }
+
+    /// The model's JSON answer as a message; nil when it can't be read.
+    static func message(fromJSON text: String, now: Date) -> InsightChatMessage? {
+        struct Answer: Decodable {
+            var answer: String
+            var remember: [String]?
+        }
+        guard let data = json(in: text), let answer = try? JSONDecoder().decode(Answer.self, from: data) else { return nil }
         let remember = (answer.remember ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.prefix(2)
-        return InsightChatMessage(role: .assistant, text: answer.answer.trimmingCharacters(in: .whitespacesAndNewlines), proposals: Array(proposals), remember: Array(remember), date: now)
+        return InsightChatMessage(role: .assistant, text: answer.answer.trimmingCharacters(in: .whitespacesAndNewlines), proposals: proposals(fromJSON: text), remember: Array(remember), date: now)
     }
 }

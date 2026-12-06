@@ -300,5 +300,28 @@ final class InsightBoardTests: XCTestCase {
         XCTAssertTrue(system.contains("ALLE"))
         XCTAssertTrue(system.contains("HØYVAKT"))
     }
+
+    func testTheAssessmentIsReadShortAndItsProposalsKept() throws {
+        let content = """
+        {"status":"act","headline":"Høy etter tre måltider, går ikke ned i det hele tatt i ettermiddag","trend":"10–12 i 4 timer etter tre måltider.","outlook_mmol":11.2,"action":"Gi 0,4 E korreksjon nå","action_detail":"Insulinen henger etter maten.","correction_units":0.43,"why":["Tre måltider på rad","Lite insulin siden 14"],"proposals":[{"setting":"carb_ratio","set":"kindergarten","start_hour":13,"end_hour":18,"from":25,"to":21,"from_high":0,"to_high":0,"why":"Høy etter mellommåltid 9 av 14 dager"}],"meals":[{"time":"11:30","verdict":"tooLittle","note":"Pizza trengte mer"},{"time":"14:10","verdict":"nonsense","note":""}],"day":"Høy hele ettermiddagen."}
+        """
+        let completion = try JSONSerialization.data(withJSONObject: ["choices": [["message": ["content": content]]]])
+        let assessment = try InsightAIAssessor.parse(completion, model: "claude-opus-5-5", now: date(18, 16))
+        XCTAssertEqual(assessment.status, .act)
+        XCTAssertLessThanOrEqual(assessment.headline.split(separator: " ").count, 11)
+        XCTAssertEqual(assessment.correctionUnits, 0.4, accuracy: 0.001)
+        XCTAssertEqual(assessment.proposals.count, 1)
+        XCTAssertEqual(assessment.proposals.first?.topic, "chat|carb_ratio|kindergarten|13-18")
+        XCTAssertEqual(InsightBoard.Change.topic(of: assessment.proposals[0].id), assessment.proposals[0].topic)
+        XCTAssertEqual(assessment.meals.count, 1)
+        XCTAssertTrue(assessment.isFresh(at: date(18, 16, 30)))
+        XCTAssertFalse(assessment.isFresh(at: date(18, 17)))
+    }
+
+    func testMealsGoBackAWeekAndTheDaysInRange() throws {
+        let board = InsightBoardBuilder.build(input(weakEvenings(days: 10...17), now: date(18, 12), therapy: therapy(isf: 14))).board
+        XCTAssertEqual(board.meals.count, 7)
+        XCTAssertEqual(board.dayRange?.count, 14)
+    }
 }
 

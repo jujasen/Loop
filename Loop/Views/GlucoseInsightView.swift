@@ -46,11 +46,12 @@ struct GlucoseInsightView: View {
                         undo: { manager.undoBoardChange($0) },
                         decide: { manager.decide($0, $1) },
                         progress: { manager.boardProgress[$0.id] ?? .idle },
+                        activateProposal: { manager.activateChatProposal($0) },
+                        proposalProgress: { manager.chatProgress[$0.id] ?? .idle },
+                        changeWatch: { manager.changeWatch($0) },
+                        reviewWatch: EveningWatchManager.shared.state.open.map { open in { EveningWatchManager.requestReview(open.id) } },
                         setup: { DaySetSetup(manager: daySets, insight: manager) },
                         afterNow: {
-                            if aiEnabled, let text = status.ai {
-                                textSection(text)
-                            }
                             // Talk to the AI about now, a pattern or a wish (since 6 December 2026).
                             if manager.chatAvailable {
                                 InsightChatSection(

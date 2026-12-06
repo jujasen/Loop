@@ -51669,6 +51669,105 @@
           }
         }
       }
+    },
+    "AI: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI-en: %@"
+          }
+        }
+      }
+    },
+    "Given by the high watch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gitt av høyvakten"
+          }
+        }
+      }
+    },
+    "Given from LoopFollow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gitt fra LoopFollow"
+          }
+        }
+      }
+    },
+    "Given in Loop" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gitt i Loop"
+          }
+        }
+      }
+    },
+    "Suggested by the AI" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foreslått av AI-en"
+          }
+        }
+      }
+    },
+    "Suggested by the high watch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foreslått av høyvakten"
+          }
+        }
+      }
+    },
+    "The AI says wait" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI-en sier vent"
+          }
+        }
+      }
+    },
+    "Use the AI's Assessment" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bruk AI-ens vurdering"
+          }
+        }
+      }
+    },
+    "When the insight's AI says a correction is needed, the high watch suggests it, or gives it in Automatic. When the AI says wait, it waits. Every limit below still holds, and without a fresh assessment it uses its own rules. Can also be changed from LoopFollow." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Når AI-en i innsikten sier at det trengs en korreksjon, foreslår høyvakten den, eller gir den i Automatisk. Sier AI-en vent, venter den. Alle grensene under gjelder fortsatt, og uten en fersk vurdering bruker den sine egne regler. Kan også endres fra LoopFollow."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

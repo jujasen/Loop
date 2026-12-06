@@ -67,6 +67,11 @@ struct EveningWatchSettings: Codable, Equatable {
     var dosesPerEvening = 4
     /// Between two suggestions or doses. Julia's own corrections came 40–75 minutes apart.
     var minutesBetween = 45
+    /// Follows the insight's AI: when its assessment (under half an hour old) says a correction
+    /// is needed, that is the dose; when it says to wait, nothing. The mode still decides whether
+    /// it suggests or gives, and every rule and limit below still holds (Julia, 6 December 2026:
+    /// "høyvakten og ai innsikten jobber sammen og enes om vurderinger").
+    var followsAI = true
 
     static let risingRange = 8.0 ... 13.0
     static let highRange = 9.0 ... 16.0
@@ -100,7 +105,7 @@ struct EveningWatchSettings: Codable, Equatable {
 
     // Missing keys keep their defaults, so settings stored by an older build still load.
     private enum CodingKeys: String, CodingKey {
-        case mode, allDay, start, end, risingFrom, highFrom, lateFrom, startUnits, maximumIOB, maximumPerEvening, dosesPerEvening, minutesBetween
+        case mode, allDay, start, end, risingFrom, highFrom, lateFrom, startUnits, maximumIOB, maximumPerEvening, dosesPerEvening, minutesBetween, followsAI
     }
 
     init(from decoder: Decoder) throws {
@@ -118,6 +123,7 @@ struct EveningWatchSettings: Codable, Equatable {
         maximumPerEvening = try container.decodeIfPresent(Double.self, forKey: .maximumPerEvening) ?? defaults.maximumPerEvening
         dosesPerEvening = try container.decodeIfPresent(Int.self, forKey: .dosesPerEvening) ?? defaults.dosesPerEvening
         minutesBetween = try container.decodeIfPresent(Int.self, forKey: .minutesBetween) ?? defaults.minutesBetween
+        followsAI = try container.decodeIfPresent(Bool.self, forKey: .followsAI) ?? defaults.followsAI
     }
 }
 
@@ -176,6 +182,14 @@ struct EveningWatchAction: Codable, Equatable, Identifiable {
     var lastFoodOrBolus: Date? = nil
     /// The dose was made smaller because it is late.
     var late: Bool? = nil
+    /// "ai" when the insight's AI asked for it; nil for the watch's own rules.
+    var basis: String? = nil
+    /// The AI's reason, in a few words.
+    var aiReason: String? = nil
+    /// Who gave a suggestion: "loop" (this phone), "loopFollow" (a remote command), or "watch"
+    /// for a dose the watch gave itself (Julia, 6 December 2026: "tydelig om forslaget er gitt
+    /// fra loop eller loopfollow").
+    var givenFrom: String? = nil
 
     /// Whether it takes one of the evening's doses: a lapsed or failed one does not.
     var counts: Bool { state != .lapsed && state != .failed }
@@ -186,6 +200,8 @@ struct EveningWatchDecision: Codable, Equatable {
     enum Kind: String, Codable {
         case noFreshGlucose, missingReadings, jump, belowLimit, notRising, falling, recentLow, recentCarbs, recentBolus
         case recentAction, enoughTonight, noInsulinOnBoard, highIOB, forecastLow, reducedInsulin, cannotDose, tooSmall
+        /// The AI's assessment says no correction now.
+        case aiSaysWait
         case suggested, dosed, open, lapsed, stopped
     }
 
@@ -250,6 +266,18 @@ enum EveningWatch {
         var canDose: Bool
         /// An override that lowers insulin needs (activity) is on.
         var reducedInsulin: Bool
+        /// The insight AI's latest assessment, when it is fresh enough to follow.
+        var ai: AIAdvice? = nil
+    }
+
+    /// What the insight's AI says about a correction now.
+    struct AIAdvice: Equatable {
+        /// Identifies the assessment, so one assessment gives at most one action.
+        var id: String
+        var date: Date
+        /// 0 when it says no correction.
+        var units: Double
+        var reason: String
     }
 
     /// The fixed rules.
@@ -313,6 +341,10 @@ enum EveningWatch {
         static let capSpan: TimeInterval = 6 * 3600
         /// Around the clock the day's log starts here, when the late limits end.
         static let dayStart = 6 * 60
+        /// The AI's assessment is followed while it is younger than this.
+        static let aiFresh: TimeInterval = 30 * 60
+        /// It never gives under this, whatever the AI says.
+        static let aiFloor = 8.5
         /// A dose still marked as delivering after this is settled from the pump's record.
         static let deliveringFor: TimeInterval = 10 * 60
     }
@@ -389,13 +421,25 @@ enum EveningWatch {
         let late = isLate(now, settings: settings, calendar: calendar)
         let risingLimit = settings.risingFrom + (late ? Rule.lateRaise : 0)
         let highLimit = settings.highFrom + (late ? Rule.lateRaise : 0)
-        let rising = glucose >= risingLimit && change15 >= Rule.rise15 && change30 >= Rule.rise30 && glucose >= before5.mmol
+        var rising = glucose >= risingLimit && change15 >= Rule.rise15 && change30 >= Rule.rise30 && glucose >= before5.mmol
         let fast = glucose >= Rule.fastFrom + (late ? Rule.lateRaise : 0) && change15 >= Rule.fastRise15 && glucose >= before5.mmol
         let high = glucose >= highLimit && change15 >= Rule.highFalling15 && isHigh(input.glucose, latest: latest, limit: highLimit)
-        guard rising || fast || high else {
-            if glucose < min(risingLimit, highLimit) { return no(.belowLimit) }
+        // Following the AI: its fresh assessment decides whether a correction is due, in place of
+        // the limits. One assessment gives at most one action.
+        let advice = settings.followsAI ? input.ai.flatMap { now.timeIntervalSince($0.date) <= Rule.aiFresh ? $0 : nil } : nil
+        if let advice {
+            if advice.units < Rule.minimumUnits { return no(.aiSaysWait) }
+            if state.actions.contains(where: { $0.basis == "ai" && $0.aiReason != nil && $0.id.hasPrefix(advice.id) }) { return no(.aiSaysWait) }
+            if glucose < Rule.aiFloor { return no(.belowLimit) }
             if change15 < Rule.highFalling15 { return no(.falling, value: change15) }
-            return no(.notRising, value: change30)
+            // The AI has seen the food, so meals hold it back only as briefly as small ones.
+            rising = true
+        } else {
+            guard rising || fast || high else {
+                if glucose < min(risingLimit, highLimit) { return no(.belowLimit) }
+                if change15 < Rule.highFalling15 { return no(.falling, value: change15) }
+                return no(.notRising, value: change30)
+            }
         }
 
         if input.glucose.contains(where: { latest.date.timeIntervalSince($0.date) <= Rule.lowLookback && $0.mmol < Rule.lowFloor }) {
@@ -404,7 +448,7 @@ enum EveningWatch {
         let carbsWait = input.carbs
             .filter { $0.grams >= Rule.minimumCarbs && $0.date <= now.addingTimeInterval(Rule.carbAhead) }
             .filter { !(fast && $0.grams < Rule.smallCarbs && now.timeIntervalSince($0.date) >= Rule.fastAfter) }
-            .map { $0.date.addingTimeInterval(carbGap(grams: $0.grams)) }
+            .map { $0.date.addingTimeInterval(advice != nil ? Rule.smallCarbGap : carbGap(grams: $0.grams)) }
             .filter { $0 > now }
             .max()
         if let carbsWait {
@@ -430,14 +474,14 @@ enum EveningWatch {
         let automatic = givesItself(now, settings: settings, calendar: calendar)
         if automatic, !input.canDose { return no(.cannotDose) }
 
-        let scale = self.scale(glucose: glucose, late: late)
-        var units = (state.learnedUnits ?? settings.startUnits) * scale
+        let scale = advice != nil ? 1 : self.scale(glucose: glucose, late: late)
+        var units = advice.map { $0.units * (late ? Rule.lateScale : 1) } ?? (state.learnedUnits ?? settings.startUnits) * scale
         units = min(units, Rule.maximumUnits, settings.maximumPerEvening - unitsTonight)
         if let maximumBolus = input.maximumBolus, maximumBolus > 0 { units = min(units, maximumBolus) }
         units = ((units * 20) + 1e-9).rounded(.down) / 20
         guard units >= Rule.minimumUnits else { return no(.tooSmall, value: units) }
 
-        let action = EveningWatchAction(
+        var action = EveningWatchAction(
             kind: automatic ? .automatic : .suggestion,
             trigger: rising || fast ? .rising : .high,
             date: now,
@@ -454,6 +498,13 @@ enum EveningWatch {
                 + input.manualBoluses.filter { $0.units >= Rule.minimumBolus && $0.date <= now }.map(\.date)).max(),
             late: late
         )
+        if let advice {
+            action.id = advice.id + "-" + action.id
+            action.basis = "ai"
+            action.aiReason = advice.reason
+            action.trigger = high ? .high : .rising
+        }
+        if automatic { action.givenFrom = "watch" }
         return (EveningWatchDecision(date: latest.date, glucose: glucose, kind: automatic ? .dosed : .suggested, value: units), action)
     }
 

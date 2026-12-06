@@ -219,6 +219,8 @@ final class GlucoseInsightFeedbackInbox {
             case decide
             /// Turn on a change the AI chat proposed (`text`: the proposal as JSON, `target` its id).
             case proposal
+            /// Change the high watch (`text`: "mode:suggest", "followsAI:on", "allDay:off", comma-separated).
+            case watch
         }
 
         var id: String

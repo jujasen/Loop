@@ -341,3 +341,169 @@ struct InsightWriter {
         - learned: 0–2 varige fakta om Walter som du ser på minst tre dager og som ikke står i notes fra før, skrevet som et faktum (for eksempel «På barnehagedager er han ofte over 10 ved mellommåltidet kl. 14.»). Tom liste når ingenting er nytt.
         """
 }
+
+// MARK: - The one assessment
+
+/// The insight's one assessment, by the most capable model at high effort, from everything Loop
+/// knows (the board's context). The screen, the suggestions and the high watch all go by it
+/// (Julia, 6 December 2026: "Det må være EN kontekst og EN sannhet … Bruk opus 5.5 high til
+/// analyse og vurdering").
+struct InsightAIAssessor {
+    let chat: AIChat
+
+    static func input(board: InsightBoard, highWatch: InsightBoard.HighWatch?, decisions: [String], now: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "nb_NO")
+        formatter.dateFormat = "HH:mm"
+        var lines: [String] = []
+        lines.append(board.context ?? "")
+        if let highWatch {
+            lines.append("")
+            lines.append("HØYVAKTEN NÅ: modus \(highWatch.mode), \(highWatch.allDay ? "hele døgnet" : "bare i tidsrommet"), følger din vurdering: \(highWatch.followsAI ? "ja" : "nei").\(highWatch.openUnits.map { " Åpent forslag: \($0) E." } ?? "")")
+        }
+        let todays = board.meals.first?.meals ?? []
+        if !todays.isEmpty {
+            lines.append("")
+            lines.append("DAGENS MÅLTIDER (bruk disse klokkeslettene i meals):")
+            lines += todays.map { "- \(formatter.string(from: $0.date)) \($0.name): \($0.amounts). \($0.course)" }
+        }
+        lines.append("")
+        lines.append("BESLUTNINGER OM FORSLAG (ikke foreslå disse igjen):")
+        lines.append(decisions.isEmpty ? "Ingen." : decisions.joined(separator: "\n"))
+        return lines.joined(separator: "\n")
+    }
+
+    func assess(board: InsightBoard, highWatch: InsightBoard.HighWatch?, decisions: [String], now: Date) async throws -> InsightBoard.AIAssessment {
+        let body: [String: Any] = [
+            "reasoning_effort": "high",
+            "messages": [
+                ["role": "system", "content": Self.prompt],
+                ["role": "user", "content": Self.input(board: board, highWatch: highWatch, decisions: decisions, now: now)],
+            ],
+            "response_format": [
+                "type": "json_schema",
+                "json_schema": ["name": "insight_assessment", "strict": true, "schema": Self.schema] as [String: Any],
+            ] as [String: Any],
+        ]
+        let data = try await chat.send(body, timeout: 300, tier: .analysis)
+        let model = chat.models(for: .analysis).first ?? "claude-opus-5-5"
+        return try Self.parse(data, model: model, now: now)
+    }
+
+    /// At most `words` words, so a long answer can't make a wall of text.
+    static func short(_ text: String, words: Int) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = trimmed.split(separator: " ", omittingEmptySubsequences: true)
+        guard parts.count > words else { return trimmed }
+        return parts.prefix(words).joined(separator: " ") + " …"
+    }
+
+    static func parse(_ data: Data, model: String, now: Date) throws -> InsightBoard.AIAssessment {
+        struct Completion: Decodable {
+            struct Choice: Decodable {
+                struct Message: Decodable { var content: String? }
+                var message: Message
+            }
+            var choices: [Choice]
+        }
+        struct Answer: Decodable {
+            struct Meal: Decodable {
+                var time: String
+                var verdict: String
+                var note: String
+            }
+
+            var status: String
+            var headline: String
+            var trend: String
+            var outlook_mmol: Double
+            var action: String
+            var action_detail: String
+            var correction_units: Double
+            var why: [String]
+            var meals: [Meal]
+            var day: String
+        }
+        guard let content = (try? JSONDecoder().decode(Completion.self, from: data))?.choices.first?.message.content,
+              let json = InsightChat.json(in: content),
+              let answer = try? JSONDecoder().decode(Answer.self, from: json)
+        else {
+            throw AIDoseAdvisor.AdviceError.unreadableResponse
+        }
+        let proposals = InsightChat.proposals(fromJSON: content).map { proposal -> InsightChatProposal in
+            var proposal = proposal
+            proposal.why = short(proposal.why, words: 12)
+            return proposal
+        }
+        let units = max(0, min(EveningWatch.Rule.maximumUnits, answer.correction_units))
+        return InsightBoard.AIAssessment(
+            id: "ai\(Int(now.timeIntervalSince1970))",
+            createdAt: now,
+            model: model,
+            status: InsightBoard.AIAssessment.Status(rawValue: answer.status) ?? .watch,
+            headline: short(answer.headline, words: 10),
+            trend: short(answer.trend, words: 16),
+            outlookMmol: answer.outlook_mmol > 1 ? (answer.outlook_mmol * 10).rounded() / 10 : nil,
+            action: short(answer.action, words: 10),
+            actionDetail: short(answer.action_detail, words: 16),
+            correctionUnits: (units * 20).rounded(.down) / 20,
+            why: answer.why.prefix(3).map { short($0, words: 8) }.filter { !$0.isEmpty },
+            proposals: proposals,
+            meals: answer.meals.compactMap { meal in
+                InsightBoard.AIAssessment.Verdict(rawValue: meal.verdict).map { InsightBoard.AIAssessment.MealVerdict(time: meal.time, verdict: $0, note: short(meal.note, words: 7)) }
+            },
+            day: answer.day.isEmpty ? nil : short(answer.day, words: 14)
+        )
+    }
+
+    static var schema: [String: Any] {
+        let chat = InsightChat.schema["properties"] as? [String: Any] ?? [:]
+        return [
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["status", "headline", "trend", "outlook_mmol", "action", "action_detail", "correction_units", "why", "proposals", "meals", "day"],
+            "properties": [
+                "status": ["type": "string", "enum": ["good", "watch", "act"]] as [String: Any],
+                "headline": ["type": "string"],
+                "trend": ["type": "string"],
+                "outlook_mmol": ["type": "number"],
+                "action": ["type": "string"],
+                "action_detail": ["type": "string"],
+                "correction_units": ["type": "number"],
+                "why": ["type": "array", "items": ["type": "string"]] as [String: Any],
+                "proposals": chat["proposals"] ?? [:],
+                "meals": [
+                    "type": "array",
+                    "items": [
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["time", "verdict", "note"],
+                        "properties": [
+                            "time": ["type": "string"],
+                            "verdict": ["type": "string", "enum": ["good", "tooLittle", "tooMuch", "both", "ongoing"]] as [String: Any],
+                            "note": ["type": "string"],
+                        ] as [String: Any],
+                    ] as [String: Any],
+                ] as [String: Any],
+                "day": ["type": "string"],
+            ] as [String: Any],
+        ]
+    }
+
+    static let prompt = """
+        Du er en erfaren barnediabeteslege som følger Walter sammen med foreldrene. Han er under to år, har type 1-diabetes og bruker Loop (automatisk insulin) med Omnipod DASH og Dexcom G7. Du lager ÉN vurdering som hele appen viser, både på Walters telefon og på foreldrenes (LoopFollow), og som høyvakten følger. Foreldrene leser den mellom alt annet: kort, praktisk og menneskelig, som en lege som gir råd.
+
+        Du får alt Loop vet: innstillingene, høyvakten, blodsukkeret over dager og timer, måltider, insulin, appens målinger av hver innstilling og familiens fakta. Tallene er riktige; regn ikke om dem, og finn ikke på tall.
+
+        Regler:
+        - Se helheten: de siste timene og dagene, ikke bare akkurat nå. Har han ligget høyt i timer uten å gå ned, si hvorfor (maten, insulinen virker svakt, poden, for lite insulin) og hva som bør gjøres.
+        - Snakk om Walter, maten og insulinen, ikke om Loop. Skriv aldri at Loop bommer, tar feil eller har feil prognose; det vet foreldrene.
+        - Kort: headline maks 8 ord. trend maks 14 ord, om timene bak (for eksempel «10–12 i 4 timer etter tre måltider. Går ikke ned.»). action maks 8 ord, én konkret handling eller «Ingenting å gjøre nå». action_detail maks 14 ord, hvorfor. why: 0–3 grunner, maks 7 ord hver. day maks 12 ord om dagen så langt. Ingen innledning, ingen forbehold, ingen generelle råd, ingen «snakk med diabetesteamet».
+        - status: good (ingenting å gjøre), watch (følg med), act (gjør noe nå).
+        - outlook_mmol: ditt beste anslag for blodsukkeret om 2 timer.
+        - correction_units: den korreksjonen du ville gitt nå, i enheter, eller 0. Høyvakten bruker akkurat denne dosen (innenfor sine egne grenser). Han er liten og svært følsom for insulin: ta hensyn til aktivt insulin og mat om bord, og ta lave like alvorlig som høye. Aldri korreksjon under 8,5, når han faller, eller når mer insulin kan gi lavt. Står det korreksjon i action, skal correction_units være den samme dosen.
+        - proposals: 0–3 innstillingsendringer som er klare til å aktiveres, bare når mønsteret er sett på mange dager. Vurder alle innstillingene, også høyvaktens (for eksempel high_watch_all_day når han ofte er høy lenge utenfor tidsrommet). Ett forsiktig steg: karbofaktor og ISF maks 20 %, basal maks 20 % eller 0,1 E/t, korreksjonsområde og sikkerhetsgrense maks 0,5, høyvaktens grenser maks 1, dose maks 0,2 E. from er nøyaktig verdien som gjelder nå for de timene og det settet. set er "kindergarten", "home" eller "both" ("both" for 17–06 og når det bare er ett sett). start_hour og end_hour (0–24) for karbofaktor, ISF og basal, ellers 0 og 24. ISF i mmol/L per E. correction_range: from og to er nedre grense, from_high og to_high øvre; ellers er from_high og to_high 0. high_watch_all_day: 0 av, 1 på. why maks 10 ord, med antall dager (for eksempel «Høy etter mellommåltid 9 av 14 dager»). Foreslå aldri noe som står under BESLUTNINGER.
+        - meals: én dom per måltid i DAGENS MÅLTIDER, med samme klokkeslett: good, tooLittle (for lite insulin), tooMuch (for mye), both (lavt, så høyt) eller ongoing (for tidlig å si). note maks 6 ord.
+        - Nøytralt bokmål (for eksempel «listen», ikke «lista»).
+        """
+}

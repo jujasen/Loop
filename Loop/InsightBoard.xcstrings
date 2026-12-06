@@ -3278,6 +3278,281 @@
           }
         }
       }
+    },
+    "14 Days in Range" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "14 dager i målområdet"
+          }
+        }
+      }
+    },
+    "Change one thing at a time and give it three days." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endre én ting om gangen, og gi det tre dager."
+          }
+        }
+      }
+    },
+    "Do something" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gjør noe"
+          }
+        }
+      }
+    },
+    "Fine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bra"
+          }
+        }
+      }
+    },
+    "Gives itself" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gir selv"
+          }
+        }
+      }
+    },
+    "Held back or rejected: %d" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Holdt inne eller avvist: %d"
+          }
+        }
+      }
+    },
+    "It gives the correction without asking, within its limits: at most 0.8 U a dose and its limits for active insulin and per evening." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den gir korreksjonen uten å spørre, innenfor grensene sine: maks 0,8 E per dose, og grensene for aktivt insulin og per kveld."
+          }
+        }
+      }
+    },
+    "Keep an eye" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Følg med"
+          }
+        }
+      }
+    },
+    "Let the high watch give by itself?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La høyvakten gi selv?"
+          }
+        }
+      }
+    },
+    "Meals" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Måltider"
+          }
+        }
+      }
+    },
+    "No meals." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingen måltider."
+          }
+        }
+      }
+    },
+    "Nothing to change now." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingenting å endre nå."
+          }
+        }
+      }
+    },
+    "Now · assessed %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nå · vurdert %@"
+          }
+        }
+      }
+    },
+    "Ready to Change" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klar til å endres"
+          }
+        }
+      }
+    },
+    "Ready to Change · %d" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klar til å endres · %d"
+          }
+        }
+      }
+    },
+    "Sets and Kindergarten Days" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sett og barnehagedager"
+          }
+        }
+      }
+    },
+    "Suggest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foreslå"
+          }
+        }
+      }
+    },
+    "The high watch suggests %@ U · Review" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høyvakten foreslår %@ E · Se over"
+          }
+        }
+      }
+    },
+    "The high watch uses its own rules." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høyvakten bruker sine egne regler."
+          }
+        }
+      }
+    },
+    "Use the AI's assessment" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bruk AI-ens vurdering"
+          }
+        }
+      }
+    },
+    "When the AI says a correction is needed, the high watch suggests it, or gives it itself in «Gives itself». Its limits always hold." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Når AI-en sier at det trengs en korreksjon, foreslår høyvakten den, eller gir den selv i «Gir selv». Grensene til høyvakten gjelder alltid."
+          }
+        }
+      }
+    },
+    "Why?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hvorfor?"
+          }
+        }
+      }
+    },
+    "average %d %%" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "snitt %d %%"
+          }
+        }
+      }
+    },
+    "in 2 h about %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "om 2 t ca. %@"
+          }
+        }
+      }
+    },
+    "📈 High Watch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "📈 Høyvakt"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

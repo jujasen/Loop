@@ -19,6 +19,9 @@ struct EveningWatchCard: View {
             if let action = card.open {
                 Text(EveningWatchText.suggestionTitle(action))
                     .font(.headline)
+                Label(EveningWatchText.basis(action), systemImage: action.basis == "ai" ? "sparkles" : "chart.line.uptrend.xyaxis")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(action.basis == "ai" ? .purple : .secondary)
                 Text(EveningWatchText.reason(action))
                     .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)
@@ -50,7 +53,7 @@ struct EveningWatchCard: View {
                         Text(watching)
                             .font(.subheadline)
                         ForEach(card.tonight) { action in
-                            Text(verbatim: "\(EveningWatchText.time(action.date)) · \(EveningWatchText.state(action))")
+                            Text(verbatim: ["\(EveningWatchText.time(action.date)) · \(EveningWatchText.state(action))", EveningWatchText.givenFrom(action)].compactMap { $0 }.joined(separator: " · "))
                                 .font(.caption)
                                 .foregroundColor(action.state == .failed ? .orange : .secondary)
                         }
@@ -118,6 +121,18 @@ struct EveningWatchSettingsList: View {
                 }
             } footer: {
                 Text(modeFooter)
+            }
+
+            Section {
+                Toggle(isOn: $settings.followsAI) {
+                    Label {
+                        Text("Use the AI's Assessment", comment: "High watch: follow the insight AI's assessment")
+                    } icon: {
+                        Image(systemName: "sparkles")
+                    }
+                }
+            } footer: {
+                Text("When the insight's AI says a correction is needed, the high watch suggests it, or gives it in Automatic. When the AI says wait, it waits. Every limit below still holds, and without a fresh assessment it uses its own rules. Can also be changed from LoopFollow.", comment: "High watch: footer under follow the AI")
             }
 
             Section {
@@ -284,6 +299,11 @@ struct EveningWatchLogView: View {
                                 Text(action.date, style: .date) + Text(verbatim: " ") + Text(action.date, style: .time)
                                 Spacer()
                                 Text(EveningWatchText.state(action)).foregroundColor(.secondary)
+                            }
+                            if let from = EveningWatchText.givenFrom(action) {
+                                Text(from)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundColor(action.givenFrom == "loopFollow" ? .indigo : .secondary)
                             }
                             Text(verbatim: (action.kind == .automatic ? "⚙︎ " : "") + EveningWatchText.reason(action))
                                 .font(.caption)

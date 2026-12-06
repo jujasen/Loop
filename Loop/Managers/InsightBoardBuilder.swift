@@ -265,6 +265,7 @@ enum InsightBoardBuilder {
             sets: setTable(input, suggestions: suggestions)
         )
         board.context = context(input, board: board, glucose: glucose)
+        board.dayRange = dayRange(input, glucose: glucose)
         return InsightBoardResult(
             board: board,
             suggestions: suggestions.map { suggestion in
@@ -1989,14 +1990,30 @@ enum InsightBoardBuilder {
         func meals(from start: Date, to end: Date) -> [InsightBoard.Meal] {
             episodes.filter { $0.date >= start && $0.date < end && $0.carbsGrams >= 5 }.map { meal(for: $0, input: input, glucose: glucose, carbGroups: carbGroups) }
         }
+        // Today first, then back a week, for the arrows (Julia, 6 December 2026: "Seksjonen i går
+        // kan heller flyttes opp inn i samme seksjon som i dag med en pilknapp").
         var result: [InsightBoard.MealDay] = []
-        let todays = meals(from: today, to: now)
-        result.append(InsightBoard.MealDay(title: text("Today", "Insight board: heading of today's meals"), meals: todays, folded: false))
-        let yesterdays = meals(from: yesterday, to: today)
-        if !yesterdays.isEmpty {
-            result.append(InsightBoard.MealDay(title: text("Yesterday", "Insight board: heading of yesterday's meals"), meals: yesterdays, folded: !todays.isEmpty))
+        result.append(InsightBoard.MealDay(title: text("Today", "Insight board: heading of today's meals"), meals: meals(from: today, to: now), folded: false))
+        for back in 1...6 {
+            guard let start = calendar.date(byAdding: .day, value: -back, to: today), let end = calendar.date(byAdding: .day, value: 1, to: start) else { continue }
+            let title = back == 1 ? text("Yesterday", "Insight board: heading of yesterday's meals") : start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+            result.append(InsightBoard.MealDay(title: title, meals: meals(from: start, to: end), folded: true))
         }
+        _ = yesterday
         return result
+    }
+
+    /// Time in range for each of the last 14 days, oldest first, today last.
+    static func dayRange(_ input: InsightBoardInput, glucose: Glucose) -> [Int?] {
+        let calendar = input.calendar
+        let today = calendar.startOfDay(for: input.now)
+        return (0..<days).reversed().map { back in
+            guard let start = calendar.date(byAdding: .day, value: -back, to: today), let end = calendar.date(byAdding: .day, value: 1, to: start) else { return nil }
+            let readings = glucose.between(start, min(end, input.now))
+            guard readings.count >= 24 else { return nil }
+            let inRange = readings.filter { $0.mgdl >= 3.9 * mgdlPerMmol && $0.mgdl <= 10 * mgdlPerMmol }.count
+            return Int((Double(inRange) / Double(readings.count) * 100).rounded())
+        }
     }
 
     static func meal(for episode: InsightMealEpisode, input: InsightBoardInput, glucose: Glucose, carbGroups: [MealGroup]) -> InsightBoard.Meal {

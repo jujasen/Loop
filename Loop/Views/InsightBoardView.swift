@@ -32,19 +32,28 @@ extension InsightBoardSections where Setup == EmptyView, AfterNow == EmptyView {
     }
 }
 
+/// The insight as list sections, the same in Loop and LoopFollow. Since 6 December 2026 one AI
+/// assessment is what everything shows (Julia: "Det må være EN kontekst og EN sannhet"), and no
+/// section is a wall of text ("Den skal gi meg et KJAPT overblikk"): now, the changes ready to
+/// turn on, the meals day by day, the chat, the high watch and the 14 days at the bottom.
 struct InsightBoardSections<Setup: View, AfterNow: View>: View {
     let board: InsightBoard
-    /// Turns a change on; nil where this app can't.
+    /// Turns a board change on; nil where this app can't.
     var activate: ((InsightBoard.Change) -> Void)?
     var undo: ((InsightBoard.Change) -> Void)?
-    /// Holds a change back, or marks it as not useful or wrong; nil puts it back (Julia,
-    /// 6 December 2026: "må kunne holdes inne og markeres som ikke nyttig/feil vurdering").
+    /// Holds a change back, or marks it as not useful or wrong; nil puts it back.
     var decide: ((InsightBoard.Change, InsightBoard.Decision?) -> Void)?
     var progress: (InsightBoard.Change) -> InsightBoardChangeProgress = { _ in .idle }
-    /// Each app's own rows at the top of the settings: which set Loop uses and the
-    /// kindergarten days, so everything about the sets is in one place (Julia, 4 December 2026).
+    /// Turns on a change the AI proposed (its assessment's or the chat's).
+    var activateProposal: ((InsightChatProposal) -> Void)?
+    var proposalProgress: (InsightChatProposal) -> InsightBoardChangeProgress = { _ in .idle }
+    /// Changes the high watch: "mode:suggest", "followsAI:on".
+    var changeWatch: ((String) -> Void)?
+    /// Opens the high watch's open suggestion.
+    var reviewWatch: (() -> Void)?
+    /// Each app's rows about the sets and the kindergarten days, folded under the meals.
     let setup: Setup
-    /// Right under Now, such as the AI's points.
+    /// The chat, after the meals.
     let afterNow: AfterNow
 
     init(
@@ -53,6 +62,10 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
         undo: ((InsightBoard.Change) -> Void)? = nil,
         decide: ((InsightBoard.Change, InsightBoard.Decision?) -> Void)? = nil,
         progress: @escaping (InsightBoard.Change) -> InsightBoardChangeProgress = { _ in .idle },
+        activateProposal: ((InsightChatProposal) -> Void)? = nil,
+        proposalProgress: @escaping (InsightChatProposal) -> InsightBoardChangeProgress = { _ in .idle },
+        changeWatch: ((String) -> Void)? = nil,
+        reviewWatch: (() -> Void)? = nil,
         @ViewBuilder setup: () -> Setup,
         @ViewBuilder afterNow: () -> AfterNow
     ) {
@@ -61,35 +74,48 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
         self.undo = undo
         self.decide = decide
         self.progress = progress
+        self.activateProposal = activateProposal
+        self.proposalProgress = proposalProgress
+        self.changeWatch = changeWatch
+        self.reviewWatch = reviewWatch
         self.setup = setup()
         self.afterNow = afterNow()
     }
 
     @State private var confirming: InsightBoard.Change?
-    /// The change being marked as a wrong assessment, while the reason is typed.
+    @State private var confirmingProposal: InsightChatProposal?
     @State private var markingWrong: InsightBoard.Change?
     @State private var wrongReason = ""
-    @State private var showsFitting = false
-    /// The settings tab chosen; nil for the set of today.
-    @State private var setTab: String?
+    @State private var showsHeld = false
+    @State private var dayIndex = 0
+    @State private var expandedMeal: String?
+    @State private var showsWhy = false
+    @State private var showsSetup = false
+    /// What was just chosen here, until the board says the same.
+    @State private var watchMode: String?
+    @State private var watchFollowsAI: Bool?
+    @State private var confirmsAutomatic = false
 
     private static func text(_ key: String.LocalizationValue) -> String {
         String(localized: key, table: "InsightBoard")
     }
 
+    private var ai: InsightBoard.AIAssessment? {
+        board.ai.flatMap { $0.isFresh(at: Date()) ? $0 : nil }
+    }
+
     var body: some View {
         Group {
-            // Grouped: now, the settings with everything about the sets, then how it has gone.
-            if let now = board.now, Date().timeIntervalSince(now.date) < 20 * 60 {
-                nowSection(now)
-            }
+            nowSection
+            readySection
+            mealsSection
             afterNow
-            settingsSection
-            if let days = board.days {
-                daysSection(days)
+            if let watch = board.highWatch {
+                watchSection(watch)
             }
-            ForEach(board.meals) { day in
-                mealSection(day)
+            setupSection
+            if let range = board.dayRange, range.contains(where: { $0 != nil }) {
+                rangeSection(range)
             }
         }
         .alert(item: $confirming) { change in
@@ -121,268 +147,234 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
 
     // MARK: Now
 
-    private func nowSection(_ now: InsightBoard.Now) -> some View {
-        Section {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(now.headline)
-                        .font(.headline)
-                    Spacer()
-                    Text(InsightBoardFormat.mmol(now.mmol))
-                        .font(.title3.weight(.bold).monospacedDigit())
-                        .foregroundStyle(InsightBoardColor.tone(now.tone))
-                }
-                if let outlook = now.outlook {
-                    // Since 4 December 2026: no chart (Home has Loop's), and whole sentences.
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(outlook)
-                            .font(.title3.weight(.semibold))
-                        ForEach(now.explanation ?? [], id: \.self) { line in
-                            Text(line)
+    @ViewBuilder
+    private var nowSection: some View {
+        let now = board.now.flatMap { Date().timeIntervalSince($0.date) < 20 * 60 ? $0 : nil }
+        if ai != nil || now != nil {
+            Section {
+                VStack(alignment: .leading, spacing: 10) {
+                    // The number, where it is heading, and the hours behind.
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        if let now {
+                            Text(InsightBoardFormat.mmol(now.mmol))
+                                .font(.system(size: 40, weight: .bold).monospacedDigit())
+                                .foregroundStyle(Self.glucoseColor(now.mmol))
+                            Image(systemName: Self.arrow(now.change15))
+                                .font(.title2.weight(.semibold))
+                        }
+                        if let outlook = ai?.outlookMmol {
+                            Text(String(format: Self.text("in 2 h about %@"), InsightBoardFormat.mmol(outlook)))
+                                .foregroundStyle(.secondary)
+                        } else if let outlook = now?.outlook {
+                            Text(outlook).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        if let ai {
+                            InsightBoardPill(text: Self.statusText(ai.status), color: Self.statusColor(ai.status))
+                        }
+                    }
+                    if let now, now.past.count >= 3 {
+                        InsightBoardTrendChart(now: now)
+                            .frame(height: 64)
+                    }
+                    if let ai {
+                        Text(ai.headline)
+                            .font(.headline)
+                        Text(ai.trend)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else if let now {
+                        Text(now.span?.headline ?? now.headline)
+                            .font(.headline)
+                    }
+                    actionBox(title: ai?.action ?? now?.action ?? "", detail: ai?.actionDetail, tone: ai.map(Self.tone) ?? now?.actionTone ?? .neutral)
+                    if let watch = board.highWatch, let units = watch.openUnits, let reviewWatch {
+                        Button(action: reviewWatch) {
+                            Label(String(format: Self.text("The high watch suggests %@ U · Review"), units.formatted(.number.precision(.fractionLength(0...2)))), systemImage: watch.openFromAI == true ? "sparkles" : "chart.line.uptrend.xyaxis")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                    if let ai, !ai.why.isEmpty {
+                        DisclosureGroup(isExpanded: $showsWhy) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                ForEach(ai.why, id: \.self) { reason in
+                                    Label(reason, systemImage: "circle.fill")
+                                        .labelStyle(InsightBoardBulletStyle())
+                                        .font(.subheadline)
+                                }
+                            }
+                            .padding(.top, 4)
+                        } label: {
+                            Text(Self.text("Why?"))
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    if !now.drivers.isEmpty || now.balance != nil {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(Self.text("Why"))
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .textCase(.uppercase)
-                            ForEach(now.drivers) { driver in
-                                InsightBoardReasonRow(symbol: driver.symbol, symbolIsSystem: driver.symbolIsSystem, text: driver.text, tone: driver.tone)
-                            }
-                            if let balance = now.balance {
-                                InsightBoardReasonRow(symbol: "scalemass.fill", symbolIsSystem: true, text: balance.text, tone: balance.tone)
-                            }
-                        }
-                    }
+                }
+                .padding(.vertical, 4)
+            } header: {
+                if let ai {
+                    Text(String(format: Self.text("Now · assessed %@"), ai.createdAt.formatted(date: .omitted, time: .shortened)))
                 } else {
-                    // A board from an older Loop.
-                    InsightBoardNowChart(now: now)
-                        .frame(height: 130)
-                    Text(now.expectation)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    if !now.drivers.isEmpty {
-                        InsightBoardFlow(spacing: 6) {
-                            ForEach(now.drivers) { driver in
-                                InsightBoardChip(driver: driver)
-                            }
-                        }
-                    }
-                    if let balance = now.balance {
-                        InsightBoardBalanceView(balance: balance)
-                    }
+                    Text(Self.text("Now"))
                 }
-                if let span = now.span {
-                    // The hours behind now, as a whole (since 6 December 2026).
-                    VStack(alignment: .leading, spacing: 4) {
-                        Label {
-                            Text(span.headline)
-                                .font(.subheadline.weight(.semibold))
-                        } icon: {
-                            Image(systemName: "clock.arrow.circlepath")
-                                .foregroundStyle(InsightBoardColor.tone(span.tone))
-                        }
-                        ForEach(span.lines, id: \.self) { line in
-                            Text(line)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(InsightBoardColor.tone(span.tone).opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-                }
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "hand.point.right.fill")
-                        .foregroundStyle(InsightBoardColor.tone(now.actionTone == .neutral ? .good : now.actionTone))
-                    Text(now.action)
-                        .font(.subheadline.weight(.semibold))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(InsightBoardColor.tone(now.actionTone == .neutral ? .good : now.actionTone).opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
             }
-            .padding(.vertical, 4)
-        } header: {
-            Text(Self.text("Now") + " · " + now.date.formatted(date: .omitted, time: .shortened))
         }
     }
 
-    // MARK: Settings
-
-    /// "🏫", "🏠" or "both": which settings the tabs show.
-    private func tab(of check: InsightBoard.Check) -> String {
-        check.set ?? "both"
+    private func actionBox(title: String, detail: String?, tone: InsightBoard.Tone) -> some View {
+        let color = InsightBoardColor.tone(tone == .neutral ? .good : tone)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+            if let detail, !detail.isEmpty {
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
     }
 
-    private static func needsAttention(_ check: InsightBoard.Check) -> Bool {
-        // Held back or rejected: out of the way until it is due again.
-        if check.change?.decision?.isActive(at: Date()) == true { return false }
-        return ![.fits, .off, .unknown].contains(check.status)
+    static func tone(_ ai: InsightBoard.AIAssessment) -> InsightBoard.Tone {
+        switch ai.status {
+        case .good: return .good
+        case .watch: return .watch
+        case .act: return .bad
+        }
+    }
+
+    static func statusText(_ status: InsightBoard.AIAssessment.Status) -> String {
+        switch status {
+        case .good: return text("Fine")
+        case .watch: return text("Keep an eye")
+        case .act: return text("Do something")
+        }
+    }
+
+    static func statusColor(_ status: InsightBoard.AIAssessment.Status) -> Color {
+        switch status {
+        case .good: return .green
+        case .watch: return .orange
+        case .act: return .red
+        }
+    }
+
+    static func glucoseColor(_ mmol: Double) -> Color {
+        mmol < 3.9 ? .red : mmol > 10 ? .orange : .green
+    }
+
+    static func arrow(_ change15: Double?) -> String {
+        let change = change15 ?? 0
+        if change >= 1 { return "arrow.up" }
+        if change >= 0.4 { return "arrow.up.right" }
+        if change <= -1 { return "arrow.down" }
+        if change <= -0.4 { return "arrow.down.right" }
+        return "arrow.right"
+    }
+
+    // MARK: Ready to change
+
+    /// One row per change ready to turn on: the AI's, or the board's own without an assessment.
+    private struct Ready: Identifiable {
+        var id: String { change.id }
+        var change: InsightBoard.Change
+        var proposal: InsightChatProposal?
+    }
+
+    private var ready: [Ready] {
+        if let ai {
+            return ai.proposals.map { Ready(change: $0.asChange, proposal: $0) }
+        }
+        return board.settings.compactMap(\.change).filter { $0.state == .open }.map { Ready(change: $0, proposal: nil) }
     }
 
     @ViewBuilder
-    private var settingsSection: some View {
-        if board.splitByDayKind {
-            // Kindergarten, home and both, as tabs, with the two sets side by side over the
-            // suggestions (Julia, 4 December 2026: "Veldig rotete å ha alt i en liste nedover").
-            let selected = setTab ?? board.sets?.today ?? "🏫"
-            let tabs: [(id: String, title: String)] = [
-                ("🏫", Self.text("Kindergarten")),
-                ("🏠", Self.text("Home")),
-                ("both", Self.text("Both Sets")),
-            ]
-            let shown = board.settings.filter { tab(of: $0) == selected }
-            Section {
-                setup
-                // A heading, so these tabs aren't taken for the choice of set above them.
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(Self.text("Suggestions for"))
-                        .font(.subheadline.weight(.semibold))
-                    InsightBoardTabs(
-                        tabs: tabs.map { tab in (tab.id, tab.title, board.settings.filter { self.tab(of: $0) == tab.id && Self.needsAttention($0) }.count) },
-                        selected: selected,
-                        select: { setTab = $0 }
-                    )
-                }
-                .padding(.vertical, 2)
-                if let table = board.sets {
-                    InsightBoardSetTableView(table: table, tab: selected)
-                }
-                checkRows(shown, showsSet: false)
-            } header: {
-                Text(Self.text("The Settings Now"))
-            } footer: {
-                Text(selected == "both"
-                     ? Self.text("Both: what is the same every day, from 17:00 to 06:00, and the settings that are not in a set. Change one thing at a time and give it three days. Nothing changes until someone taps «Turn On».")
-                     : Self.text("From 06:00 to 17:00 each set has its own numbers. An arrow shows what a suggestion would change. Change one thing at a time and give it three days. Nothing changes until someone taps «Turn On»."))
-            }
-        } else {
-            Section {
-                setup
-                checkRows(board.settings, showsSet: true)
-            } header: {
-                Text(Self.text("The Settings Now"))
-            } footer: {
-                Text(Self.text("Change one thing at a time and give it three days. Nothing changes until someone taps «Turn on», and each change can be undone in the settings history."))
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func checkRows(_ checks: [InsightBoard.Check], showsSet: Bool) -> some View {
-        let attention = checks.filter(Self.needsAttention)
-        let quiet = checks.filter { !Self.needsAttention($0) }
-        if attention.isEmpty {
-            Label(Self.text("Every setting fits what the last weeks show."), systemImage: "checkmark.seal.fill")
-                .foregroundStyle(.green)
-                .font(.subheadline)
-        }
-        ForEach(attention) { check in
-            checkRow(check, showsSet: showsSet)
-        }
-        if !quiet.isEmpty {
-            DisclosureGroup(isExpanded: $showsFitting) {
-                ForEach(quiet) { check in
-                    checkRow(check, showsSet: showsSet)
-                }
-            } label: {
-                Text(String(format: Self.text("%d more settings: fit or too little data"), quiet.count))
+    private var readySection: some View {
+        let all = ready
+        let held = all.filter { $0.change.decision?.isActive(at: Date()) == true }
+        let open = all.filter { $0.change.decision?.isActive(at: Date()) != true }
+        Section {
+            if open.isEmpty {
+                Label(Self.text("Nothing to change now."), systemImage: "checkmark.seal")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
+            ForEach(open) { item in
+                readyRow(item)
+            }
+            if !held.isEmpty {
+                DisclosureGroup(isExpanded: $showsHeld) {
+                    ForEach(held) { item in
+                        if let decision = item.change.decision {
+                            decisionRow(item.change, decision)
+                        }
+                    }
+                } label: {
+                    Text(String(format: Self.text("Held back or rejected: %d"), held.count))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text(open.isEmpty ? Self.text("Ready to Change") : String(format: Self.text("Ready to Change · %d"), open.count))
+        } footer: {
+            Text(Self.text("Change one thing at a time and give it three days."))
+        }
+        .alert(item: $confirmingProposal) { proposal in
+            Alert(
+                title: Text(proposal.label),
+                message: Text(proposal.why),
+                primaryButton: .default(Text(Self.text("Turn On"))) { activateProposal?(proposal) },
+                secondaryButton: .cancel()
+            )
         }
     }
 
-    private func checkRow(_ check: InsightBoard.Check, showsSet: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                if showsSet, let set = check.set {
-                    Text(set)
+    private func readyRow(_ item: Ready) -> some View {
+        let state = item.proposal.map(proposalProgress) ?? progress(item.change)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(item.change.label)
+                .font(.subheadline.weight(.semibold))
+            if !item.change.reason.isEmpty {
+                Text(item.change.reason)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            HStack(spacing: 8) {
+                switch state {
+                case .working:
+                    ProgressView()
+                    Text(Self.text("Turning on…")).font(.caption)
+                case .sent:
+                    Label(Self.text("Sent to Loop"), systemImage: "paperplane.fill").font(.caption).foregroundStyle(.secondary)
+                case .done:
+                    Label(Self.text("Turned on"), systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green)
+                case let .failed(message):
+                    Text(message).font(.caption).foregroundStyle(.red)
+                case .idle:
+                    if (item.proposal != nil && activateProposal != nil) || (item.proposal == nil && activate != nil) {
+                        Button {
+                            if let proposal = item.proposal { confirmingProposal = proposal } else { confirming = item.change }
+                        } label: {
+                            Text(Self.text("Turn On"))
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(.accentColor)
+                    }
                 }
-                Text(check.title)
-                    .font(.subheadline.weight(.semibold))
-                Text(check.value)
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 4)
-                InsightBoardPill(text: check.statusText, color: InsightBoardColor.status(check.status))
-            }
-            if let detail = check.detail {
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let change = check.change {
-                changeRow(change)
+                Spacer(minLength: 0)
+                if decide != nil, state == .idle {
+                    decisionMenu(item.change)
+                }
             }
         }
         .padding(.vertical, 2)
-    }
-
-    @ViewBuilder
-    private func changeRow(_ change: InsightBoard.Change) -> some View {
-        let state = progress(change)
-        if let decision = change.decision, decision.isActive(at: Date()), change.state == .open {
-            decisionRow(change, decision)
-        } else {
-        HStack(spacing: 8) {
-            switch change.state {
-            case .open:
-                if case .working = state {
-                    ProgressView()
-                    Text(Self.text("Turning on…")).font(.caption)
-                } else if case .sent = state {
-                    Label(Self.text("Sent to Loop"), systemImage: "paperplane.fill").font(.caption).foregroundStyle(.secondary)
-                } else if activate != nil {
-                    Button {
-                        confirming = change
-                    } label: {
-                        Text(change.label + " · " + Self.text("Turn On"))
-                            .font(.caption.weight(.semibold))
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(.accentColor)
-                    .accessibilityHint(change.reason)
-                } else {
-                    Text(change.label).font(.caption.weight(.semibold))
-                }
-                if decide != nil, !isWorking(state) {
-                    decisionMenu(change)
-                }
-            case .done:
-                Label(Self.text("Turned on") + " " + change.label, systemImage: "checkmark.circle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.green)
-                if change.canUndo, let undo {
-                    Button(Self.text("Undo")) { undo(change) }
-                        .font(.caption)
-                        .buttonStyle(.borderless)
-                }
-            case .changed:
-                EmptyView()
-            }
-            Spacer(minLength: 0)
-        }
-        if case let .failed(message) = state {
-            Text(message)
-                .font(.caption)
-                .foregroundStyle(.red)
-        }
-        }
-    }
-
-    private func isWorking(_ state: InsightBoardChangeProgress) -> Bool {
-        if case .working = state { return true }
-        if case .sent = state { return true }
-        return false
     }
 
     /// Not now, not useful or wrong, instead of turning it on.
@@ -411,33 +403,24 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
         } label: {
             Label(Self.text("Hold back or reject"), systemImage: "ellipsis.circle")
                 .labelStyle(.iconOnly)
-                .font(.body)
-                .frame(minWidth: 36, minHeight: 32)
+                .font(.title3)
+                .frame(minWidth: 40, minHeight: 36)
         }
         .accessibilityLabel(Self.text("Hold back or reject"))
     }
 
-    /// A change held back or rejected: what was said, and a way to have it back.
     private func decisionRow(_ change: InsightBoard.Change, _ decision: InsightBoard.Decision) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
-                Image(systemName: decision.kind == .held ? "pause.circle.fill" : decision.kind == .wrong ? "xmark.octagon.fill" : "hand.thumbsdown.fill")
-                    .foregroundStyle(.secondary)
-                Text(Self.decisionText(change, decision))
+        HStack(spacing: 8) {
+            Image(systemName: decision.kind == .held ? "pause.circle.fill" : decision.kind == .wrong ? "xmark.octagon.fill" : "hand.thumbsdown.fill")
+                .foregroundStyle(.secondary)
+            Text(Self.decisionText(change, decision))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 4)
+            if decide != nil {
+                Button(Self.text("Show Again")) { decide?(change, nil) }
                     .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 4)
-                if decide != nil {
-                    Button(Self.text("Show Again")) { decide?(change, nil) }
-                        .font(.caption)
-                        .buttonStyle(.borderless)
-                }
-            }
-            if let comment = decision.comment {
-                Text(verbatim: "«\(comment)»")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(3)
+                    .buttonStyle(.borderless)
             }
         }
     }
@@ -454,114 +437,293 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
         }
     }
 
-    // MARK: Days
-
-    private func daysSection(_ days: InsightBoard.Days) -> some View {
-        Section {
-            VStack(alignment: .leading, spacing: 8) {
-                InsightBoardDaysGrid(days: days)
-                HStack(spacing: 10) {
-                    legend(.bad, Self.text("higher than Loop expected"))
-                    legend(.low, Self.text("lower"))
-                    legend(.good, Self.text("as expected"))
-                }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                Text(days.headline)
-                    .font(.subheadline)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.vertical, 4)
-        } header: {
-            Text(Self.text("Last 14 Days · Does Loop Miss?"))
-        }
-    }
-
-    private func legend(_ tone: InsightBoard.Tone, _ text: String) -> some View {
-        HStack(spacing: 3) {
-            RoundedRectangle(cornerRadius: 2).fill(InsightBoardColor.tone(tone)).frame(width: 9, height: 9)
-            Text(text)
-        }
-    }
-
-    // MARK: Meals
+    // MARK: Meals, day by day
 
     @ViewBuilder
-    private func mealSection(_ day: InsightBoard.MealDay) -> some View {
-        Section {
-            if day.meals.isEmpty {
-                Text(Self.text("No meals yet"))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            } else if day.folded {
-                DisclosureGroup {
-                    ForEach(day.meals) { mealRow($0) }
-                } label: {
-                    mealSummary(day.meals)
+    private var mealsSection: some View {
+        let days = board.meals
+        if !days.isEmpty {
+            let index = min(dayIndex, days.count - 1)
+            let day = days[index]
+            Section {
+                HStack {
+                    Button {
+                        dayIndex = min(index + 1, days.count - 1)
+                        expandedMeal = nil
+                    } label: {
+                        Image(systemName: "chevron.left").frame(width: 36, height: 30)
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(index >= days.count - 1)
+                    Spacer()
+                    Text(day.title)
+                        .font(.headline)
+                    Spacer()
+                    Button {
+                        dayIndex = max(index - 1, 0)
+                        expandedMeal = nil
+                    } label: {
+                        Image(systemName: "chevron.right").frame(width: 36, height: 30)
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(index == 0)
                 }
-            } else {
-                ForEach(day.meals) { mealRow($0) }
-            }
-        } header: {
-            Text(day.title)
-        }
-    }
-
-    /// "5 meals: 2 too much, 3 too little", in words.
-    private func mealSummary(_ meals: [InsightBoard.Meal]) -> some View {
-        var counts: [(text: String, count: Int, color: Color)] = []
-        for meal in meals {
-            if let index = counts.firstIndex(where: { $0.text == meal.outcomeText }) {
-                counts[index].count += 1
-            } else {
-                counts.append((meal.outcomeText, 1, InsightBoardColor.outcome(meal.outcome)))
-            }
-        }
-        return HStack(spacing: 6) {
-            Text(String(format: Self.text("%d meals"), meals.count) + ":")
-                .font(.subheadline)
-            ForEach(Array(counts.enumerated()), id: \.offset) { _, item in
-                Text("\(item.count) \(item.text.lowercased())")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(item.color)
-            }
-        }
-    }
-
-    private func mealRow(_ meal: InsightBoard.Meal) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text(meal.date.formatted(date: .omitted, time: .shortened))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(width: 42, alignment: .leading)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(meal.name)
-                    .font(.subheadline)
-                    .lineLimit(2)
-                Text(meal.amounts)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                if !meal.course.isEmpty {
-                    Text(meal.course)
-                        .font(.caption)
+                if index == 0, let line = ai?.day {
+                    Text(line)
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
-                if let why = meal.why, !why.isEmpty {
-                    Text(why)
-                        .font(.caption)
-                        .foregroundStyle(InsightBoardColor.outcome(meal.outcome))
-                        .fixedSize(horizontal: false, vertical: true)
+                if day.meals.isEmpty {
+                    Text(Self.text("No meals."))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
-            }
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 4) {
-                InsightBoardPill(text: meal.outcomeText, color: InsightBoardColor.outcome(meal.outcome))
-                InsightBoardSparkline(values: meal.curve)
-                    .frame(width: 56, height: 20)
+                ForEach(day.meals) { meal in
+                    mealRow(meal, today: index == 0)
+                }
+            } header: {
+                Text(Self.text("Meals"))
             }
         }
-        .padding(.vertical, 2)
+    }
+
+    private func mealRow(_ meal: InsightBoard.Meal, today: Bool) -> some View {
+        let time = Self.clock(meal.date)
+        let verdict = today ? ai?.meals.first { $0.time == time } : nil
+        let grams = (meal.amounts.components(separatedBy: " · ").first ?? meal.amounts)
+            .replacingOccurrences(of: " karbo", with: "").replacingOccurrences(of: " carbs", with: "")
+        let expanded = expandedMeal == meal.id
+        return Button {
+            expandedMeal = expanded ? nil : meal.id
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(time).monospacedDigit().foregroundStyle(.secondary)
+                    (Text(meal.name) + Text(verbatim: " · " + grams).foregroundColor(.secondary))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 4)
+                    Group {
+                        if let verdict {
+                            Text(Self.verdictText(verdict.verdict))
+                                .foregroundStyle(Self.verdictColor(verdict.verdict))
+                        } else {
+                            Text(Self.outcomeText(meal.outcome))
+                                .foregroundStyle(InsightBoardColor.outcome(meal.outcome))
+                        }
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .lineLimit(1)
+                    .fixedSize()
+                }
+                .font(.subheadline)
+                if expanded {
+                    Text([verdict?.note, meal.course].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    static func clock(_ date: Date) -> String {
+        let components = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", components.hour ?? 0, components.minute ?? 0)
+    }
+
+    static func verdictText(_ verdict: InsightBoard.AIAssessment.Verdict) -> String {
+        switch verdict {
+        case .good: return text("Good")
+        case .tooLittle: return text("Too little insulin")
+        case .tooMuch: return text("Too much insulin")
+        case .both: return text("Low, then high")
+        case .ongoing: return text("Ongoing")
+        }
+    }
+
+    static func verdictColor(_ verdict: InsightBoard.AIAssessment.Verdict) -> Color {
+        switch verdict {
+        case .good: return .green
+        case .tooLittle: return .orange
+        case .tooMuch: return .red
+        case .both: return .purple
+        case .ongoing: return .gray
+        }
+    }
+
+    static func outcomeText(_ outcome: InsightBoard.Meal.Outcome) -> String {
+        switch outcome {
+        case .hit: return text("Good")
+        case .tooLittle: return text("Too little insulin")
+        case .tooMuch: return text("Too much insulin")
+        case .both: return text("Low, then high")
+        case .ongoing: return text("Ongoing")
+        }
+    }
+
+    // MARK: The high watch
+
+    private func watchSection(_ watch: InsightBoard.HighWatch) -> some View {
+        let mode = watchMode ?? watch.mode
+        let follows = watchFollowsAI ?? watch.followsAI
+        return Section {
+            Picker(selection: Binding(get: { mode }, set: { new in
+                if new == "automatic" {
+                    confirmsAutomatic = true
+                } else {
+                    watchMode = new
+                    changeWatch?("mode:" + new)
+                }
+            })) {
+                Text(Self.text("Off")).tag("off")
+                Text(Self.text("Suggest")).tag("suggest")
+                Text(Self.text("Gives itself")).tag("automatic")
+            } label: {
+                EmptyView()
+            }
+            .pickerStyle(.segmented)
+            .disabled(changeWatch == nil)
+            Toggle(isOn: Binding(get: { follows }, set: { new in
+                watchFollowsAI = new
+                changeWatch?("followsAI:" + (new ? "on" : "off"))
+            })) {
+                Label(Self.text("Use the AI's assessment"), systemImage: "sparkles")
+            }
+            .disabled(changeWatch == nil)
+        } header: {
+            Text(Self.text("📈 High Watch"))
+        } footer: {
+            Text(follows
+                 ? Self.text("When the AI says a correction is needed, the high watch suggests it, or gives it itself in «Gives itself». Its limits always hold.")
+                 : Self.text("The high watch uses its own rules."))
+        }
+        .alert(Self.text("Let the high watch give by itself?"), isPresented: $confirmsAutomatic) {
+            Button(Self.text("Gives itself")) {
+                watchMode = "automatic"
+                changeWatch?("mode:automatic")
+            }
+            Button(Self.text("Cancel"), role: .cancel) {}
+        } message: {
+            Text(Self.text("It gives the correction without asking, within its limits: at most 0.8 U a dose and its limits for active insulin and per evening."))
+        }
+        .onChange(of: watch) { _, _ in
+            watchMode = nil
+            watchFollowsAI = nil
+        }
+    }
+
+    // MARK: Sets
+
+    @ViewBuilder
+    private var setupSection: some View {
+        if board.splitByDayKind || !(setup is EmptyView) {
+            Section {
+                DisclosureGroup(isExpanded: $showsSetup) {
+                    setup
+                    if let table = board.sets {
+                        InsightBoardSetTableView(table: table, tab: table.today ?? "🏫")
+                        InsightBoardSetTableView(table: table, tab: "both")
+                    }
+                } label: {
+                    Text(Self.text("Sets and Kindergarten Days"))
+                }
+            }
+        }
+    }
+
+    // MARK: 14 days
+
+    private func rangeSection(_ range: [Int?]) -> some View {
+        let values = range.compactMap { $0 }
+        let average = values.isEmpty ? 0 : values.reduce(0, +) / values.count
+        return Section {
+            HStack(spacing: 3) {
+                ForEach(Array(range.enumerated()), id: \.offset) { _, value in
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(Self.rangeColor(value))
+                        .frame(height: 26)
+                        .overlay {
+                            if let value {
+                                Text(verbatim: "\(value)")
+                                    .font(.system(size: 9).monospacedDigit())
+                                    .foregroundStyle(.primary.opacity(0.8))
+                                    .minimumScaleFactor(0.6)
+                            }
+                        }
+                }
+            }
+            .padding(.vertical, 2)
+        } header: {
+            HStack {
+                Text(Self.text("14 Days in Range"))
+                Spacer()
+                Text(String(format: Self.text("average %d %%"), average))
+            }
+        }
+    }
+
+    static func rangeColor(_ value: Int?) -> Color {
+        guard let value else { return Color.gray.opacity(0.15) }
+        if value >= 70 { return Color.green.opacity(0.45) }
+        if value >= 50 { return Color.orange.opacity(0.45) }
+        return Color.red.opacity(0.45)
+    }
+}
+
+/// A small bullet before a short line.
+struct InsightBoardBulletStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            configuration.icon
+                .font(.system(size: 5))
+                .foregroundStyle(.secondary)
+            configuration.title
+        }
+    }
+}
+
+/// The last three hours and Loop's line on, small, with dots for food and doses.
+struct InsightBoardTrendChart: View {
+    let now: InsightBoard.Now
+
+    var body: some View {
+        let values = now.past.map(\.mmol) + now.forecast.map(\.mmol)
+        let top = max(12, (values.max() ?? 10) + 1)
+        Chart {
+            RectangleMark(xStart: .value("from", -180), xEnd: .value("to", 120), yStart: .value("low", 3.9), yEnd: .value("high", 10))
+                .foregroundStyle(Color.green.opacity(0.1))
+            ForEach(Array(now.past.enumerated()), id: \.offset) { _, point in
+                LineMark(x: .value("minutes", point.minutes), y: .value("mmol", point.mmol), series: .value("line", "past"))
+                    .foregroundStyle(InsightBoardSectionsColor.line(point.mmol))
+                    .lineStyle(StrokeStyle(lineWidth: 2.5))
+            }
+            ForEach(Array(now.forecast.filter { $0.minutes <= 120 }.enumerated()), id: \.offset) { _, point in
+                LineMark(x: .value("minutes", point.minutes), y: .value("mmol", point.mmol), series: .value("line", "forecast"))
+                    .foregroundStyle(Color.secondary)
+                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+            }
+            ForEach(Array(now.markers.enumerated()), id: \.offset) { _, marker in
+                PointMark(x: .value("minutes", marker.minutes), y: .value("mmol", 1.5))
+                    .symbolSize(28)
+                    .foregroundStyle(marker.kind == .carbs ? Color.orange : Color.blue)
+            }
+        }
+        .chartXScale(domain: -180 ... 120)
+        .chartYScale(domain: 0 ... top)
+        .chartXAxis(.hidden)
+        .chartYAxis {
+            AxisMarks(position: .trailing, values: [4, 10]) { _ in
+                AxisGridLine()
+                AxisValueLabel()
+            }
+        }
+    }
+}
+
+enum InsightBoardSectionsColor {
+    static func line(_ mmol: Double) -> Color {
+        mmol < 3.9 ? .red : mmol > 10 ? .orange : .blue
     }
 }
 

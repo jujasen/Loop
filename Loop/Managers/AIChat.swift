@@ -25,12 +25,16 @@ struct AIChat {
         case fast
         /// The cheapest model, for frequent calls nobody waits on.
         case quick
+        /// The most capable model, for the insight's one assessment (Julia, 6 December 2026:
+        /// "Bruk opus 5.5 high til analyse og vurdering").
+        case analysis
 
         /// Newest first. A model the key can't reach, or that does not exist yet, is skipped.
         var modelCandidates: [String] {
             switch self {
             case .deep, .fast: return ["claude-sonnet-5-5", "claude-sonnet-5"]
             case .quick: return ["claude-haiku-5-5"]
+            case .analysis: return ["claude-opus-5-5", "claude-sonnet-5-5"]
             }
         }
 
@@ -44,6 +48,7 @@ struct AIChat {
             switch self {
             case .deep, .fast: return (2, 0.2, 10)
             case .quick: return (0.1, 0.01, 0.5)
+            case .analysis: return (4, 0.2, 20)
             }
         }
     }
