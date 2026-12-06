@@ -2079,6 +2079,1205 @@
           }
         }
       }
+    },
+    "%1$@ held back until %2$@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ holdt inne til %2$@"
+          }
+        }
+      }
+    },
+    "%1$@ × the highest basal rate (%2$@ U/h)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ × den høyeste basalen (%2$@ E/t)"
+          }
+        }
+      }
+    },
+    "%1$@ × the highest basal rate. Usually 3–4 ×, about %2$@ U/h." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ × den høyeste basalen. Vanlig er 3–4 ×, ca. %2$@ E/t."
+          }
+        }
+      }
+    },
+    "%1$@ → %2$@ U an evening" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ → %2$@ E per kveld"
+          }
+        }
+      }
+    },
+    "%1$d h %2$d min" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$d t %2$d min"
+          }
+        }
+      }
+    },
+    "%@ U" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ E"
+          }
+        }
+      }
+    },
+    "%@ U by hand has not brought him down." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ E gitt for hånd har ikke fått ham ned."
+          }
+        }
+      }
+    },
+    "%@ U given by hand in these six hours." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ E gitt for hånd de siste seks timene."
+          }
+        }
+      }
+    },
+    "%@ marked as a wrong assessment" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ markert som feil vurdering"
+          }
+        }
+      }
+    },
+    "%@ marked as not useful" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ markert som ikke nyttig"
+          }
+        }
+      }
+    },
+    "%d corrections without food in two weeks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d korreksjoner uten mat på to uker"
+          }
+        }
+      }
+    },
+    "%d min" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d min"
+          }
+        }
+      }
+    },
+    "Active insulin now: %@ U." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktivt insulin nå: %@ E."
+          }
+        }
+      }
+    },
+    "After 1 h he has come down %1$d %% of what Loop expects, after 2 h %2$d %%." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Etter 1 t har han kommet ned %1$d %% av det Loop venter, etter 2 t %2$d %%."
+          }
+        }
+      }
+    },
+    "An hour on he has been about %@ higher than Loop counted on: the insulin does less than Loop expects right now." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En time senere har han ligget ca. %@ høyere enn Loop regnet med: insulinen gjør mindre enn Loop venter akkurat nå."
+          }
+        }
+      }
+    },
+    "Around the clock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hele døgnet"
+          }
+        }
+      }
+    },
+    "Ask about now, a pattern or what you want to change. The AI sees every setting, the high watch and the last weeks." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spør om situasjonen nå, et mønster eller det du vil endre. AI-en ser alle innstillingene, høyvakten og de siste ukene."
+          }
+        }
+      }
+    },
+    "Ask the AI" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spør AI-en"
+          }
+        }
+      }
+    },
+    "Basal by day 06–21" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Basal dag 06–21"
+          }
+        }
+      }
+    },
+    "Can be lower" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kan senkes"
+          }
+        }
+      }
+    },
+    "Cancel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avbryt"
+          }
+        }
+      }
+    },
+    "Check the pod if the next correction does not bite either." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sjekk poden hvis neste korreksjon heller ikke biter."
+          }
+        }
+      }
+    },
+    "Closed loop" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lukket loop"
+          }
+        }
+      }
+    },
+    "Faster than set" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raskere enn innstilt"
+          }
+        }
+      }
+    },
+    "Few quiet hours without food in the daytime" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Få rolige timer uten mat på dagtid"
+          }
+        }
+      }
+    },
+    "Go through all the settings: what should we change first?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gå gjennom alle innstillingene: hva bør vi endre først?"
+          }
+        }
+      }
+    },
+    "He has eaten %1$@ g since %2$@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Han har spist %1$@ g siden %2$@."
+          }
+        }
+      }
+    },
+    "He is at 8–10 %1$d %% of the time and under 3.9 only %2$d %%, so Loop can aim a little lower. One step of 0.3 at a time, then three days." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Han ligger på 8–10 %1$d %% av tiden og under 3,9 bare %2$d %%, så Loop kan sikte litt lavere. Ett steg på 0,3 om gangen, så tre dager."
+          }
+        }
+      }
+    },
+    "He is at 8–9 too often. I want him nearer 6." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Han ligger for ofte på 8–9. Jeg vil ha ham nærmere 6."
+          }
+        }
+      }
+    },
+    "He is on his way down. Keep an eye on it; more insulin now may take him low later." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Han er på vei ned. Følg med; mer insulin nå kan gi lavt senere."
+          }
+        }
+      }
+    },
+    "He needs less insulin than set today. Consider a higher temporary target for the rest of the day, and smaller corrections." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Han trenger mindre insulin enn innstilt i dag. Vurder et høyere midlertidig mål resten av dagen, og mindre korreksjoner."
+          }
+        }
+      }
+    },
+    "He was over %1$@ for 2 hours or more outside its hours on %2$d of the last %3$d days. Around the clock it only suggests outside its hours; it never doses there by itself." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Han var over %1$@ i 2 timer eller mer utenfor tidsrommet %2$d av de siste %3$d dagene. Hele døgnet betyr at den bare foreslår utenfor tidsrommet; der gir den aldri selv."
+          }
+        }
+      }
+    },
+    "Held back while high: %1$d evenings by active insulin, %2$d by the evening's total (3 evenings)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Holdt tilbake mens han var høy: %1$d kvelder av aktivt insulin, %2$d av kveldens maks (3 kvelder)"
+          }
+        }
+      }
+    },
+    "High" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høy"
+          }
+        }
+      }
+    },
+    "High for %@ and not coming down" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høy i %@ og går ikke ned"
+          }
+        }
+      }
+    },
+    "High for %@, now on its way down" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høy i %@, nå på vei ned"
+          }
+        }
+      }
+    },
+    "High watch around the clock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høyvakt hele døgnet"
+          }
+        }
+      }
+    },
+    "High watch: dose at 12" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høyvakt: dose ved 12"
+          }
+        }
+      }
+    },
+    "High watch: high from" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høyvakt: høy fra"
+          }
+        }
+      }
+    },
+    "High watch: max active insulin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høyvakt: maks aktivt insulin"
+          }
+        }
+      }
+    },
+    "High watch: max per evening" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høyvakt: maks per kveld"
+          }
+        }
+      }
+    },
+    "High watch: rising from" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høyvakt: stigende fra"
+          }
+        }
+      }
+    },
+    "Hold Back" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold inne"
+          }
+        }
+      }
+    },
+    "Hold back or reject" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold inne eller avvis"
+          }
+        }
+      }
+    },
+    "Holds back" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Holder tilbake"
+          }
+        }
+      }
+    },
+    "Insulin model" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insulinmodell"
+          }
+        }
+      }
+    },
+    "It had given all it may on %1$d of the last 3 evenings while he stayed over %2$@. No lows after its doses." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den hadde gitt alt den kan %1$d av de siste 3 kveldene mens han ble liggende over %2$@. Ingen lave etter dosene."
+          }
+        }
+      }
+    },
+    "It held back on %1$d of the last 3 evenings because %2$@ U was already active, while he stayed over %3$@. No lows after its doses." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den holdt tilbake %1$d av de siste 3 kveldene fordi %2$@ E allerede var aktivt, mens han ble liggende over %3$@. Ingen lave etter dosene."
+          }
+        }
+      }
+    },
+    "It is hidden for two weeks, and the AI is told what you write so it does not suggest the same again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forslaget skjules i to uker, og AI-en får vite det du skriver, så den ikke foreslår det samme igjen."
+          }
+        }
+      }
+    },
+    "It saw him over 10.5 on %1$d of the last 3 evenings and did nothing, because he was under %2$@. No lows after its doses." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den så ham over 10,5 %1$d av de siste 3 kveldene uten å gjøre noe, fordi han var under %2$@. Ingen lave etter dosene."
+          }
+        }
+      }
+    },
+    "Largest bolus in two weeks: %@ U" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Største bolus på to uker: %@ E"
+          }
+        }
+      }
+    },
+    "Left him alone over 10.5 on %d of the last 3 evenings because he was under its limits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lot ham være over 10,5 %d av de siste 3 kveldene fordi han var under grensene"
+          }
+        }
+      }
+    },
+    "Loop does not dose by itself now." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop doserer ikke selv nå."
+          }
+        }
+      }
+    },
+    "Loop recommends %@ U more." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop anbefaler %@ E til."
+          }
+        }
+      }
+    },
+    "Low %d times in six hours" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lav %d ganger på seks timer"
+          }
+        }
+      }
+    },
+    "Low at %1$@, lowest %2$@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lav kl. %1$@, lavest %2$@."
+          }
+        }
+      }
+    },
+    "Mark as Wrong" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marker som feil"
+          }
+        }
+      }
+    },
+    "Maximum basal rate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maks basal"
+          }
+        }
+      }
+    },
+    "Maximum bolus" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maks bolus"
+          }
+        }
+      }
+    },
+    "Median %1$@ · %2$d %% of the time at 8–10 · %3$d %% under 3.9" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Median %1$@ · %2$d %% av tiden på 8–10 · %3$d %% under 3,9"
+          }
+        }
+      }
+    },
+    "New Conversation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ny samtale"
+          }
+        }
+      }
+    },
+    "New pod at %@: a new cannula sometimes takes a while to work." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ny pod kl. %@: en ny kanyle bruker av og til litt tid før den virker."
+          }
+        }
+      }
+    },
+    "No correction has been given, and Loop recommends nothing because of the insulin already active. Check again in 30 minutes; if he is still not coming down, give a small correction." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingen korreksjon er gitt, og Loop anbefaler ingenting på grunn av insulinet som allerede er aktivt. Sjekk igjen om 30 minutter; går han fortsatt ikke ned, gi en liten korreksjon."
+          }
+        }
+      }
+    },
+    "No correction has been given. Loop recommends %@ U now; consider giving it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingen korreksjon er gitt. Loop anbefaler %@ E nå; vurder å gi den."
+          }
+        }
+      }
+    },
+    "No insulin has been given by hand since then; Loop has given %@ U." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siden da er det ikke gitt insulin for hånd; Loop har gitt %@ E."
+          }
+        }
+      }
+    },
+    "Not Useful" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikke nyttig"
+          }
+        }
+      }
+    },
+    "Only %1$@ × the highest basal rate: in a long high Loop can't give much more. Usually 3–4 ×, about %2$@ U/h." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bare %1$@ × den høyeste basalen: når han er høy lenge, kan Loop ikke gi stort mer. Vanlig er 3–4 ×, ca. %2$@ E/t."
+          }
+        }
+      }
+    },
+    "Over %1$@ for 2 h or more outside its hours, not after food: %2$d of %3$d days" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Over %1$@ i 2 t eller mer utenfor tidsrommet, ikke etter mat: %2$d av %3$d dager"
+          }
+        }
+      }
+    },
+    "Over 10 since %1$@, highest %2$@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Over 10 siden kl. %1$@, høyest %2$@."
+          }
+        }
+      }
+    },
+    "Quiet daytime hours on %1$d days: rose on %2$d, fell on %3$d" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rolige timer på dagtid %1$d dager: steg %2$d, falt %3$d"
+          }
+        }
+      }
+    },
+    "Rapid-acting, adult" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hurtigvirkende, voksen"
+          }
+        }
+      }
+    },
+    "Rapid-acting, child" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hurtigvirkende, barn"
+          }
+        }
+      }
+    },
+    "Reached" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nås"
+          }
+        }
+      }
+    },
+    "Reached on %d boluses: those meals may have got less than they needed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nådd på %d boluser: de måltidene kan ha fått mindre enn de trengte."
+          }
+        }
+      }
+    },
+    "Remember" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Husk"
+          }
+        }
+      }
+    },
+    "Remembered" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Husket"
+          }
+        }
+      }
+    },
+    "Send" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        }
+      }
+    },
+    "Show Again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vis igjen"
+          }
+        }
+      }
+    },
+    "Since then %1$@ U have been given by hand and %2$@ U by Loop." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siden da er %1$@ E gitt for hånd og %2$@ E av Loop."
+          }
+        }
+      }
+    },
+    "Slower than set" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tregere enn innstilt"
+          }
+        }
+      }
+    },
+    "The AI can be wrong. A proposed change is checked by Loop against the setting now and Loop's limits, and nothing changes until you tap «Turn On»." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI-en kan ta feil. Et forslag sjekkes av Loop mot innstillingen nå og Loops grenser, og ingenting endres før du trykker «Aktiver»."
+          }
+        }
+      }
+    },
+    "The AI's answer couldn't be read. Try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svaret fra AI-en kunne ikke leses. Prøv igjen."
+          }
+        }
+      }
+    },
+    "The insulin is working much less than Loop counts on. Check the pod and the cannula (wet, bent, red), and measure ketones. If a correction has not helped within an hour, change the pod." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insulinen virker mye svakere enn Loop regner med. Sjekk poden og kanylen (våt, bøyd, rød), og mål ketoner. Har en korreksjon ikke hjulpet innen en time, bytt pod."
+          }
+        }
+      }
+    },
+    "The insulin starts later than the model; corrections catch up later." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insulinen begynner senere enn modellen; korreksjonene tar det igjen senere."
+          }
+        }
+      }
+    },
+    "The largest bolus was %1$@ U. A maximum nearer %2$@ U guards against a typing error." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Største bolus var %1$@ E. En maks nærmere %2$@ E beskytter mot en tastefeil."
+          }
+        }
+      }
+    },
+    "The last hour he has fallen %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siste time har han falt %@."
+          }
+        }
+      }
+    },
+    "The last hour he has risen %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siste time har han steget %@."
+          }
+        }
+      }
+    },
+    "The last hour he has stayed about the same." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siste time har han ligget omtrent likt."
+          }
+        }
+      }
+    },
+    "The pod is %d hours old." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poden er %d timer gammel."
+          }
+        }
+      }
+    },
+    "Thinking…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tenker …"
+          }
+        }
+      }
+    },
+    "Too high" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For høy"
+          }
+        }
+      }
+    },
+    "Too short" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For kort"
+          }
+        }
+      }
+    },
+    "Try Again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prøv igjen"
+          }
+        }
+      }
+    },
+    "Wait %d days" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vent %d dager"
+          }
+        }
+      }
+    },
+    "What is wrong? (optional)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hva er feil? (valgfritt)"
+          }
+        }
+      }
+    },
+    "Why has he been high for so long?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hvorfor har han vært høy så lenge?"
+          }
+        }
+      }
+    },
+    "Write to the AI…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv til AI-en …"
+          }
+        }
+      }
+    },
+    "Wrong Assessment" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feil vurdering"
+          }
+        }
+      }
+    },
+    "Wrong Assessment…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feil vurdering …"
+          }
+        }
+      }
+    },
+    "high %1$@ · rising %2$@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "høy %1$@ · stigende %2$@"
+          }
+        }
+      }
+    },
+    "high %1$@ → %2$@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "høy %1$@ → %2$@"
+          }
+        }
+      }
+    },
+    "max %1$@ U active · %2$@ U an evening" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "maks %1$@ E aktivt · %2$@ E per kveld"
+          }
+        }
+      }
+    },
+    "max active %1$@ → %2$@ U" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "maks aktivt %1$@ → %2$@ E"
+          }
+        }
+      }
+    },
+    "off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "av"
+          }
+        }
+      }
+    },
+    "on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "på"
+          }
+        }
+      }
+    },
+    "📈 High watch: hours" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "📈 Høyvakt: tidsrom"
+          }
+        }
+      }
+    },
+    "📈 High watch: insulin limits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "📈 Høyvakt: insulingrenser"
+          }
+        }
+      }
+    },
+    "📈 High watch: limits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "📈 Høyvakt: grenser"
+          }
+        }
+      }
+    },
+    "Both are low, and about alike: the timing fits, it is the sensitivity that is too weak." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Begge er lave og omtrent like: tidspunktet stemmer, det er følsomheten som er for svak."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

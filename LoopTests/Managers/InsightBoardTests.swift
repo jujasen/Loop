@@ -110,19 +110,19 @@ final class InsightBoardTests: XCTestCase {
         let table = try XCTUnwrap(result.board.sets)
         // 18 November 2026 is a Wednesday: a kindergarten day.
         XCTAssertEqual(table.today, "🏫")
-        let carbDay = try XCTUnwrap(table.rows.first { !$0.shared && $0.unit == "g/U" })
+        let carbDay = try XCTUnwrap(table.rows.first { !$0.shared && $0.unit == String(localized: "g/U", table: "InsightBoard") })
         XCTAssertEqual(carbDay.hours, "06–17")
         XCTAssertEqual(carbDay.kindergarten, "15")
         XCTAssertEqual(carbDay.home, "20")
         // The evening and night in order from 17:00, with the evening suggestion on 21–00.
-        let isfShared = table.rows.filter { $0.shared && $0.unit == "mmol/L per U" }
+        let isfShared = table.rows.filter { $0.shared && $0.unit == String(localized: "mmol/L per U", table: "InsightBoard") }
         XCTAssertEqual(isfShared.map(\.hours), ["17–21", "21–00", "00–06"])
         XCTAssertEqual(isfShared[1].kindergarten, "14")
         XCTAssertEqual(isfShared[1].kindergartenProposed, "11")
         XCTAssertEqual(isfShared[1].homeProposed, "11")
         XCTAssertNil(isfShared[0].kindergartenProposed)
         // Basal is the same all day: one row 06–17 and one shared 17–06 over midnight.
-        XCTAssertEqual(table.rows.filter { $0.unit == "U/h" }.map(\.hours), ["06–17", "17–06"])
+        XCTAssertEqual(table.rows.filter { $0.unit == String(localized: "U/h", table: "InsightBoard") }.map(\.hours), ["06–17", "17–06"])
         XCTAssertTrue(result.board.splitByDayKind)
     }
 
@@ -169,4 +169,136 @@ final class InsightBoardTests: XCTestCase {
             XCTAssertFalse(result.board.settings.isEmpty)
         }
     }
+
+    // MARK: 6 December 2026: the hours behind now, every setting, held back and the chat
+
+    /// High since 13:00, flat at 13–14, corrections by hand and a forecast that kept missing.
+    private func longHigh(now: Date) -> (NightscoutHistory, LoopNow) {
+        var history = NightscoutHistory()
+        for minutes in stride(from: -600, through: 0, by: 5) {
+            let at = now.addingTimeInterval(TimeInterval(minutes * 60))
+            let mmol = minutes < -200 ? 7.0 : 13.5
+            history.glucose.append(NightscoutGlucoseReading(date: at, mgdl: mmol * 18.0182))
+        }
+        for minutes in [-180, -150, -120, -90] {
+            history.forecasts.append(LoopForecastCheck(date: now.addingTimeInterval(TimeInterval(minutes * 60)), startMgdl: 13.5 * 18.0182, in60Mgdl: 11 * 18.0182, in120Mgdl: 9 * 18.0182))
+        }
+        history.treatments.append(NightscoutTreatment(date: now.addingTimeInterval(-150 * 60), carbs: nil, insulin: 0.6, foodType: nil, isAutomatic: false))
+        history.treatments.append(NightscoutTreatment(date: now.addingTimeInterval(-60 * 60), carbs: nil, insulin: 0.5, foodType: nil, isAutomatic: false))
+        for minutes in stride(from: -190, through: 0, by: 10) {
+            history.treatments.append(NightscoutTreatment(date: now.addingTimeInterval(TimeInterval(minutes * 60)), carbs: nil, insulin: 0.05, foodType: nil, isAutomatic: true))
+        }
+        let loop = LoopNow(
+            date: now, glucoseMmol: 13.5, glucoseMinutesAgo: 2, change15MinMmol: 0,
+            lastHour: stride(from: -60, through: 0, by: 15).map { LoopNow.Point(minutes: $0, mmol: 13.5) },
+            insulinOnBoardUnits: 1.2, carbsOnBoardGrams: 0,
+            forecast: [30, 60, 90, 120, 180].map { LoopNow.Point(minutes: $0, mmol: 12.5) },
+            lowestForecastMmol: 12.5, loopRecommendedBolusUnits: 0.3, activeOverride: nil
+        )
+        return (history, loop)
+    }
+
+    func testALongHighThatInsulinDoesNotBringDownIsSeenAsAWhole() throws {
+        let now = date(18, 16, 20)
+        let (history, loop) = longHigh(now: now)
+        var input = input(history, now: now, therapy: therapy(isf: 14))
+        input.loop = loop
+        let board = InsightBoardBuilder.build(input).board
+        let span = try XCTUnwrap(board.now?.span)
+        XCTAssertEqual(span.tone, .bad)
+        XCTAssertTrue(span.headline.contains("3"), span.headline)
+        // The insulin given would have brought him down by far, so the pod is the thing to check.
+        XCTAssertEqual(board.now?.action, span.advice)
+        XCTAssertTrue(span.lines.contains { $0.contains("1.1") || $0.contains("1,1") }, span.lines.joined(separator: " | "))
+    }
+
+    func testNoSpanWhenHighOnlyBriefly() {
+        let now = date(18, 16, 20)
+        var (history, loop) = longHigh(now: now)
+        history.glucose = history.glucose.map { reading in
+            var reading = reading
+            if reading.date < now.addingTimeInterval(-60 * 60) { reading.mgdl = 7 * 18.0182 }
+            return reading
+        }
+        loop.forecast = [30, 60, 90, 120, 180].map { LoopNow.Point(minutes: $0, mmol: 9) }
+        var input = input(history, now: now, therapy: therapy(isf: 14))
+        input.loop = loop
+        XCTAssertNil(InsightBoardBuilder.build(input).board.now?.span)
+    }
+
+    func testEverySettingGetsALineAndTheContextHasThemAll() throws {
+        var therapy = therapy(isf: 14)
+        therapy.maximumBolus = 5
+        therapy.maximumBasalRate = 0.2
+        therapy.insulinModel = "rapidActingChild"
+        therapy.preMealRange = .init(min: 5 * 18.0182, max: 5.5 * 18.0182)
+        var input = input(weakEvenings(days: 10...17), now: date(18, 12), therapy: therapy)
+        input.highWatch.mode = .suggest
+        let board = InsightBoardBuilder.build(input).board
+        let ids = Set(board.settings.map(\.id))
+        for id in ["correction-range", "safety-limit", "pre-meal", "basal-night", "basal-day", "maximum-bolus", "maximum-basal", "insulin-model", "high-watch", "high-watch-limit", "high-watch-caps", "high-watch-hours"] {
+            XCTAssertTrue(ids.contains(id), "missing \(id)")
+        }
+        // 0.2 U/h is only twice the highest basal rate of 0.1.
+        XCTAssertEqual(board.settings.first { $0.id == "maximum-basal" }?.status, .tooWeak)
+        let context = try XCTUnwrap(board.context)
+        for part in ["Karbofaktor", "Insulinfølsomhet", "Korreksjonsområde", "Maks basal", "Maks bolus", "HØYVAKT", "SISTE 12 TIMER", "APPENS KONTROLL"] {
+            XCTAssertTrue(context.contains(part), "context lacks \(part)")
+        }
+    }
+
+    func testHighCorrectionRangeWithFewLowsCanBeLower() throws {
+        var history = NightscoutHistory()
+        let now = date(18, 12)
+        for minutes in stride(from: -14 * 1440, through: 0, by: 5) {
+            let at = now.addingTimeInterval(TimeInterval(minutes * 60))
+            history.glucose.append(NightscoutGlucoseReading(date: at, mgdl: (minutes / 5 % 3 == 0 ? 7 : 8.6) * 18.0182))
+        }
+        let result = InsightBoardBuilder.build(input(history, now: now, therapy: therapy(isf: 14)))
+        let range = try XCTUnwrap(result.board.settings.first { $0.id == "correction-range" })
+        XCTAssertEqual(range.status, .tooWeak)
+        let change = try XCTUnwrap(range.change)
+        XCTAssertEqual(change.topic, "correction-range")
+        guard case let .correctionRange(_, to)? = result.actions[change.id] else { return XCTFail("no action") }
+        XCTAssertEqual(to.first?.min ?? 0, 5.7 * 18.0182, accuracy: 0.5)
+    }
+
+    func testTopicsAndDecisions() {
+        XCTAssertEqual(InsightBoard.Change.topic(of: "carb_ratio|kindergarten|11-14|10.000>9.000"), "carb_ratio|kindergarten|11-14")
+        XCTAssertEqual(InsightBoard.Change.topic(of: "high-watch-iob|1.6>1.8"), "high-watch-iob")
+        let now = Date()
+        XCTAssertTrue(InsightBoard.Decision(kind: .held, date: now, until: now.addingTimeInterval(3600), comment: nil).isActive(at: now))
+        XCTAssertFalse(InsightBoard.Decision(kind: .held, date: now, until: now.addingTimeInterval(-1), comment: nil).isActive(at: now))
+        XCTAssertTrue(InsightBoard.Decision(kind: .wrong, date: now.addingTimeInterval(-13 * 86400), until: nil, comment: "nei").isActive(at: now))
+        XCTAssertFalse(InsightBoard.Decision(kind: .notUseful, date: now.addingTimeInterval(-15 * 86400), until: nil, comment: nil).isActive(at: now))
+    }
+
+    func testAnOlderBoardWithoutTheNewFieldsStillReads() throws {
+        let board = InsightBoardBuilder.build(input(weakEvenings(days: 10...17), now: date(18, 12), therapy: therapy(isf: 14))).board
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: InsightBoard.encoder().encode(board)) as? [String: Any])
+        json["context"] = nil
+        let decoded = try InsightBoard.decoder().decode(InsightBoard.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertNil(decoded.context)
+        XCTAssertEqual(decoded.settings.count, board.settings.count)
+    }
+
+    func testChatAnswerIsRead() throws {
+        let json = """
+        {"answer":"Senk korreksjonsområdet.","proposals":[{"setting":"correction_range","set":"both","start_hour":0,"end_hour":24,"from":6.0,"to":5.7,"from_high":6.4,"to_high":6.1,"why":"8–10 41 %"},{"setting":"nonsense","set":"both","start_hour":0,"end_hour":24,"from":1,"to":2,"from_high":0,"to_high":0,"why":""}],"remember":["Familien ønsker at han ligger nærmere 6."]}
+        """
+        let message = try XCTUnwrap(InsightChat.message(fromJSON: json, now: Date()))
+        XCTAssertEqual(message.role, .assistant)
+        XCTAssertEqual(message.proposals.count, 1)
+        XCTAssertEqual(message.proposals.first?.setting, .correctionRange)
+        XCTAssertEqual(message.remember.count, 1)
+        // What LoopFollow sends and Loop reads back.
+        let proposal = try XCTUnwrap(message.proposals.first)
+        let decoded = try JSONDecoder().decode(InsightChatProposal.self, from: JSONEncoder().encode(proposal))
+        XCTAssertEqual(decoded, proposal)
+        let board = InsightBoardBuilder.build(input(weakEvenings(days: 10...17), now: date(18, 12), therapy: therapy(isf: 14))).board
+        let system = InsightChat.system(board: board, now: date(18, 12))
+        XCTAssertTrue(system.contains("ALLE"))
+        XCTAssertTrue(system.contains("HØYVAKT"))
+    }
 }
+

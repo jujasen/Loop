@@ -73,14 +73,14 @@
         }
       }
     },
-    "All" : {
-      "comment" : "Button by the usual foods opening the searchable list of all favorite foods",
+    "All favorites" : {
+      "comment" : "Full-width button under the usual foods opening the searchable list of all favorite foods",
       "extractionState" : "manual",
       "localizations" : {
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alle"
+            "value" : "Alle favoritter"
           }
         }
       }
@@ -51633,6 +51633,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stille til %@, med mindre det blir verre."
+          }
+        }
+      }
+    },
+    "Loop couldn't read the change, so nothing was changed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop kunne ikke lese endringen, så ingenting ble endret."
+          }
+        }
+      }
+    },
+    "The setting isn't what the AI thought it was, so nothing was changed. Ask again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Innstillingen er ikke det AI-en trodde, så ingenting ble endret. Spør på nytt."
+          }
+        }
+      }
+    },
+    "The change is bigger than one safe step, so nothing was changed. Ask for a smaller step." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endringen er større enn ett trygt steg, så ingenting ble endret. Be om et mindre steg."
           }
         }
       }

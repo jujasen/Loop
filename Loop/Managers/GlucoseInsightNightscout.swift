@@ -214,6 +214,11 @@ final class GlucoseInsightFeedbackInbox {
             /// Turn on the suggestion whose `remoteID` is `target`, or undo it.
             case activate
             case undo
+            /// Hold back the board change `target`, or mark it as not useful or wrong (`text`:
+            /// held, notUseful, wrong or none to put it back; `until` for held).
+            case decide
+            /// Turn on a change the AI chat proposed (`text`: the proposal as JSON, `target` its id).
+            case proposal
         }
 
         var id: String
@@ -225,6 +230,8 @@ final class GlucoseInsightFeedbackInbox {
         var text: String?
         /// When LoopFollow sent it.
         var date: Date? = nil
+        /// How long a change is held back.
+        var until: Date? = nil
     }
 
     private var handled: Set<String> = []
@@ -233,15 +240,17 @@ final class GlucoseInsightFeedbackInbox {
         guard let id = treatment["_id"] as? String,
               let action = (treatment["action"] as? String).flatMap(Message.Action.init(rawValue:))
         else { return nil }
-        func text(_ key: String) -> String? {
-            (treatment[key] as? String).map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500)) }.flatMap { $0.isEmpty ? nil : $0 }
+        func text(_ key: String, limit: Int = 500) -> String? {
+            (treatment[key] as? String).map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(limit)) }.flatMap { $0.isEmpty ? nil : $0 }
         }
-        let date = (treatment["created_at"] as? String).flatMap { string -> Date? in
-            let formatter = ISO8601DateFormatter()
-            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            return formatter.date(from: string) ?? ISO8601DateFormatter().date(from: string)
+        func date(_ key: String) -> Date? {
+            (treatment[key] as? String).flatMap { string -> Date? in
+                let formatter = ISO8601DateFormatter()
+                formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                return formatter.date(from: string) ?? ISO8601DateFormatter().date(from: string)
+            }
         }
-        return Message(id: id, action: action, helpful: treatment["helpful"] as? Bool, comment: text("comment"), target: text("target"), text: text("text"), date: date)
+        return Message(id: id, action: action, helpful: treatment["helpful"] as? Bool, comment: text("comment"), target: text("target"), text: text("text", limit: action == .proposal ? 2000 : 500), date: date("created_at"), until: date("until"))
     }
 
     /// The messages not yet handled, oldest first; they are removed from Nightscout.

@@ -27,6 +27,9 @@ struct InsightBoard: Codable, Equatable {
     var splitByDayKind: Bool
     /// Both sets side by side, next to what is suggested for each (since 4 December 2026).
     var sets: SetTable?
+    /// Every setting, the high watch and the last weeks in plain text, for the AI chat in either
+    /// app, so both talk from the same picture (since 6 December 2026).
+    var context: String?
 
     enum Tone: String, Codable {
         case good
@@ -75,6 +78,21 @@ struct InsightBoard: Codable, Equatable {
         /// What to do, in one line.
         var action: String
         var actionTone: Tone
+        /// The hours behind now, not just the moment: high for hours and not coming down, or
+        /// falling all afternoon (Julia, 6 December 2026: "vurdere som en helhet, ikke bare
+        /// akkurat nå"). Nil when the last hours have been unremarkable.
+        var span: Span?
+    }
+
+    /// The last hours as a whole: what happened, why it may be so, and what to do.
+    struct Span: Codable, Equatable {
+        /// "High for 3 h 20 min and not coming down".
+        var headline: String
+        var tone: Tone
+        /// Whole sentences: the insulin given and how it worked, Loop's doses, the pod, the food.
+        var lines: [String]
+        /// What to do about it, in one or two sentences.
+        var advice: String
     }
 
     struct Band: Codable, Equatable {
@@ -166,6 +184,44 @@ struct InsightBoard: Codable, Equatable {
         var state: State
         var activatedAt: Date?
         var canUndo: Bool
+        /// Held back or marked as not useful or wrong, from either app (since 6 December 2026).
+        var decision: Decision?
+
+        /// What the change is about, without the values: a held or rejected change stays so when
+        /// the numbers behind it move a little ("carb_ratio|kindergarten|11-14").
+        var topic: String { Self.topic(of: id) }
+
+        static func topic(of id: String) -> String {
+            let parts = id.split(separator: "|", omittingEmptySubsequences: false)
+            return parts.count >= 4 ? parts.prefix(3).joined(separator: "|") : String(parts.first ?? "")
+        }
+    }
+
+    /// What the family has said about a change instead of turning it on.
+    struct Decision: Codable, Equatable {
+        enum Kind: String, Codable {
+            /// Not now: shown again after `until`.
+            case held
+            /// Not useful: hidden for two weeks.
+            case notUseful
+            /// The assessment is wrong: hidden for two weeks, and the AI is told why.
+            case wrong
+        }
+
+        var kind: Kind
+        var date: Date
+        var until: Date?
+        var comment: String?
+
+        static let rejectedFor: TimeInterval = 14 * 24 * 3600
+
+        /// Still in force at `now`.
+        func isActive(at now: Date) -> Bool {
+            switch kind {
+            case .held: return (until ?? date.addingTimeInterval(3 * 24 * 3600)) > now
+            case .notUseful, .wrong: return date.addingTimeInterval(Self.rejectedFor) > now
+            }
+        }
     }
 
     // MARK: Days
@@ -291,5 +347,239 @@ extension InsightBoard {
             return check
         }
         return board
+    }
+}
+
+// MARK: - The AI chat
+
+/// One message in the conversation with the AI about him, from the insight in either app (Julia,
+/// 6 December 2026: "Må kunne snakke med den ai'en i innsikten … og da må den komme med
+/// anbefalinger til innstillinger eller andre endringer"). Each app keeps its own conversation;
+/// both talk from the board Loop shares, `InsightBoard.context`.
+struct InsightChatMessage: Codable, Equatable, Identifiable {
+    enum Role: String, Codable {
+        case user
+        case assistant
+    }
+
+    var id = UUID().uuidString
+    var role: Role
+    var text: String
+    var proposals: [InsightChatProposal] = []
+    /// Lasting wishes or facts the AI heard, for the family to keep with one tap.
+    var remember: [String] = []
+    var date: Date
+}
+
+/// A change the AI proposes in the chat. Loop checks it against the setting as it is now and
+/// against its own limits before anything is saved, from either app.
+struct InsightChatProposal: Codable, Equatable, Hashable, Identifiable {
+    enum Setting: String, Codable, CaseIterable {
+        case carbRatio = "carb_ratio"
+        case insulinSensitivity = "insulin_sensitivity"
+        case basalRate = "basal_rate"
+        case correctionRange = "correction_range"
+        case suspendThreshold = "suspend_threshold"
+        case highWatchHigh = "high_watch_high_from"
+        case highWatchRising = "high_watch_rising_from"
+        case highWatchDose = "high_watch_start_units"
+        case highWatchMaximumIOB = "high_watch_maximum_iob"
+        case highWatchMaximumPerEvening = "high_watch_maximum_per_evening"
+        case highWatchAllDay = "high_watch_all_day"
+
+        var isSchedule: Bool { self == .carbRatio || self == .insulinSensitivity || self == .basalRate }
+    }
+
+    var setting: Setting
+    /// "kindergarten", "home" or "both".
+    var set: String
+    var startHour: Int
+    var endHour: Int
+    /// In mmol/L for glucose, mmol/L per unit for sensitivity, g/U, U/h or U; 0 or 1 for on/off.
+    var from: Double
+    var to: Double
+    /// The top of a correction range; 0 otherwise.
+    var fromHigh: Double
+    var toHigh: Double
+    var why: String
+
+    var id: String {
+        "chat|\(setting.rawValue)|\(set)|\(startHour)-\(endHour)|\(Self.number(from))>\(Self.number(to))|\(Self.number(toHigh))"
+    }
+
+    static func number(_ value: Double) -> String {
+        String(format: "%.3f", value)
+    }
+
+    private static func text(_ key: String.LocalizationValue) -> String {
+        String(localized: key, table: "InsightBoard")
+    }
+
+    private static func shown(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(0...2)))
+    }
+
+    private static func glucose(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(1)))
+    }
+
+    /// "Carb ratio 11–14 · 🏫: 10 → 9".
+    var label: String {
+        let name: String
+        switch setting {
+        case .carbRatio: name = Self.text("Carb ratio")
+        case .insulinSensitivity: name = Self.text("ISF")
+        case .basalRate: name = Self.text("Basal rate")
+        case .correctionRange: name = Self.text("Correction range")
+        case .suspendThreshold: name = Self.text("Glucose safety limit")
+        case .highWatchHigh: name = Self.text("High watch: high from")
+        case .highWatchRising: name = Self.text("High watch: rising from")
+        case .highWatchDose: name = Self.text("High watch: dose at 12")
+        case .highWatchMaximumIOB: name = Self.text("High watch: max active insulin")
+        case .highWatchMaximumPerEvening: name = Self.text("High watch: max per evening")
+        case .highWatchAllDay: name = Self.text("High watch around the clock")
+        }
+        var where_: [String] = []
+        if setting.isSchedule || setting == .correctionRange, !(startHour == 0 && endHour == 24) {
+            where_.append(String(format: "%02d–%02d", startHour, endHour))
+        }
+        if set == "kindergarten" { where_.append("🏫") }
+        if set == "home" { where_.append("🏠") }
+        let place = where_.isEmpty ? "" : " " + where_.joined(separator: " · ")
+        let values: String
+        switch setting {
+        case .correctionRange:
+            values = "\(Self.glucose(from))–\(Self.glucose(fromHigh)) → \(Self.glucose(to))–\(Self.glucose(toHigh))"
+        case .highWatchAllDay:
+            values = to >= 0.5 ? Self.text("on") : Self.text("off")
+        case .suspendThreshold, .highWatchHigh, .highWatchRising:
+            values = "\(Self.glucose(from)) → \(Self.glucose(to))"
+        default:
+            values = "\(Self.shown(from)) → \(Self.shown(to))"
+        }
+        return "\(name)\(place): \(values)"
+    }
+}
+
+enum InsightChat {
+    /// The newest turns sent to the model; older ones are left out.
+    static let turnsSent = 14
+
+    /// What the model is told: who it talks to, the rules, and everything Loop shares.
+    static func system(board: InsightBoard, now: Date) -> String {
+        var decisions: [String] = []
+        for check in board.settings {
+            guard let change = check.change, let decision = change.decision, decision.isActive(at: now) else { continue }
+            let kind: String
+            switch decision.kind {
+            case .held: kind = "holdt inne til \(decision.until.map { $0.formatted(.dateTime.day().month()) } ?? "senere")"
+            case .notUseful: kind = "markert som ikke nyttig"
+            case .wrong: kind = "markert som feil vurdering"
+            }
+            decisions.append("- \(check.title) \(change.label): \(kind)\(decision.comment.map { ", fordi: «\($0)»" } ?? "")")
+        }
+        let age = Int(now.timeIntervalSince(board.computedAt) / 60)
+        return """
+            Du er AI-en i innsikten til Walter, et lite barn med type 1-diabetes som bruker Loop (automatisk insulin, Omnipod DASH, Dexcom G7). Foreldrene skriver til deg på telefonen om situasjonen nå, om mønstre eller med spørsmål. Svar som en erfaren og oppegående diabetessykepleier som kjenner dataene hans godt.
+
+            Regler:
+            - Svar konkret og kort: maks 150 ord, med tall fra dataene under. Nøytralt bokmål (for eksempel «listen», ikke «lista»). Ingen innledning, ingen forbehold, ingen generelle diabetesråd og ingen «snakk med diabetesteamet».
+            - Se på helheten: de siste timene, dagene og ukene, ikke bare akkurat nå. Har han ligget høyt i flere timer uten å gå ned, si hvorfor det kan være (insulinen virker svakt, poden, maten, Loop gir lite) og hva som bør gjøres.
+            - Når innstillinger vurderes, vurder ALLE: karbofaktor, ISF, basal natt og dag, korreksjonsområde, før måltid-mål, sikkerhetsgrense, maks basal, maks bolus, insulinmodell, de to settene (barnehage og hjemme) og høyvaktens innstillinger (grenser, dose, tak og tidsrom). Si hvilke som er viktigst å endre, og hvorfor.
+            - Når familien sier hva de ønsker (for eksempel «nærmere 6 enn 8–9»), finn hvilke innstillinger som får ham dit, og si hva det koster i flere lave. Et lite barn er svært følsomt for insulin; ta lave like alvorlig som høye.
+            - proposals: høyst 3 endringer, ett forsiktig steg om gangen: karbofaktor og ISF maks 20 %, basal maks 20 % eller 0,1 E/t, korreksjonsområdet og sikkerhetsgrensen maks 0,5, høyvaktens grenser maks 1, dose maks 0,2 E. from skal være nøyaktig verdien som gjelder nå for de timene og det settet. set er "kindergarten", "home" eller "both" ("both" for 17–06, og når Loop har ett sett). start_hour og end_hour (0–24) er timene for karbofaktor, ISF og basal; ellers 0 og 24. ISF i mmol/L per E. correction_range: from og to er nedre grense, from_high og to_high øvre; ellers er from_high og to_high 0. high_watch_all_day: 0 er av, 1 er på. Foreslå bare endringer dataene støtter. Tom liste når svaret ikke handler om endringer.
+            - Ikke foreslå noe som er holdt inne eller avvist (se BESLUTNINGER) med mindre familien spør om nettopp det.
+            - Råd om akkurat nå (korreksjon eller karbo) bare når det spørres om. Gå ut fra appens vurdering og Loops anbefaling, og vær forsiktig med insulin.
+            - remember: varige ønsker eller fakta familien forteller som bør huskes neste gang, skrevet som et faktum (for eksempel «Familien ønsker at han ligger nærmere 6 enn 8–9 på dagtid.»). Tom liste ellers.
+
+            BESLUTNINGER OM APPENS FORSLAG:
+            \(decisions.isEmpty ? "Ingen." : decisions.joined(separator: "\n"))
+
+            DATA (regnet ut av Loop for \(age) min siden):
+            \(board.context ?? "Loop har ikke delt de samlede dataene ennå; bruk det som står i appens kontroll av innstillingene.")
+            """
+    }
+
+    /// The conversation as chat turns, oldest first: what the AI proposed goes with its answer,
+    /// so it knows what it said.
+    static func turns(_ messages: [InsightChatMessage]) -> [(role: String, content: String)] {
+        messages.suffix(turnsSent).map { message in
+            var content = message.text
+            if !message.proposals.isEmpty {
+                content += "\n[Foreslått: " + message.proposals.map(\.label).joined(separator: "; ") + "]"
+            }
+            return (message.role == .user ? "user" : "assistant", content)
+        }
+    }
+
+    static let schema: [String: Any] = [
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["answer", "proposals", "remember"],
+        "properties": [
+            "answer": ["type": "string"],
+            "proposals": [
+                "type": "array",
+                "items": [
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["setting", "set", "start_hour", "end_hour", "from", "to", "from_high", "to_high", "why"],
+                    "properties": [
+                        "setting": ["type": "string", "enum": InsightChatProposal.Setting.allCases.map(\.rawValue)] as [String: Any],
+                        "set": ["type": "string", "enum": ["kindergarten", "home", "both"]] as [String: Any],
+                        "start_hour": ["type": "integer"],
+                        "end_hour": ["type": "integer"],
+                        "from": ["type": "number"],
+                        "to": ["type": "number"],
+                        "from_high": ["type": "number"],
+                        "to_high": ["type": "number"],
+                        "why": ["type": "string"],
+                    ] as [String: Any],
+                ] as [String: Any],
+            ] as [String: Any],
+            "remember": ["type": "array", "items": ["type": "string"]] as [String: Any],
+        ] as [String: Any],
+    ]
+
+    /// The model's JSON answer as a message; nil when it can't be read.
+    static func message(fromJSON text: String, now: Date) -> InsightChatMessage? {
+        struct Answer: Decodable {
+            struct Proposal: Decodable {
+                var setting: String
+                var set: String
+                var start_hour: Int
+                var end_hour: Int
+                var from: Double
+                var to: Double
+                var from_high: Double?
+                var to_high: Double?
+                var why: String
+            }
+
+            var answer: String
+            var proposals: [Proposal]?
+            var remember: [String]?
+        }
+        var json = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let start = json.firstIndex(of: "{"), let end = json.lastIndex(of: "}") {
+            json = String(json[start...end])
+        }
+        guard let data = json.data(using: .utf8), let answer = try? JSONDecoder().decode(Answer.self, from: data) else { return nil }
+        let proposals = (answer.proposals ?? []).prefix(3).compactMap { proposal -> InsightChatProposal? in
+            guard let setting = InsightChatProposal.Setting(rawValue: proposal.setting), proposal.from != proposal.to || (proposal.from_high ?? 0) != (proposal.to_high ?? 0) else { return nil }
+            return InsightChatProposal(
+                setting: setting,
+                set: ["kindergarten", "home"].contains(proposal.set) ? proposal.set : "both",
+                startHour: max(0, min(23, proposal.start_hour)),
+                endHour: max(1, min(24, proposal.end_hour)),
+                from: proposal.from,
+                to: proposal.to,
+                fromHigh: proposal.from_high ?? 0,
+                toHigh: proposal.to_high ?? 0,
+                why: proposal.why.trimmingCharacters(in: .whitespacesAndNewlines)
+            )
+        }
+        let remember = (answer.remember ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.prefix(2)
+        return InsightChatMessage(role: .assistant, text: answer.answer.trimmingCharacters(in: .whitespacesAndNewlines), proposals: Array(proposals), remember: Array(remember), date: now)
     }
 }

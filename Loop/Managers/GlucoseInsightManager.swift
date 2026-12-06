@@ -60,6 +60,12 @@ final class GlucoseInsightManager: ObservableObject {
     private var buildingBoard = false
     /// How each change on the board is going in this app, by id.
     @Published private(set) var boardProgress: [String: InsightBoardChangeProgress] = [:]
+    /// How each change the AI chat proposed is going, by id.
+    @Published private(set) var chatProgress: [String: InsightBoardChangeProgress] = [:]
+    /// The conversation with the AI in the insight (Julia, 6 December 2026).
+    private(set) lazy var chat = InsightChatModel(storageKey: "com.loopkit.Loop.insightChat") { system, turns in
+        try await Self.askChat(system: system, turns: turns)
+    }
 
     init(store: NightscoutHistoryStore = .shared, defaults: UserDefaults = .standard, fileURL: URL? = nil) {
         self.store = store
@@ -266,6 +272,7 @@ final class GlucoseInsightManager: ObservableObject {
                 accuracy: status.accuracy,
                 feedback: defaults.insightFeedback,
                 daySetInUse: DayProfileManager.shared.isEnabled ? DayProfileManager.shared.state.active : nil,
+                board: board(status.board),
                 now: now
             )
             let result = try await InsightWriter(chat: chat).write(input, deep: deep, now: now)
@@ -398,8 +405,14 @@ final class GlucoseInsightManager: ObservableObject {
         status.todayText?.now = InsightNowText.title(assessment)
         if !buildingBoard, now.timeIntervalSince(lastBoardBuild ?? .distantPast) >= .minutes(5) {
             let history = await store.history()
+            let hadSpan = status.board?.now?.span != nil
             await buildBoard(history: history, into: &status, now: now)
             publish(status)
+            // A long high (or repeated lows) has just begun to stand out: the AI looks at it now,
+            // instead of at the next two-hourly text.
+            if !hadSpan, status.board?.now?.span != nil, aiEnabled {
+                updateIfDue(manual: true)
+            }
             return
         }
         if isNew || now.timeIntervalSince(lastAssessmentShared ?? .distantPast) >= .minutes(30) {
@@ -467,10 +480,229 @@ final class GlucoseInsightManager: ObservableObject {
                 change.activatedAt = activation?.date
                 change.canUndo = change.state == .done && activation != nil
             }
+            change.decision = activeDecision(for: change)
             check.change = change
             return check
         }
         return board
+    }
+
+    // MARK: The AI chat
+
+    var chatAvailable: Bool { AIChat.shared != nil }
+
+    nonisolated static func askChat(system: String, turns: [(role: String, content: String)]) async throws -> String {
+        guard let ai = AIChat.shared else { throw GlucoseInsightActivationError.unavailable }
+        var messages: [[String: Any]] = [["role": "system", "content": system]]
+        messages += turns.map { ["role": $0.role, "content": $0.content] }
+        let body: [String: Any] = [
+            "reasoning_effort": "medium",
+            "messages": messages,
+            "response_format": [
+                "type": "json_schema",
+                "json_schema": ["name": "insight_chat", "strict": true, "schema": InsightChat.schema] as [String: Any],
+            ] as [String: Any],
+        ]
+        let data = try await ai.send(body, timeout: 150, tier: .fast)
+        struct Completion: Decodable {
+            struct Choice: Decodable {
+                struct Message: Decodable { var content: String? }
+                var message: Message
+            }
+            var choices: [Choice]
+        }
+        guard let content = (try? JSONDecoder().decode(Completion.self, from: data))?.choices.first?.message.content else {
+            throw AIDoseAdvisor.AdviceError.unreadableResponse
+        }
+        return content
+    }
+
+    /// Turns on a change the chat proposed, here in Loop.
+    func activateChatProposal(_ proposal: InsightChatProposal) {
+        chatProgress[proposal.id] = .working
+        Task {
+            do {
+                try await applyProposal(proposal)
+                chatProgress[proposal.id] = .done
+            } catch {
+                chatProgress[proposal.id] = .failed(error.localizedDescription)
+            }
+            shareDayProfiles()
+        }
+    }
+
+    /// Keeps a fact the chat heard, as if the family had written it.
+    func rememberFromChat(_ text: String) {
+        guard !profile.notes.contains(where: { $0.text == text }) else { return }
+        var profile = self.profile
+        profile.notes.append(InsightProfile.Note(text: text, source: .family, date: Date()))
+        updateProfile(profile)
+    }
+
+    /// A proposal turned on from LoopFollow's chat.
+    private func proposalFromLoopFollow(_ message: GlucoseInsightFeedbackInbox.Message) async {
+        let target = message.target ?? ""
+        func finish(_ ok: Bool, _ text: String?) {
+            remoteActivation = GlucoseInsightRemoteActivation(target: target, action: "proposal", ok: ok, message: text, date: Date())
+            defaults.glucoseInsightRemoteActivation = remoteActivation
+            shareDayProfiles()
+        }
+        if let sent = message.date, Date().timeIntervalSince(sent) > Self.remoteActivationMaximumAge {
+            finish(false, String(localized: "Sent too long ago, so nothing was changed. Try again.", comment: "Glucose insight: a suggestion turned on from LoopFollow arrived over an hour late"))
+            return
+        }
+        guard let data = message.text?.data(using: .utf8), let proposal = try? JSONDecoder().decode(InsightChatProposal.self, from: data) else {
+            finish(false, String(localized: "Loop couldn't read the change, so nothing was changed.", comment: "Glucose insight: a change from LoopFollow's AI chat could not be read"))
+            return
+        }
+        do {
+            try await applyProposal(proposal)
+            log.default("Chat proposal from LoopFollow turned on: %{public}@", proposal.id)
+            finish(true, nil)
+        } catch {
+            log.error("Chat proposal from LoopFollow failed: %{public}@", String(describing: error))
+            finish(false, error.localizedDescription)
+        }
+    }
+
+    /// Checks a proposal against the setting now and the limits of one step, then saves it the
+    /// same way as the board's own changes (so it shows in the settings history and can be undone).
+    private func applyProposal(_ proposal: InsightChatProposal) async throws {
+        let mgdl = InsightBoardBuilder.mgdlPerMmol
+        func withinStep(_ limit: Double, relative: Double? = nil) throws {
+            let delta = abs(proposal.to - proposal.from)
+            let allowed = max(limit, relative.map { abs(proposal.from) * $0 } ?? 0)
+            guard delta <= allowed + 0.0001 else { throw InsightChatProposalError.tooBig }
+        }
+        switch proposal.setting {
+        case .carbRatio, .insulinSensitivity, .basalRate:
+            let setting: GlucoseInsightSuggestion.Setting = proposal.setting == .carbRatio ? .carbRatio : proposal.setting == .insulinSensitivity ? .insulinSensitivity : .basalRate
+            guard proposal.startHour >= 0, proposal.endHour <= 24, proposal.startHour < proposal.endHour, proposal.to > 0 else { throw InsightChatProposalError.unreadable }
+            try withinStep(setting == .basalRate ? 0.1 : 0, relative: 0.25)
+            var sets: [InsightDayKind?]
+            switch proposal.set {
+            case "kindergarten": sets = [.kindergarten]
+            case "home": sets = [.home]
+            default:
+                // Both sets, where they differ: the daytime of each.
+                let overlapsDay = DayProfileManager.shared.isEnabled && proposal.startHour * 3600 < Int(DayProfileSettings.dayEnd) && proposal.endHour * 3600 > Int(DayProfileSettings.dayStart)
+                sets = overlapsDay ? [.kindergarten, .home] : [nil]
+            }
+            if !DayProfileManager.shared.isEnabled { sets = [nil] }
+            for set in sets {
+                let suggestion = GlucoseInsightSuggestion(
+                    setting: setting,
+                    daypart: String(format: "%02d–%02d", proposal.startHour, proposal.endHour),
+                    startHour: proposal.startHour,
+                    endHour: proposal.endHour,
+                    current: proposal.from,
+                    proposed: proposal.to,
+                    reason: proposal.why,
+                    evidenceDays: 0,
+                    dayKind: set
+                )
+                switch state(of: suggestion) {
+                case .open?: try await activate(suggestion)
+                case .done?: continue
+                case .changed?: throw InsightChatProposalError.notCurrent
+                case nil: throw GlucoseInsightActivationError.noSchedule
+                }
+            }
+        case .correctionRange:
+            guard let ranges = settings().map({ TherapySnapshot($0) })?.correctionRange, !ranges.isEmpty else { throw GlucoseInsightActivationError.noSchedule }
+            let bottom = (ranges.map(\.min).min() ?? 0) / mgdl
+            let top = (ranges.map(\.max).max() ?? 0) / mgdl
+            guard abs(bottom - proposal.from) <= 0.15, proposal.fromHigh == 0 || abs(top - proposal.fromHigh) <= 0.15 else { throw InsightChatProposalError.notCurrent }
+            let lowShift = proposal.to - proposal.from
+            let highShift = proposal.toHigh > 0 && proposal.fromHigh > 0 ? proposal.toHigh - proposal.fromHigh : lowShift
+            guard abs(lowShift) <= 0.6, abs(highShift) <= 0.6 else { throw InsightChatProposalError.tooBig }
+            let proposed = ranges.map { item in
+                TherapySnapshot.RangeItem(
+                    start: item.start,
+                    min: InsightBoardBuilder.roundTo(item.min / mgdl + lowShift, 0.1) * mgdl,
+                    max: InsightBoardBuilder.roundTo(max(item.min / mgdl + lowShift + 0.1, item.max / mgdl + highShift), 0.1) * mgdl
+                )
+            }
+            guard proposed.allSatisfy({ $0.min >= 4.4 * mgdl && $0.max <= 10 * mgdl }) else { throw InsightChatProposalError.tooBig }
+            try await applyCorrectionRange(proposed)
+        case .suspendThreshold:
+            guard let limit = settings().map({ TherapySnapshot($0) })?.suspendThreshold else { throw GlucoseInsightActivationError.noSchedule }
+            guard abs(limit / mgdl - proposal.from) <= 0.15 else { throw InsightChatProposalError.notCurrent }
+            try withinStep(0.6)
+            guard (3.9 ... 6).contains(proposal.to) else { throw InsightChatProposalError.tooBig }
+            try await applySuspendThreshold(proposal.to * mgdl)
+        case .highWatchHigh, .highWatchRising, .highWatchDose, .highWatchMaximumIOB, .highWatchMaximumPerEvening, .highWatchAllDay:
+            let settings = EveningWatchManager.shared.settings
+            var proposed = settings
+            let current: Double
+            switch proposal.setting {
+            case .highWatchHigh:
+                current = settings.highFrom
+                try withinStep(1.0)
+                proposed.highFrom = proposal.to
+            case .highWatchRising:
+                current = settings.risingFrom
+                try withinStep(1.0)
+                proposed.risingFrom = proposal.to
+            case .highWatchDose:
+                current = EveningWatchManager.shared.state.learnedUnits ?? settings.startUnits
+                try withinStep(0.2)
+                proposed.startUnits = proposal.to
+            case .highWatchMaximumIOB:
+                current = settings.maximumIOB
+                try withinStep(0.5)
+                proposed.maximumIOB = proposal.to
+            case .highWatchMaximumPerEvening:
+                current = settings.maximumPerEvening
+                try withinStep(0.5)
+                proposed.maximumPerEvening = proposal.to
+            default:
+                current = settings.allDay ? 1 : 0
+                proposed.allDay = proposal.to >= 0.5
+            }
+            guard abs(current - proposal.from) <= 0.051 else { throw InsightChatProposalError.notCurrent }
+            guard proposed.clamped != settings else { throw GlucoseInsightActivationError.nothingToChange }
+            EveningWatchManager.shared.update(proposed)
+            if proposal.setting == .highWatchDose { EveningWatchManager.shared.forgetLearnedDose() }
+        }
+        log.default("Turned on chat proposal: %{public}@", proposal.id)
+    }
+
+    // MARK: Held back and rejected
+
+    private static let boardDecisionsKey = "com.loopkit.Loop.insightBoardDecisions"
+
+    /// What the family has said about changes instead of turning them on, by topic.
+    private var boardDecisions: [String: InsightBoard.Decision] {
+        get { defaults.data(forKey: Self.boardDecisionsKey).flatMap { try? JSONDecoder().decode([String: InsightBoard.Decision].self, from: $0) } ?? [:] }
+        set {
+            let kept = newValue.filter { $0.value.isActive(at: Date()) }
+            defaults.set(try? JSONEncoder().encode(kept), forKey: Self.boardDecisionsKey)
+        }
+    }
+
+    private func activeDecision(for change: InsightBoard.Change) -> InsightBoard.Decision? {
+        boardDecisions[change.topic].flatMap { $0.isActive(at: Date()) ? $0 : nil }
+    }
+
+    /// Holds a change back, marks it as not useful or wrong, or (nil) puts it back. Not useful
+    /// and wrong also go to the AI, with the reason, so it does not argue for the same again.
+    func decide(_ change: InsightBoard.Change, _ decision: InsightBoard.Decision?) {
+        var decisions = boardDecisions
+        decisions[change.topic] = decision
+        boardDecisions = decisions
+        if let decision, decision.kind != .held {
+            let title = status.board?.settings.first { $0.change?.topic == change.topic }?.title ?? ""
+            defaults.insightFeedback.append(InsightFeedbackNote(
+                date: Date(),
+                about: decision.kind == .wrong ? "forslag: feil vurdering" : "forslag: ikke nyttig",
+                shown: "\(title) \(change.label): \(change.reason)",
+                helpful: false,
+                comment: decision.comment
+            ))
+        }
+        log.default("Insight change %{public}@: %{public}@", change.topic, decision?.kind.rawValue ?? "shown again")
+        publish(status)
     }
 
     private func boardActionState(_ action: InsightBoardAction) -> InsightBoard.Change.State {
@@ -482,8 +714,31 @@ final class GlucoseInsightManager: ObservableObject {
             return .changed
         case let .highWatch(from, to, forgetLearned):
             let now = EveningWatchManager.shared.settings
-            if now.startUnits == to.startUnits, !forgetLearned || EveningWatchManager.shared.state.learnedUnits == nil { return .done }
-            if now.startUnits == from.startUnits { return .open }
+            if forgetLearned {
+                if now.startUnits == to.startUnits, EveningWatchManager.shared.state.learnedUnits == nil { return .done }
+                if now.startUnits == from.startUnits { return .open }
+                return .changed
+            }
+            if now == to.clamped { return .done }
+            if now == from { return .open }
+            return .changed
+        case let .correctionRange(from, to):
+            guard let now = settings().map({ TherapySnapshot($0) })?.correctionRange else { return .changed }
+            func same(_ a: [TherapySnapshot.RangeItem], _ b: [TherapySnapshot.RangeItem]) -> Bool {
+                guard a.count == b.count else { return false }
+                let left = a.sorted { $0.start < $1.start }
+                let right = b.sorted { $0.start < $1.start }
+                for index in left.indices {
+                    let x = left[index]
+                    let y = right[index]
+                    if x.start != y.start { return false }
+                    if abs(x.min - y.min) >= 1 { return false }
+                    if abs(x.max - y.max) >= 1 { return false }
+                }
+                return true
+            }
+            if same(now, to) { return .done }
+            if same(now, from) { return .open }
             return .changed
         }
     }
@@ -548,6 +803,8 @@ final class GlucoseInsightManager: ObservableObject {
         case let .highWatch(_, to, forgetLearned):
             EveningWatchManager.shared.update(to)
             if forgetLearned { EveningWatchManager.shared.forgetLearnedDose() }
+        case let .correctionRange(_, to):
+            try await applyCorrectionRange(to)
         }
         boardActivations = boardActivations + [BoardActivation(id: id, date: Date(), action: action)]
         log.default("Turned on insight board change: %{public}@", id)
@@ -562,9 +819,19 @@ final class GlucoseInsightManager: ObservableObject {
             try await applySuspendThreshold(from)
         case let .highWatch(from, _, _):
             EveningWatchManager.shared.update(from)
+        case let .correctionRange(from, _):
+            try await applyCorrectionRange(from)
         }
         boardActivations = boardActivations.filter { $0 != activation }
         log.default("Undid insight board change: %{public}@", id)
+    }
+
+    private func applyCorrectionRange(_ items: [TherapySnapshot.RangeItem]) async throws {
+        guard let applyChange else { throw GlucoseInsightActivationError.unavailable }
+        var snapshot = TherapySnapshot()
+        snapshot.correctionRange = items
+        SettingsHistoryManager.shared.expect(.insight)
+        try await applyChange(try snapshot.change(for: [.correctionRange], daySet: nil).change)
     }
 
     private func applySuspendThreshold(_ mgdl: Double) async throws {
@@ -626,6 +893,23 @@ final class GlucoseInsightManager: ObservableObject {
             if let note = profile.proposed.first(where: { $0.id == message.target }) { dismissLearned(note) }
         case .activate, .undo:
             Task { await self.activateFromLoopFollow(message) }
+        case .decide:
+            guard let target = message.target else { return }
+            let topic = InsightBoard.Change.topic(of: target)
+            let change = board?.changes.first { $0.topic == topic }
+                ?? InsightBoard.Change(id: target, label: target, reason: "", state: .open, activatedAt: nil, canUndo: false)
+            switch message.text {
+            case "held":
+                decide(change, InsightBoard.Decision(kind: .held, date: message.date ?? Date(), until: message.until, comment: nil))
+            case "notUseful":
+                decide(change, InsightBoard.Decision(kind: .notUseful, date: message.date ?? Date(), until: nil, comment: message.comment))
+            case "wrong":
+                decide(change, InsightBoard.Decision(kind: .wrong, date: message.date ?? Date(), until: nil, comment: message.comment))
+            default:
+                decide(change, nil)
+            }
+        case .proposal:
+            Task { await self.proposalFromLoopFollow(message) }
         case .day:
             Task {
                 switch message.text {
@@ -915,6 +1199,23 @@ struct GlucoseInsightAttempts: Codable, Equatable {
 }
 
 // MARK: - Turning suggestions on
+
+enum InsightChatProposalError: LocalizedError {
+    case unreadable
+    case notCurrent
+    case tooBig
+
+    var errorDescription: String? {
+        switch self {
+        case .unreadable:
+            return String(localized: "Loop couldn't read the change, so nothing was changed.", comment: "Glucose insight: a change from LoopFollow's AI chat could not be read")
+        case .notCurrent:
+            return String(localized: "The setting isn't what the AI thought it was, so nothing was changed. Ask again.", comment: "Glucose insight: a change from the AI chat started from another value than the setting has")
+        case .tooBig:
+            return String(localized: "The change is bigger than one safe step, so nothing was changed. Ask for a smaller step.", comment: "Glucose insight: a change from the AI chat went beyond one step")
+        }
+    }
+}
 
 enum GlucoseInsightActivationError: LocalizedError {
     case unavailable

@@ -77,20 +77,19 @@ struct CarbEntryView: View, HorizontalSizeClassOverride {
             ScrollView {
                 warningsCard
 
-                // The everyday way first: one tap on a usual food fills in the whole entry.
-                if canSaveFavoriteFoods, !viewModel.favoriteFoods.isEmpty {
-                    usualFoodsCard
-                        .padding(.top, 8)
-                }
-
-                // Anything else is asked about; the answer fills in the amount right under it.
+                // Asking about carbs first: type the food, ask or take a photo.
                 if viewModel.mealEstimator != nil {
                     MealEstimateCard(
                         viewModel: viewModel,
-                        onSaveFavorite: canSaveFavoriteFoods ? saveAsFavoriteFood : nil,
-                        asksForSomethingElse: canSaveFavoriteFoods && !viewModel.favoriteFoods.isEmpty
+                        onSaveFavorite: canSaveFavoriteFoods ? saveAsFavoriteFood : nil
                     )
-                    .padding(.top, 16)
+                    .padding(.top, 8)
+                }
+
+                // Then the usual foods: one tap fills in the whole entry.
+                if canSaveFavoriteFoods, !viewModel.favoriteFoods.isEmpty {
+                    usualFoodsCard
+                        .padding(.top, viewModel.mealEstimator != nil ? 16 : 8)
                 }
 
                 VStack(spacing: 0) {
@@ -487,32 +486,42 @@ extension CarbEntryView {
 
 // MARK: - Favorite Foods Card
 extension CarbEntryView {
-    /// The six foods he eats most, as tiles of three across, with "All" by the title opening
-    /// the whole searchable list.
+    /// The six foods he eats most, as tiles of three across, with a full-width "All favorites"
+    /// button under them opening the whole searchable list.
     private var usualFoodsCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("WHAT HE USUALLY EATS", comment: "The section title for the favorite foods at the top of the carb entry screen")
-                    .font(.footnote)
-                    .foregroundColor(.secondary)
+            Text("WHAT HE USUALLY EATS", comment: "The section title for the favorite foods at the top of the carb entry screen")
+                .font(.footnote)
+                .foregroundColor(.secondary)
+                .padding(.horizontal, 26)
 
-                Spacer()
+            VStack(spacing: 8) {
+                quickPickGrid
 
                 Button(action: { showFavoriteFoodPicker = true }) {
-                    HStack(spacing: 2) {
-                        Text("All", comment: "Button by the usual foods opening the searchable list of all favorite foods")
+                    HStack(spacing: 6) {
+                        Image(systemName: "list.bullet")
+                        Text("All favorites", comment: "Full-width button under the usual foods opening the searchable list of all favorite foods")
+                        Spacer()
                         Image(systemName: "chevron.forward")
-                            .font(.caption.weight(.semibold))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.secondary)
                     }
-                    .font(.subheadline.weight(.medium))
+                    .font(.body.weight(.medium))
+                    .padding(.horizontal, 14)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color(.tertiarySystemFill))
+                    )
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .foregroundColor(.accentColor)
             }
-            .padding(.horizontal, 26)
-
-            quickPickGrid
-                .padding(8)
-                .background(CardBackground())
-                .padding(.horizontal)
+            .padding(8)
+            .background(CardBackground())
+            .padding(.horizontal)
         }
     }
 

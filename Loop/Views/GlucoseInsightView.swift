@@ -44,11 +44,22 @@ struct GlucoseInsightView: View {
                         board: board,
                         activate: { manager.activateBoardChange($0) },
                         undo: { manager.undoBoardChange($0) },
+                        decide: { manager.decide($0, $1) },
                         progress: { manager.boardProgress[$0.id] ?? .idle },
                         setup: { DaySetSetup(manager: daySets, insight: manager) },
                         afterNow: {
                             if aiEnabled, let text = status.ai {
                                 textSection(text)
+                            }
+                            // Talk to the AI about now, a pattern or a wish (since 6 December 2026).
+                            if manager.chatAvailable {
+                                InsightChatSection(
+                                    model: manager.chat,
+                                    board: board,
+                                    activate: { manager.activateChatProposal($0) },
+                                    progress: { manager.chatProgress[$0.id] ?? .idle },
+                                    remember: { manager.rememberFromChat($0) }
+                                )
                             }
                         }
                     )

@@ -158,9 +158,13 @@ struct InsightWriter {
         var nowAssessment: String?
         var assessmentAccuracy: [Accuracy]
         var familyFeedback: [Feedback]
+        /// The last hours as a whole, when they stand out (a long high, repeated lows).
+        var lastHours: String? = nil
+        /// Every setting, the high watch, the weeks and the last twelve hours, as on the board.
+        var boardContext: String? = nil
     }
 
-    static func input(analysis: InsightAnalysisReport, profile: InsightProfile, longTerm: GlucoseInsightLongTerm?, today: GlucoseInsightToday?, recommendations: [GlucoseInsightSuggestion], assessment: InsightNowAssessment?, accuracy: InsightAccuracy?, feedback: [InsightFeedbackNote], daySetInUse: InsightDayKind? = nil, now: Date) -> Input {
+    static func input(analysis: InsightAnalysisReport, profile: InsightProfile, longTerm: GlucoseInsightLongTerm?, today: GlucoseInsightToday?, recommendations: [GlucoseInsightSuggestion], assessment: InsightNowAssessment?, accuracy: InsightAccuracy?, feedback: [InsightFeedbackNote], daySetInUse: InsightDayKind? = nil, board: InsightBoard? = nil, now: Date) -> Input {
         let weekdayNames = ["", "søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"]
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "nb_NO")
@@ -235,7 +239,9 @@ struct InsightWriter {
             weeks: longTerm?.weeks ?? [],
             nowAssessment: assessment.map { [InsightNowText.title($0), InsightNowText.detail($0)].compactMap { $0 }.joined(separator: " ") },
             assessmentAccuracy: (accuracy?.lines ?? []).map { Input.Accuracy(kind: InsightNowText.kindName($0.kind), count: $0.count, right: $0.right, wrong: $0.wrong) },
-            familyFeedback: feedback.suffix(10).map { Input.Feedback(date: formatter.string(from: $0.date), about: $0.about, shown: $0.shown, helpful: $0.helpful, comment: $0.comment) }
+            familyFeedback: feedback.suffix(12).map { Input.Feedback(date: formatter.string(from: $0.date), about: $0.about, shown: $0.shown, helpful: $0.helpful, comment: $0.comment) },
+            lastHours: board?.now?.span.map { "\($0.headline). \($0.lines.joined(separator: " ")) Appens råd: \($0.advice)" },
+            boardContext: board?.context
         )
     }
 
@@ -311,23 +317,26 @@ struct InsightWriter {
         - slots: hvert måltid over de siste tre ukene, delt i barnehagedager og hjemmedager. På barnehagedager kommer måltidene til faste tider, så hvert måltid følges til neste måltid starter (ends_at). end_high_days: dager over 10 ved slutten. low_days: dager under 3,9 før slutten. last_days_end_mmol: blodsukker ved slutten, en per dag, eldste først. median_grams_per_unit_given: karbo per enhet som faktisk ble gitt, mot carb_ratio_setting i Loop.
         - nights: netter uten mat (00:30 til 05:30).
         - bolus_timing: hvor mange matføringer som fikk bolus idet maten ble lagt inn, og måltider med sen bolus.
-        - recommendations: innstillingsendringer appen selv har funnet støtte for i dagene over. Du kan forklare dem, men aldri foreslå andre innstillingsendringer enn disse. for_set sier hvilket sett endringen gjelder.
+        - recommendations: innstillingsendringer appen selv har funnet støtte for i dagene over. for_set sier hvilket sett endringen gjelder. Endringer du nevner, skal finnes her eller i appens kontroll i board_context; finn ikke på andre.
         - settings_sets: når Loop har ett sett innstillinger for barnehagedager og ett for hjemmedager. Da kan dagtiden være ulik, så et mønster på barnehagedager og et motsatt på hjemmedager er ikke lenger en konflikt.
         - today, today_meals, recent_days (14 dager) og weeks (4 uker).
-        - now_assessment: det appen viser om situasjonen akkurat nå. Den har du ikke ansvar for.
+        - now_assessment: det appen viser om situasjonen akkurat nå.
+        - last_hours: de siste timene som helhet når de skiller seg ut, for eksempel høy i flere timer uten å gå ned, eller lav flere ganger. Regnet ut i appen.
+        - board_context: alle innstillingene i Loop (også maks basal, maks bolus, korreksjonsområde, sikkerhetsgrense, insulinmodell og de to settene), høyvakten med innstillingene og det den har gjort, blodsukker fordelt på nivåer og tid på døgnet, de siste 12 timene og appens kontroll av hver innstilling.
         - assessment_accuracy og family_feedback: hvordan appens vurderinger har truffet, og hva familien har sagt om det du og appen har skrevet. Har familien sagt at noe er feil eller unyttig, skal du ikke gjenta det.
 
         Regler:
         - Se etter mønstre over flere dager, aldri én enkelt dag. Hvert punkt skal si hvor mange av hvor mange dager det gjelder, og hvilket måltid og klokkeslett.
         - Skill barnehagedager fra hjemmedager. Ender et barnehagemåltid høyt ved neste måltid, starter neste måltid høyt. Si hvilket måltid kjeden starter i.
         - Bolusen gis når maten legges inn. Si aldri at bolusen kom sent eller bør gis tidligere, med mindre bolus_timing.late_bolus_meals har måltider, og nevn da bare dem.
-        - Skriv aldri «ikke gi mer insulin», «vent» eller andre råd om hva som skal gjøres akkurat nå. Det viser appen selv ut fra tidligere lignende situasjoner.
-        - Er det en recommendation, er den som regel det viktigste punktet: forklar mønsteret bak den med tallene.
+        - Se helheten, ikke bare øyeblikket. Er det last_hours, handler det første punktet om det: hvor lenge, hva som trolig er grunnen (insulinen virker svakt, poden, maten, Loop gir lite, høyvakten holdes tilbake) og hva som bør gjøres. Gi samme råd som appen, aldri et motsatt råd. Ellers: skriv ikke råd om hva som skal gjøres akkurat nå.
+        - Vurder alle innstillingene i board_context, også høyvaktens (grenser, dose, tak og tidsrom), ikke bare karbofaktor og ISF. Det som står som «For svak», «For sterk», «Kan senkes», «Holder tilbake» eller lignende i appens kontroll, er kandidater til et punkt.
+        - Er det en recommendation, er den som regel et viktig punkt: forklar mønsteret bak den med tallene.
         - Et lite barn er svært følsomt for insulin; ta lave like alvorlig som høye.
         - Norsk, nøytralt bokmål. Ingen innledning, ingen forbehold, ingen generelle diabetesråd, ingen «snakk med diabetesteamet».
 
         Svar med:
-        - headline: det viktigste akkurat nå i dagene som har vært, maks 14 ord.
+        - headline: det viktigste nå, sett i lys av timene og dagene som har vært, maks 14 ord.
         - highlights: 0–3 punkter, det viktigste først. title: maks 6 ord. detail: maks 30 ord, med tall og antall dager. tone: problem (bør gjøres noe med), watch (verdt å følge) eller good (går bra; høyst ett slikt punkt).
         - learned: 0–2 varige fakta om Walter som du ser på minst tre dager og som ikke står i notes fra før, skrevet som et faktum (for eksempel «På barnehagedager er han ofte over 10 ved mellommåltidet kl. 14.»). Tom liste når ingenting er nytt.
         """

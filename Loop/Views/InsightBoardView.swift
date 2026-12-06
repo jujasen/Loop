@@ -15,6 +15,8 @@ enum InsightBoardChangeProgress: Equatable {
     case idle
     case working
     case sent
+    /// Carried out (for a change the AI chat proposed, which is not on the board).
+    case done
     case failed(String)
 }
 
@@ -23,9 +25,10 @@ extension InsightBoardSections where Setup == EmptyView, AfterNow == EmptyView {
         board: InsightBoard,
         activate: ((InsightBoard.Change) -> Void)? = nil,
         undo: ((InsightBoard.Change) -> Void)? = nil,
+        decide: ((InsightBoard.Change, InsightBoard.Decision?) -> Void)? = nil,
         progress: @escaping (InsightBoard.Change) -> InsightBoardChangeProgress = { _ in .idle }
     ) {
-        self.init(board: board, activate: activate, undo: undo, progress: progress, setup: { EmptyView() }, afterNow: { EmptyView() })
+        self.init(board: board, activate: activate, undo: undo, decide: decide, progress: progress, setup: { EmptyView() }, afterNow: { EmptyView() })
     }
 }
 
@@ -34,6 +37,9 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
     /// Turns a change on; nil where this app can't.
     var activate: ((InsightBoard.Change) -> Void)?
     var undo: ((InsightBoard.Change) -> Void)?
+    /// Holds a change back, or marks it as not useful or wrong; nil puts it back (Julia,
+    /// 6 December 2026: "må kunne holdes inne og markeres som ikke nyttig/feil vurdering").
+    var decide: ((InsightBoard.Change, InsightBoard.Decision?) -> Void)?
     var progress: (InsightBoard.Change) -> InsightBoardChangeProgress = { _ in .idle }
     /// Each app's own rows at the top of the settings: which set Loop uses and the
     /// kindergarten days, so everything about the sets is in one place (Julia, 4 December 2026).
@@ -45,6 +51,7 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
         board: InsightBoard,
         activate: ((InsightBoard.Change) -> Void)? = nil,
         undo: ((InsightBoard.Change) -> Void)? = nil,
+        decide: ((InsightBoard.Change, InsightBoard.Decision?) -> Void)? = nil,
         progress: @escaping (InsightBoard.Change) -> InsightBoardChangeProgress = { _ in .idle },
         @ViewBuilder setup: () -> Setup,
         @ViewBuilder afterNow: () -> AfterNow
@@ -52,12 +59,16 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
         self.board = board
         self.activate = activate
         self.undo = undo
+        self.decide = decide
         self.progress = progress
         self.setup = setup()
         self.afterNow = afterNow()
     }
 
     @State private var confirming: InsightBoard.Change?
+    /// The change being marked as a wrong assessment, while the reason is typed.
+    @State private var markingWrong: InsightBoard.Change?
+    @State private var wrongReason = ""
     @State private var showsFitting = false
     /// The settings tab chosen; nil for the set of today.
     @State private var setTab: String?
@@ -88,6 +99,23 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
                 primaryButton: .default(Text(Self.text("Turn On"))) { activate?(change) },
                 secondaryButton: .cancel()
             )
+        }
+        .alert(Self.text("Wrong Assessment"), isPresented: Binding(get: { markingWrong != nil }, set: { if !$0 { markingWrong = nil } })) {
+            TextField(Self.text("What is wrong? (optional)"), text: $wrongReason)
+            Button(Self.text("Mark as Wrong")) {
+                if let change = markingWrong {
+                    let reason = wrongReason.trimmingCharacters(in: .whitespacesAndNewlines)
+                    decide?(change, InsightBoard.Decision(kind: .wrong, date: Date(), until: nil, comment: reason.isEmpty ? nil : reason))
+                }
+                markingWrong = nil
+                wrongReason = ""
+            }
+            Button(Self.text("Cancel"), role: .cancel) {
+                markingWrong = nil
+                wrongReason = ""
+            }
+        } message: {
+            Text(Self.text("It is hidden for two weeks, and the AI is told what you write so it does not suggest the same again."))
         }
     }
 
@@ -148,6 +176,27 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
                         InsightBoardBalanceView(balance: balance)
                     }
                 }
+                if let span = now.span {
+                    // The hours behind now, as a whole (since 6 December 2026).
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label {
+                            Text(span.headline)
+                                .font(.subheadline.weight(.semibold))
+                        } icon: {
+                            Image(systemName: "clock.arrow.circlepath")
+                                .foregroundStyle(InsightBoardColor.tone(span.tone))
+                        }
+                        ForEach(span.lines, id: \.self) { line in
+                            Text(line)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(InsightBoardColor.tone(span.tone).opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                }
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "hand.point.right.fill")
                         .foregroundStyle(InsightBoardColor.tone(now.actionTone == .neutral ? .good : now.actionTone))
@@ -173,7 +222,9 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
     }
 
     private static func needsAttention(_ check: InsightBoard.Check) -> Bool {
-        ![.fits, .off, .unknown].contains(check.status)
+        // Held back or rejected: out of the way until it is due again.
+        if check.change?.decision?.isActive(at: Date()) == true { return false }
+        return ![.fits, .off, .unknown].contains(check.status)
     }
 
     @ViewBuilder
@@ -279,6 +330,9 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
     @ViewBuilder
     private func changeRow(_ change: InsightBoard.Change) -> some View {
         let state = progress(change)
+        if let decision = change.decision, decision.isActive(at: Date()), change.state == .open {
+            decisionRow(change, decision)
+        } else {
         HStack(spacing: 8) {
             switch change.state {
             case .open:
@@ -300,6 +354,9 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
                 } else {
                     Text(change.label).font(.caption.weight(.semibold))
                 }
+                if decide != nil, !isWorking(state) {
+                    decisionMenu(change)
+                }
             case .done:
                 Label(Self.text("Turned on") + " " + change.label, systemImage: "checkmark.circle.fill")
                     .font(.caption)
@@ -318,6 +375,82 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
             Text(message)
                 .font(.caption)
                 .foregroundStyle(.red)
+        }
+        }
+    }
+
+    private func isWorking(_ state: InsightBoardChangeProgress) -> Bool {
+        if case .working = state { return true }
+        if case .sent = state { return true }
+        return false
+    }
+
+    /// Not now, not useful or wrong, instead of turning it on.
+    private func decisionMenu(_ change: InsightBoard.Change) -> some View {
+        Menu {
+            Section(Self.text("Hold Back")) {
+                ForEach([3, 7, 14], id: \.self) { days in
+                    Button {
+                        decide?(change, InsightBoard.Decision(kind: .held, date: Date(), until: Date().addingTimeInterval(TimeInterval(days) * 24 * 3600), comment: nil))
+                    } label: {
+                        Label(String(format: Self.text("Wait %d days"), days), systemImage: "pause.circle")
+                    }
+                }
+            }
+            Button {
+                decide?(change, InsightBoard.Decision(kind: .notUseful, date: Date(), until: nil, comment: nil))
+            } label: {
+                Label(Self.text("Not Useful"), systemImage: "hand.thumbsdown")
+            }
+            Button(role: .destructive) {
+                wrongReason = ""
+                markingWrong = change
+            } label: {
+                Label(Self.text("Wrong Assessment…"), systemImage: "xmark.octagon")
+            }
+        } label: {
+            Label(Self.text("Hold back or reject"), systemImage: "ellipsis.circle")
+                .labelStyle(.iconOnly)
+                .font(.body)
+                .frame(minWidth: 36, minHeight: 32)
+        }
+        .accessibilityLabel(Self.text("Hold back or reject"))
+    }
+
+    /// A change held back or rejected: what was said, and a way to have it back.
+    private func decisionRow(_ change: InsightBoard.Change, _ decision: InsightBoard.Decision) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                Image(systemName: decision.kind == .held ? "pause.circle.fill" : decision.kind == .wrong ? "xmark.octagon.fill" : "hand.thumbsdown.fill")
+                    .foregroundStyle(.secondary)
+                Text(Self.decisionText(change, decision))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                if decide != nil {
+                    Button(Self.text("Show Again")) { decide?(change, nil) }
+                        .font(.caption)
+                        .buttonStyle(.borderless)
+                }
+            }
+            if let comment = decision.comment {
+                Text(verbatim: "«\(comment)»")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+            }
+        }
+    }
+
+    static func decisionText(_ change: InsightBoard.Change, _ decision: InsightBoard.Decision) -> String {
+        switch decision.kind {
+        case .held:
+            let until = (decision.until ?? decision.date.addingTimeInterval(3 * 24 * 3600)).formatted(.dateTime.day().month(.abbreviated))
+            return String(format: text("%1$@ held back until %2$@"), change.label, until)
+        case .notUseful:
+            return String(format: text("%@ marked as not useful"), change.label)
+        case .wrong:
+            return String(format: text("%@ marked as a wrong assessment"), change.label)
         }
     }
 
@@ -898,6 +1031,280 @@ struct InsightBoardFlow: Layout {
             subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: min(size.width, bounds.width), height: size.height))
             x += size.width + spacing
             line = max(line, size.height)
+        }
+    }
+}
+
+// MARK: - The AI chat
+
+/// The conversation with the AI, kept on this phone. `ask` sends the system text and the turns
+/// to the model and returns its JSON answer; each app has its own way to reach the model.
+@MainActor
+final class InsightChatModel: ObservableObject {
+    typealias Ask = (_ system: String, _ turns: [(role: String, content: String)]) async throws -> String
+
+    @Published private(set) var messages: [InsightChatMessage]
+    @Published private(set) var isAsking = false
+    @Published var error: String?
+
+    private let storageKey: String
+    private let defaults: UserDefaults
+    private let ask: Ask
+
+    init(storageKey: String = "insightChatMessages", defaults: UserDefaults = .standard, ask: @escaping Ask) {
+        self.storageKey = storageKey
+        self.defaults = defaults
+        self.ask = ask
+        messages = defaults.data(forKey: storageKey).flatMap { try? JSONDecoder().decode([InsightChatMessage].self, from: $0) } ?? []
+    }
+
+    func send(_ text: String, board: InsightBoard) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !isAsking else { return }
+        let now = Date()
+        messages.append(InsightChatMessage(role: .user, text: trimmed, date: now))
+        save()
+        error = nil
+        isAsking = true
+        let system = InsightChat.system(board: board, now: now)
+        let turns = InsightChat.turns(messages)
+        Task {
+            do {
+                let answer = try await ask(system, turns)
+                if let message = InsightChat.message(fromJSON: answer, now: Date()) {
+                    messages.append(message)
+                    save()
+                } else {
+                    error = String(localized: "The AI's answer couldn't be read. Try again.", table: "InsightBoard")
+                }
+            } catch {
+                self.error = error.localizedDescription
+            }
+            isAsking = false
+        }
+    }
+
+    func clear() {
+        messages = []
+        error = nil
+        save()
+    }
+
+    private func save() {
+        defaults.set(try? JSONEncoder().encode(Array(messages.suffix(40))), forKey: storageKey)
+    }
+}
+
+/// A section for the insight list: ask the AI about now, a pattern or a wish, and turn on what it
+/// proposes. Nothing changes until someone taps «Turn On» and confirms.
+struct InsightChatSection: View {
+    @ObservedObject var model: InsightChatModel
+    let board: InsightBoard
+    /// Turns a proposal on; nil where this app can't.
+    var activate: ((InsightChatProposal) -> Void)?
+    var progress: (InsightChatProposal) -> InsightBoardChangeProgress = { _ in .idle }
+    /// Keeps a fact for the insight; nil where this app can't.
+    var remember: ((String) -> Void)?
+
+    @State private var draft = ""
+    @State private var confirming: InsightChatProposal?
+    @State private var remembered: Set<String> = []
+    @FocusState private var isTyping: Bool
+
+    private static func text(_ key: String.LocalizationValue) -> String {
+        String(localized: key, table: "InsightBoard")
+    }
+
+    private var examples: [String] {
+        [
+            Self.text("He is at 8–9 too often. I want him nearer 6."),
+            Self.text("Why has he been high for so long?"),
+            Self.text("Go through all the settings: what should we change first?"),
+        ]
+    }
+
+    var body: some View {
+        Section {
+            if model.messages.isEmpty {
+                Text(Self.text("Ask about now, a pattern or what you want to change. The AI sees every setting, the high watch and the last weeks."))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                ForEach(examples, id: \.self) { example in
+                    Button {
+                        model.send(example, board: board)
+                    } label: {
+                        Label(example, systemImage: "text.bubble")
+                            .font(.subheadline)
+                    }
+                    .disabled(model.isAsking)
+                }
+            }
+            ForEach(model.messages.suffix(10)) { message in
+                bubble(message)
+            }
+            if model.isAsking {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text(Self.text("Thinking…"))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if let error = model.error {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField(Self.text("Write to the AI…"), text: $draft, axis: .vertical)
+                    .lineLimit(1 ... 6)
+                    .focused($isTyping)
+                    .submitLabel(.send)
+                    .onSubmit(send)
+                Button(action: send) {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.title2)
+                }
+                .buttonStyle(.borderless)
+                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.isAsking)
+                .accessibilityLabel(Self.text("Send"))
+            }
+            if !model.messages.isEmpty {
+                Button(Self.text("New Conversation"), role: .destructive) {
+                    model.clear()
+                    remembered = []
+                }
+                .font(.footnote)
+                .disabled(model.isAsking)
+            }
+        } header: {
+            Label(Self.text("Ask the AI"), systemImage: "sparkles")
+        } footer: {
+            Text(Self.text("The AI can be wrong. A proposed change is checked by Loop against the setting now and Loop's limits, and nothing changes until you tap «Turn On»."))
+        }
+        .alert(item: $confirming) { proposal in
+            Alert(
+                title: Text(proposal.label),
+                message: Text(proposal.why),
+                primaryButton: .default(Text(Self.text("Turn On"))) { activate?(proposal) },
+                secondaryButton: .cancel()
+            )
+        }
+    }
+
+    private func send() {
+        let text = draft
+        draft = ""
+        isTyping = false
+        model.send(text, board: board)
+    }
+
+    @ViewBuilder
+    private func bubble(_ message: InsightChatMessage) -> some View {
+        if message.role == .user {
+            HStack {
+                Spacer(minLength: 40)
+                Text(message.text)
+                    .font(.subheadline)
+                    .padding(10)
+                    .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                Label {
+                    Text(message.text)
+                        .font(.subheadline)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "sparkles")
+                        .foregroundStyle(.purple)
+                }
+                ForEach(message.proposals) { proposal in
+                    proposalRow(proposal)
+                }
+                ForEach(message.remember, id: \.self) { fact in
+                    rememberRow(fact)
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    @ViewBuilder
+    private func proposalRow(_ proposal: InsightChatProposal) -> some View {
+        let state = progress(proposal)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(proposal.label)
+                .font(.subheadline.weight(.semibold))
+            if !proposal.why.isEmpty {
+                Text(proposal.why)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            switch state {
+            case .working:
+                HStack(spacing: 6) {
+                    ProgressView()
+                    Text(Self.text("Turning on…")).font(.caption)
+                }
+            case .sent:
+                Label(Self.text("Sent to Loop"), systemImage: "paperplane.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            case let .failed(message):
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                if activate != nil {
+                    Button(Self.text("Try Again")) { confirming = proposal }
+                        .font(.caption)
+                        .buttonStyle(.borderless)
+                }
+            case .done:
+                Label(Self.text("Turned on"), systemImage: "checkmark.circle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.green)
+            case .idle:
+                if activate != nil {
+                    Button {
+                        confirming = proposal
+                    } label: {
+                        Text(Self.text("Turn On"))
+                            .font(.caption.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.accentColor)
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.purple.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    @ViewBuilder
+    private func rememberRow(_ fact: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "bookmark")
+                .foregroundStyle(.secondary)
+            Text(fact)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            if remembered.contains(fact) {
+                Image(systemName: "checkmark")
+                    .foregroundStyle(.green)
+                    .accessibilityLabel(Self.text("Remembered"))
+            } else if let remember {
+                Button(Self.text("Remember")) {
+                    remember(fact)
+                    remembered.insert(fact)
+                }
+                .font(.caption)
+                .buttonStyle(.borderless)
+            }
         }
     }
 }
