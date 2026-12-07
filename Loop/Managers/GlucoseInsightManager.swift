@@ -495,6 +495,7 @@ final class GlucoseInsightManager: ObservableObject {
             board.ai = ai
         }
         board.highWatch = Self.highWatchSummary()
+        board.assessingSince = assessingSince
         return board
     }
 
@@ -543,6 +544,8 @@ final class GlucoseInsightManager: ObservableObject {
     }
 
     private var assessing = false
+    /// When the AI was asked for the assessment it is working on, for both apps to show.
+    @Published private(set) var assessingSince: Date?
     private var lastAssessmentAttempt: Date?
 
     /// What the high watch goes by: the fresh assessment's correction.
@@ -580,7 +583,10 @@ final class GlucoseInsightManager: ObservableObject {
         defaults.set(count, forKey: Self.assessmentCountKey)
 
         assessing = true
+        assessingSince = now
         lastAssessmentAttempt = now
+        // Both apps say a new assessment is on its way.
+        publish(status)
         let decisions = board.settings.compactMap { check -> String? in
             guard let change = check.change, let decision = change.decision, decision.isActive(at: now) else { return nil }
             return "- \(check.title) \(change.label): \(decision.kind.rawValue)\(decision.comment.map { " («\($0)»)" } ?? "")"
@@ -591,6 +597,7 @@ final class GlucoseInsightManager: ObservableObject {
             defer { self.assessing = false }
             do {
                 var assessment = try await InsightAIAssessor(chat: chat).assess(board: board, highWatch: board.highWatch, decisions: decisions, now: now)
+                self.assessingSince = nil
                 // Only what Loop can carry out as it is now, and nothing held back or rejected.
                 var checked: [InsightChatProposal] = []
                 for proposal in assessment.proposals {
@@ -605,6 +612,8 @@ final class GlucoseInsightManager: ObservableObject {
                 Task { await EveningWatchManager.shared.check() }
             } catch {
                 log.error("Insight assessment failed: %{public}@", String(describing: error))
+                self.assessingSince = nil
+                publish(self.status)
             }
         }
     }

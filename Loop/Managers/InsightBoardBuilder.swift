@@ -943,8 +943,8 @@ enum InsightBoardBuilder {
                 actions[id] = .highWatch(from: settings, to: proposed, forgetLearned: true)
                 check.change = InsightBoard.Change(
                     id: id,
-                    label: format("%1$@ → %2$@ U at 12", "Insight board: a new high watch dose (1: from)(2: to)", units(learned), units(proposedUnits)),
-                    reason: format("Learned down to %1$@ U, and %2$@. You had to give more yourself on %3$d of the last %4$d evenings.", "Insight board: why a bigger high watch dose (1: learned dose)(2: late note)(3: evenings)(4: evenings)", units(learned), lateNote, hard, counted),
+                    label: format("bigger corrections (%1$@ → %2$@ U)", "Insight board: the high watch's corrections get bigger (1: dose at 12 now)(2: proposed)", units(learned), units(proposedUnits)),
+                    reason: format("You had to give more yourselves after it on %1$d of the last %2$d evenings.", "Insight board: why bigger high watch corrections (1: evenings)(2: evenings)", hard, counted),
                     state: .open, activatedAt: nil, canUndo: false
                 )
             }
@@ -960,8 +960,8 @@ enum InsightBoardBuilder {
                 actions[id] = .highWatch(from: settings, to: proposed, forgetLearned: true)
                 check.change = InsightBoard.Change(
                     id: id,
-                    label: format("%1$@ → %2$@ U at 12", "Insight board: a new high watch dose (1: from)(2: to)", units(learned), units(proposedUnits)),
-                    reason: format("Low after %d of its doses.", "Insight board: why a smaller high watch dose (1: count)", lowsAfter),
+                    label: format("smaller corrections (%1$@ → %2$@ U)", "Insight board: the high watch's corrections get smaller (1: dose at 12 now)(2: proposed)", units(learned), units(proposedUnits)),
+                    reason: format("He went under 3.9 after %d of its corrections in the last two weeks.", "Insight board: why smaller high watch corrections (1: count)", lowsAfter),
                     state: .open, activatedAt: nil, canUndo: false
                 )
             }

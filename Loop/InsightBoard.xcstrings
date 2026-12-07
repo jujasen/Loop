@@ -3597,6 +3597,897 @@
           }
         }
       }
+    },
+    "📈 High watch – steps in over" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "📈 Høyvakt – griper inn over"
+          }
+        }
+      }
+    },
+    "📈 High watch – steps in when rising past" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "📈 Høyvakt – griper inn når BS stiger forbi"
+          }
+        }
+      }
+    },
+    "📈 High watch – smaller corrections" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "📈 Høyvakt – mindre korreksjoner"
+          }
+        }
+      }
+    },
+    "📈 High watch – bigger corrections" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "📈 Høyvakt – større korreksjoner"
+          }
+        }
+      }
+    },
+    "📈 High watch – most active insulin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "📈 Høyvakt – mest aktivt insulin"
+          }
+        }
+      }
+    },
+    "📈 High watch – most per evening" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "📈 Høyvakt – mest per kveld"
+          }
+        }
+      }
+    },
+    "📈 High watch – around the clock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "📈 Høyvakt – hele døgnet"
+          }
+        }
+      }
+    },
+    "Glucose %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BS %@"
+          }
+        }
+      }
+    },
+    "assessed %1$@ (%2$d min ago)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vurdert %1$@ (for %2$d min siden)"
+          }
+        }
+      }
+    },
+    "assessed %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vurdert %@"
+          }
+        }
+      }
+    },
+    "updated %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "oppdatert %@"
+          }
+        }
+      }
+    },
+    "New assessment coming…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ny vurdering lages …"
+          }
+        }
+      }
+    },
+    "Fetching…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Henter …"
+          }
+        }
+      }
+    },
+    "Why this suggestion?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hvorfor dette forslaget?"
+          }
+        }
+      }
+    },
+    "all day" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hele døgnet"
+          }
+        }
+      }
+    },
+    "between %1$d and %2$d" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mellom kl. %1$d og %2$d"
+          }
+        }
+      }
+    },
+    "on kindergarten days" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "på barnehagedager"
+          }
+        }
+      }
+    },
+    "on home days" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "på hjemmedager"
+          }
+        }
+      }
+    },
+    "Loop gives a little more insulin for food %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop gir litt mer insulin til maten %@."
+          }
+        }
+      }
+    },
+    "Loop gives a little less insulin for food %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop gir litt mindre insulin til maten %@."
+          }
+        }
+      }
+    },
+    "Loop brings a high glucose down a little more firmly %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop tar et høyt blodsukker litt kraftigere ned %@."
+          }
+        }
+      }
+    },
+    "Loop brings a high glucose down a little more gently %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop tar et høyt blodsukker litt forsiktigere ned %@."
+          }
+        }
+      }
+    },
+    "A little more background insulin %@, also when he does not eat." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Litt mer grunninsulin %@, også når han ikke spiser."
+          }
+        }
+      }
+    },
+    "A little less background insulin %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Litt mindre grunninsulin %@."
+          }
+        }
+      }
+    },
+    "Loop aims a little lower all day and corrects a little sooner." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop sikter litt lavere hele døgnet og korrigerer litt tidligere."
+          }
+        }
+      }
+    },
+    "Loop aims a little higher all day and holds back a little more." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop sikter litt høyere hele døgnet og holder litt mer igjen."
+          }
+        }
+      }
+    },
+    "Loop lets insulin run a little longer while glucose comes down." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop lar insulinet gå litt lenger mens blodsukkeret er på vei ned."
+          }
+        }
+      }
+    },
+    "Loop stops insulin a little sooner while glucose comes down." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop stopper insulinet litt tidligere mens blodsukkeret er på vei ned."
+          }
+        }
+      }
+    },
+    "Each time the high watch corrects, it gives a little more." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hver gang høyvakten korrigerer, gir den litt mer."
+          }
+        }
+      }
+    },
+    "Each time the high watch corrects, it gives a little less." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hver gang høyvakten korrigerer, gir den litt mindre."
+          }
+        }
+      }
+    },
+    "The high watch steps in at a lower glucose." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høyvakten griper inn ved et lavere blodsukker."
+          }
+        }
+      }
+    },
+    "The high watch waits until glucose is higher." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høyvakten venter til blodsukkeret er høyere."
+          }
+        }
+      }
+    },
+    "The high watch may give a little more before it stops." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høyvakten kan gi litt mer før den stopper."
+          }
+        }
+      }
+    },
+    "The high watch stops a little sooner." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høyvakten stopper litt tidligere."
+          }
+        }
+      }
+    },
+    "The high watch also suggests corrections outside the evening. It only gives by itself in the evening." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høyvakten foreslår korreksjoner også utenom kvelden. Den gir bare selv om kvelden."
+          }
+        }
+      }
+    },
+    "The high watch only works in the evening." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høyvakten jobber bare om kvelden."
+          }
+        }
+      }
+    },
+    "Meals at this time often end high, and he stays high for a good while after." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Måltider på denne tiden ender ofte høyt, og han blir liggende høyt en god stund etterpå."
+          }
+        }
+      }
+    },
+    "Meals at this time end low more often than high." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Måltider på denne tiden ender oftere lavt enn høyt."
+          }
+        }
+      }
+    },
+    "When he is high at this time, he comes down more slowly than the insulin should manage." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Når han er høy på denne tiden, kommer han seinere ned enn insulinet burde klare."
+          }
+        }
+      }
+    },
+    "Corrections at this time have taken him lower than meant." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Korreksjoner på denne tiden har tatt ham lavere enn ment."
+          }
+        }
+      }
+    },
+    "Glucose creeps up at this time, also without food." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blodsukkeret kryper oppover på denne tiden, også uten mat."
+          }
+        }
+      }
+    },
+    "Glucose drifts down at this time without food." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blodsukkeret glir nedover på denne tiden uten mat."
+          }
+        }
+      }
+    },
+    "He spends much of the day in the upper part of the range and is seldom low." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Han ligger mye i øvre del av målområdet og er sjelden lav."
+          }
+        }
+      }
+    },
+    "He has been low more often than he should." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Han har vært lav oftere enn han burde."
+          }
+        }
+      }
+    },
+    "Loop often holds insulin back when he is not near low, and he goes high after." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop holder ofte igjen insulin når han ikke er i nærheten av lavt, og han går høyt etterpå."
+          }
+        }
+      }
+    },
+    "He has gone low after Loop kept giving insulin on the way down." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Han har gått lavt etter at Loop fortsatte å gi insulin på vei ned."
+          }
+        }
+      }
+    },
+    "Its corrections have been too small to bring him down, so you have had to give more yourselves." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Korreksjonene har vært for små til å få ham ned, så dere har måttet gi mer selv."
+          }
+        }
+      }
+    },
+    "He has gone low after some of its corrections." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Han har gått lavt etter noen av korreksjonene."
+          }
+        }
+      }
+    },
+    "He often stays high a good while before the high watch reacts." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Han blir ofte liggende høyt en god stund før høyvakten reagerer."
+          }
+        }
+      }
+    },
+    "Its suggestions often come when he would have come down by himself." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forslagene kommer ofte når han ville kommet ned av seg selv."
+          }
+        }
+      }
+    },
+    "It has reached its limit on evenings when he was still high." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den har nådd grensen sin på kvelder da han fortsatt var høy."
+          }
+        }
+      }
+    },
+    "He has gone low on evenings when it gave a lot." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Han har gått lavt på kvelder da den ga mye."
+          }
+        }
+      }
+    },
+    "He often stays high for a long time outside the evening." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Han blir ofte liggende høyt lenge utenom kvelden."
+          }
+        }
+      }
+    },
+    "Its suggestions during the day are seldom needed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forslagene på dagtid trengs sjelden."
+          }
+        }
+      }
+    },
+    "Lower peaks after these meals, and no lows two to three hours later." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lavere topper etter disse måltidene, og ingen lave to–tre timer senere."
+          }
+        }
+      }
+    },
+    "Fewer lows after these meals, without higher peaks." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Færre lave etter disse måltidene, uten høyere topper."
+          }
+        }
+      }
+    },
+    "Highs come down sooner, without him going low after." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høye blodsukker kommer raskere ned, uten at han går lavt etterpå."
+          }
+        }
+      }
+    },
+    "Fewer lows after corrections, while highs still come down." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Færre lave etter korreksjoner, mens høye fortsatt kommer ned."
+          }
+        }
+      }
+    },
+    "A flatter curve at this time." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En flatere kurve på denne tiden."
+          }
+        }
+      }
+    },
+    "Fewer drops and lows at this time." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Færre fall og lave på denne tiden."
+          }
+        }
+      }
+    },
+    "A slightly lower average, without more lows." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Litt lavere snitt, uten flere lave."
+          }
+        }
+      }
+    },
+    "Fewer lows." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Færre lave."
+          }
+        }
+      }
+    },
+    "Fewer highs after Loop has paused, without more lows." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Færre høye etter at Loop har stoppet insulinet, uten flere lave."
+          }
+        }
+      }
+    },
+    "Highs come down after its corrections without you giving more." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høye kommer ned etter korreksjonene uten at dere må gi mer."
+          }
+        }
+      }
+    },
+    "No lows in the hours after its corrections." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingen lave i timene etter korreksjonene."
+          }
+        }
+      }
+    },
+    "Shorter stretches high." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kortere perioder med høyt blodsukker."
+          }
+        }
+      }
+    },
+    "Fewer suggestions you do not need." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Færre forslag dere ikke trenger."
+          }
+        }
+      }
+    },
+    "Fewer evenings when you have to give more yourselves." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Færre kvelder der dere må gi mer selv."
+          }
+        }
+      }
+    },
+    "Fewer lows late in the evening." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Færre lave sent på kvelden."
+          }
+        }
+      }
+    },
+    "Shorter highs during the day. Its suggestions come as a notification." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kortere høye på dagtid. Forslagene kommer som varsel."
+          }
+        }
+      }
+    },
+    "Fewer notifications during the day." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Færre varsler på dagtid."
+          }
+        }
+      }
+    },
+    "What Changes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hva endres"
+          }
+        }
+      }
+    },
+    "Look For" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Følg med på"
+          }
+        }
+      }
+    },
+    "In Numbers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I tall"
+          }
+        }
+      }
+    },
+    "Loop changes only this. You can undo it in Change History." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop endrer bare dette. Du kan angre i Endringshistorikk."
+          }
+        }
+      }
+    },
+    "About the Suggestion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Om forslaget"
+          }
+        }
+      }
+    },
+    "Close" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lukk"
+          }
+        }
+      }
+    },
+    "bigger corrections (%1$@ → %2$@ U)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "større korreksjoner (%1$@ → %2$@ E)"
+          }
+        }
+      }
+    },
+    "You had to give more yourselves after it on %1$d of the last %2$d evenings." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dere måtte gi mer selv etter den %1$d av de siste %2$d kveldene."
+          }
+        }
+      }
+    },
+    "smaller corrections (%1$@ → %2$@ U)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mindre korreksjoner (%1$@ → %2$@ E)"
+          }
+        }
+      }
+    },
+    "He went under 3.9 after %d of its corrections in the last two weeks." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Han gikk under 3,9 etter %d av korreksjonene de siste to ukene."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

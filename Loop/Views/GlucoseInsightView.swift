@@ -28,6 +28,8 @@ struct GlucoseInsightView: View {
     @State private var failures: [GlucoseInsightSuggestion: String] = [:]
     /// What a "not helpful" is about, while the family says why.
     @State private var complaint: InsightComplaint?
+    /// The newest reading, as on the home screen (the board's is from its last build).
+    @State private var live: InsightBoardLiveGlucose?
 
     private var assessment: InsightNowAssessment? {
         status.assessment.flatMap { Date().timeIntervalSince($0.date) < .minutes(20) ? $0 : nil }
@@ -50,6 +52,8 @@ struct GlucoseInsightView: View {
                         proposalProgress: { manager.chatProgress[$0.id] ?? .idle },
                         changeWatch: { manager.changeWatch($0) },
                         reviewWatch: EveningWatchManager.shared.state.open.map { open in { EveningWatchManager.requestReview(open.id) } },
+                        live: live,
+                        fetching: manager.isUpdating,
                         setup: { DaySetSetup(manager: daySets, insight: manager) },
                         afterNow: {
                             // Talk to the AI about now, a pattern or a wish (since 6 December 2026).
@@ -104,6 +108,19 @@ struct GlucoseInsightView: View {
             .onAppear {
                 if refreshOnAppear {
                     manager.updateIfDue(force: true)
+                }
+            }
+            .task {
+                // The reading the home screen shows, again every minute while the screen is open.
+                while !Task.isCancelled {
+                    if let now = await LoopNow.current(), let mmol = now.glucoseMmol, let ago = now.glucoseMinutesAgo {
+                        live = InsightBoardLiveGlucose(
+                            mmol: mmol,
+                            date: now.date.addingTimeInterval(-TimeInterval(ago * 60)),
+                            arrow: now.change15MinMmol.map { InsightBoardSections<EmptyView, EmptyView>.arrow($0) }
+                        )
+                    }
+                    try? await Task.sleep(nanoseconds: 60 * 1_000_000_000)
                 }
             }
             .sheet(item: $complaint) { complaint in

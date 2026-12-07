@@ -20,6 +20,27 @@ enum InsightBoardChangeProgress: Equatable {
     case failed(String)
 }
 
+/// The newest reading as the app's home screen shows it, so the insight never shows another number
+/// (Julia, 7 December 2026: "BS verdi i ai innsikt viser ikke samme som på hjemskjermen").
+struct InsightBoardLiveGlucose: Equatable {
+    var mmol: Double
+    var date: Date
+    /// An SF Symbol for the trend, as on the home screen; nil to work it out from the board.
+    var arrow: String?
+
+    /// The arrow for a CGM trend as Nightscout and Dexcom name it ("FortyFiveUp").
+    static func arrow(trend: String?) -> String? {
+        switch trend {
+        case "DoubleUp", "SingleUp", "TripleUp": return "arrow.up"
+        case "FortyFiveUp": return "arrow.up.right"
+        case "Flat": return "arrow.right"
+        case "FortyFiveDown": return "arrow.down.right"
+        case "SingleDown", "DoubleDown", "TripleDown": return "arrow.down"
+        default: return nil
+        }
+    }
+}
+
 extension InsightBoardSections where Setup == EmptyView, AfterNow == EmptyView {
     init(
         board: InsightBoard,
@@ -51,6 +72,10 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
     var changeWatch: ((String) -> Void)?
     /// Opens the high watch's open suggestion.
     var reviewWatch: (() -> Void)?
+    /// The newest reading in this app, shown in place of the board's when it is newer.
+    var live: InsightBoardLiveGlucose?
+    /// This app is fetching the board again (LoopFollow) or Loop is working it out.
+    var fetching = false
     /// Each app's rows about the sets and the kindergarten days, folded under the meals.
     let setup: Setup
     /// The chat, after the meals.
@@ -66,6 +91,8 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
         proposalProgress: @escaping (InsightChatProposal) -> InsightBoardChangeProgress = { _ in .idle },
         changeWatch: ((String) -> Void)? = nil,
         reviewWatch: (() -> Void)? = nil,
+        live: InsightBoardLiveGlucose? = nil,
+        fetching: Bool = false,
         @ViewBuilder setup: () -> Setup,
         @ViewBuilder afterNow: () -> AfterNow
     ) {
@@ -78,12 +105,14 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
         self.proposalProgress = proposalProgress
         self.changeWatch = changeWatch
         self.reviewWatch = reviewWatch
+        self.live = live
+        self.fetching = fetching
         self.setup = setup()
         self.afterNow = afterNow()
     }
 
-    @State private var confirming: InsightBoard.Change?
-    @State private var confirmingProposal: InsightChatProposal?
+    /// The change whose explanation sheet is open, where it is also turned on.
+    @State private var detail: String?
     @State private var markingWrong: InsightBoard.Change?
     @State private var wrongReason = ""
     @State private var showsHeld = false
@@ -118,15 +147,6 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
                 rangeSection(range)
             }
         }
-        .alert(item: $confirming) { change in
-            let item = ready.first { $0.change.id == change.id }
-            return Alert(
-                title: Text(item?.title ?? change.label),
-                message: Text([item?.set?.text, change.reason].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")),
-                primaryButton: .default(Text(Self.text("Turn On"))) { activate?(change) },
-                secondaryButton: .cancel()
-            )
-        }
         .alert(Self.text("Wrong Assessment"), isPresented: Binding(get: { markingWrong != nil }, set: { if !$0 { markingWrong = nil } })) {
             TextField(Self.text("What is wrong? (optional)"), text: $wrongReason)
             Button(Self.text("Mark as Wrong")) {
@@ -148,19 +168,63 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
 
     // MARK: Now
 
+    /// The number to show: this app's newest reading when it is at least as new as the board's.
+    private func shownGlucose(_ now: InsightBoard.Now?) -> (mmol: Double, date: Date, arrow: String)? {
+        let fresh = live.flatMap { Date().timeIntervalSince($0.date) < 20 * 60 ? $0 : nil }
+        if let fresh, now.map({ fresh.date >= $0.date.addingTimeInterval(-60) }) ?? true {
+            return (fresh.mmol, fresh.date, fresh.arrow ?? Self.arrow(now?.change15))
+        }
+        return now.map { ($0.mmol, $0.date, Self.arrow($0.change15)) }
+    }
+
+    /// When the glucose was read and the AI assessed, and whether a new one is on its way.
+    private func updatedRow(glucose: Date?) -> some View {
+        let assessing = board.assessingSince.map { Date().timeIntervalSince($0) < 6 * 60 } ?? false
+        var parts: [String] = []
+        if let glucose {
+            parts.append(String(format: Self.text("Glucose %@"), Self.clock(glucose)))
+        }
+        if let ai {
+            let minutes = Int(Date().timeIntervalSince(ai.createdAt) / 60)
+            parts.append(minutes >= 2
+                         ? String(format: Self.text("assessed %1$@ (%2$d min ago)"), Self.clock(ai.createdAt), minutes)
+                         : String(format: Self.text("assessed %@"), Self.clock(ai.createdAt)))
+        } else {
+            parts.append(String(format: Self.text("updated %@"), Self.clock(board.computedAt)))
+        }
+        return HStack(spacing: 6) {
+            Image(systemName: "clock")
+            Text(parts.joined(separator: " · "))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 4)
+            if assessing || fetching {
+                ProgressView()
+                    .controlSize(.mini)
+                Text(assessing ? Self.text("New assessment coming…") : Self.text("Fetching…"))
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+    }
+
     @ViewBuilder
     private var nowSection: some View {
         let now = board.now.flatMap { Date().timeIntervalSince($0.date) < 20 * 60 ? $0 : nil }
-        if ai != nil || now != nil {
+        let glucose = shownGlucose(now)
+        if ai != nil || now != nil || glucose != nil {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
+                    updatedRow(glucose: glucose?.date)
                     // The number, where it is heading, and the hours behind.
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        if let now {
-                            Text(InsightBoardFormat.mmol(now.mmol))
+                        if let glucose {
+                            Text(InsightBoardFormat.mmol(glucose.mmol))
                                 .font(.system(size: 40, weight: .bold).monospacedDigit())
-                                .foregroundStyle(Self.glucoseColor(now.mmol))
-                            Image(systemName: Self.arrow(now.change15))
+                                .foregroundStyle(Self.glucoseColor(glucose.mmol))
+                            Image(systemName: glucose.arrow)
                                 .font(.title2.weight(.semibold))
                         }
                         if let outlook = ai?.outlookMmol {
@@ -214,11 +278,7 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
                 }
                 .padding(.vertical, 4)
             } header: {
-                if let ai {
-                    Text(String(format: Self.text("Now · assessed %@"), ai.createdAt.formatted(date: .omitted, time: .shortened)))
-                } else {
-                    Text(Self.text("Now"))
-                }
+                Text(Self.text("Now"))
             }
         }
     }
@@ -332,24 +392,40 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
         } footer: {
             Text(Self.text("Change one thing at a time and give it three days."))
         }
-        .alert(item: $confirmingProposal) { proposal in
-            Alert(
-                title: Text(proposal.labelWithoutSet),
-                message: Text([InsightBoardSetTag(proposal: proposal, board: board)?.text, proposal.why].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")),
-                primaryButton: .default(Text(Self.text("Turn On"))) { activateProposal?(proposal) },
-                secondaryButton: .cancel()
-            )
-        }
+    }
+
+    private func canActivate(_ item: Ready) -> Bool {
+        (item.proposal != nil && activateProposal != nil) || (item.proposal == nil && activate != nil)
+    }
+
+    private func turnOn(_ item: Ready) {
+        if let proposal = item.proposal { activateProposal?(proposal) } else { activate?(item.change) }
     }
 
     private func readyRow(_ item: Ready) -> some View {
         let state = item.proposal.map(proposalProgress) ?? progress(item.change)
         return VStack(alignment: .leading, spacing: 6) {
-            if let set = item.set {
-                InsightBoardSetBadge(tag: set, today: board.sets?.today)
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let set = item.set {
+                        InsightBoardSetBadge(tag: set, today: board.sets?.today)
+                    }
+                    Text(item.title)
+                        .font(.subheadline.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                // Why it is proposed, in everyday words (Julia, 7 December 2026).
+                Button {
+                    detail = item.id
+                } label: {
+                    Image(systemName: "info.circle")
+                        .font(.title3)
+                        .frame(minWidth: 36, minHeight: 32)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(Self.text("Why this suggestion?"))
             }
-            Text(item.title)
-                .font(.subheadline.weight(.semibold))
             if !item.change.reason.isEmpty {
                 Text(item.change.reason)
                     .font(.footnote)
@@ -368,9 +444,12 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
                 case let .failed(message):
                     Text(message).font(.caption).foregroundStyle(.red)
                 case .idle:
-                    if (item.proposal != nil && activateProposal != nil) || (item.proposal == nil && activate != nil) {
+                    if canActivate(item) {
+                        // Turning on goes through the explanation, which has the button. An alert
+                        // on the section never came up in LoopFollow, so nothing happened
+                        // (Julia, 7 December 2026: "Aktiver knappen … fungerer ikke, ingenting skjer").
                         Button {
-                            if let proposal = item.proposal { confirmingProposal = proposal } else { confirming = item.change }
+                            detail = item.id
                         } label: {
                             Text(Self.text("Turn On"))
                                 .font(.subheadline.weight(.semibold))
@@ -386,6 +465,21 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
             }
         }
         .padding(.vertical, 2)
+        // On the row itself, which is a real view in the list.
+        .sheet(isPresented: Binding(get: { detail == item.id }, set: { if !$0 { detail = nil } })) {
+            InsightBoardChangeDetail(
+                title: item.title,
+                set: item.set,
+                today: board.sets?.today,
+                explanation: InsightBoardExplanation(item.proposal, change: item.change, set: item.set),
+                canTurnOn: canActivate(item) && state == .idle,
+                turnOn: {
+                    detail = nil
+                    turnOn(item)
+                },
+                close: { detail = nil }
+            )
+        }
     }
 
     /// Not now, not useful or wrong, instead of turning it on.
@@ -1436,14 +1530,6 @@ struct InsightChatSection: View {
         } footer: {
             Text(Self.text("The AI can be wrong. A proposed change is checked by Loop against the setting now and Loop's limits, and nothing changes until you tap «Turn On»."))
         }
-        .alert(item: $confirming) { proposal in
-            Alert(
-                title: Text(proposal.labelWithoutSet),
-                message: Text([InsightBoardSetTag(proposal: proposal, board: board)?.text, proposal.why].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")),
-                primaryButton: .default(Text(Self.text("Turn On"))) { activate?(proposal) },
-                secondaryButton: .cancel()
-            )
-        }
     }
 
     private func send() {
@@ -1487,12 +1573,27 @@ struct InsightChatSection: View {
     @ViewBuilder
     private func proposalRow(_ proposal: InsightChatProposal) -> some View {
         let state = progress(proposal)
+        let set = InsightBoardSetTag(proposal: proposal, board: board)
         VStack(alignment: .leading, spacing: 4) {
-            if let set = InsightBoardSetTag(proposal: proposal, board: board) {
-                InsightBoardSetBadge(tag: set, today: board.sets?.today)
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let set {
+                        InsightBoardSetBadge(tag: set, today: board.sets?.today)
+                    }
+                    Text(proposal.labelWithoutSet)
+                        .font(.subheadline.weight(.semibold))
+                }
+                Spacer(minLength: 4)
+                Button {
+                    confirming = proposal
+                } label: {
+                    Image(systemName: "info.circle")
+                        .font(.body)
+                        .frame(minWidth: 32, minHeight: 28)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(Self.text("Why this suggestion?"))
             }
-            Text(proposal.labelWithoutSet)
-                .font(.subheadline.weight(.semibold))
             if !proposal.why.isEmpty {
                 Text(proposal.why)
                     .font(.caption)
@@ -1538,6 +1639,21 @@ struct InsightChatSection: View {
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.purple.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+        // The explanation, with «Turn On», on the card itself: an alert on the section never came up.
+        .sheet(isPresented: Binding(get: { confirming?.id == proposal.id }, set: { if !$0 { confirming = nil } })) {
+            InsightBoardChangeDetail(
+                title: proposal.labelWithoutSet,
+                set: set,
+                today: board.sets?.today,
+                explanation: InsightBoardExplanation(proposal, change: proposal.asChange, set: set),
+                canTurnOn: activate != nil && (state == .idle || { if case .failed = state { return true } else { return false } }()),
+                turnOn: {
+                    confirming = nil
+                    activate?(proposal)
+                },
+                close: { confirming = nil }
+            )
+        }
     }
 
     @ViewBuilder
@@ -1563,5 +1679,251 @@ struct InsightChatSection: View {
                 .buttonStyle(.borderless)
             }
         }
+    }
+}
+
+// MARK: - Why a change is proposed
+
+/// Why a change is proposed and what it does, in everyday words behind the ⓘ (Julia, 7 December
+/// 2026: "på en mer utfyllende måte (men praktisk, ikke veldig medisinsk eller tal-dominert)").
+/// The AI writes its own words for its proposals; the board's own changes get them from here.
+struct InsightBoardExplanation: Equatable {
+    /// Why, as it shows in everyday life.
+    var why: String
+    /// What the change does in practice.
+    var effect: String?
+    /// What to look for in the next days.
+    var watch: String?
+    /// The short line with the numbers behind it.
+    var seen: String?
+
+    private static func text(_ key: String.LocalizationValue) -> String {
+        String(localized: key, table: "InsightBoard")
+    }
+
+    init(_ proposal: InsightChatProposal?, change: InsightBoard.Change, set: InsightBoardSetTag?) {
+        var setting: InsightChatProposal.Setting?
+        var from: Double?
+        var to: Double?
+        var hours: (start: Int, end: Int)?
+        if let proposal {
+            setting = proposal.setting
+            from = proposal.from
+            to = proposal.to
+            if proposal.setting.isSchedule { hours = (proposal.startHour, proposal.endHour) }
+        } else {
+            (setting, from, to, hours) = Self.parse(change.id)
+        }
+        let reason = change.reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let setting, let from, let to else {
+            why = proposal?.explanation ?? reason
+            return
+        }
+        let more = Self.givesMore(setting, from: from, to: to)
+        var when: [String] = []
+        if let hours {
+            when.append(hours.start == 0 && hours.end == 24
+                        ? Self.text("all day")
+                        : String(format: Self.text("between %1$d and %2$d"), hours.start, hours.end % 24 == 0 ? 24 : hours.end))
+        }
+        switch set {
+        case .kindergarten: when.append(Self.text("on kindergarten days"))
+        case .home: when.append(Self.text("on home days"))
+        default: break
+        }
+        let place = when.joined(separator: " ")
+        if let written = proposal?.explanation, !written.isEmpty {
+            why = written
+            watch = nil
+        } else {
+            why = Self.why(setting, more: more)
+            watch = Self.watch(setting, more: more)
+        }
+        effect = Self.effect(setting, more: more, place: place)
+        seen = reason.isEmpty ? nil : reason
+    }
+
+    /// The setting, values and hours in a board change's id: "carb_ratio|kindergarten|10-13|22.000>19.000",
+    /// "correction-range|7,8-10>7,5-10", "safety-limit|70>75" or "high-watch|0,25>0,2".
+    static func parse(_ id: String) -> (InsightChatProposal.Setting?, Double?, Double?, (start: Int, end: Int)?) {
+        let parts = id.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count >= 2, let values = parts.last else { return (nil, nil, nil, nil) }
+        let sides = values.split(separator: ">").map { side -> Double? in
+            let first = side.split(separator: "-").first.map(String.init) ?? String(side)
+            return Double(first.replacingOccurrences(of: ",", with: "."))
+        }
+        let from = sides.first ?? nil
+        let to = sides.count > 1 ? sides[1] : nil
+        switch parts[0] {
+        case "correction-range": return (.correctionRange, from, to, nil)
+        case "safety-limit": return (.suspendThreshold, from, to, nil)
+        case "high-watch": return (.highWatchDose, from, to, nil)
+        default:
+            guard parts.count == 4, let setting = InsightChatProposal.Setting(rawValue: parts[0]) else { return (nil, nil, nil, nil) }
+            let span = parts[2].split(separator: "-").compactMap { Int($0) }
+            return (setting, from, to, span.count == 2 ? (span[0], span[1]) : nil)
+        }
+    }
+
+    /// Whether the change means more insulin, or the watch stepping in sooner.
+    static func givesMore(_ setting: InsightChatProposal.Setting, from: Double, to: Double) -> Bool {
+        switch setting {
+        case .carbRatio, .insulinSensitivity, .correctionRange, .suspendThreshold, .highWatchHigh, .highWatchRising:
+            return to < from
+        case .basalRate, .highWatchDose, .highWatchMaximumIOB, .highWatchMaximumPerEvening, .highWatchAllDay:
+            return to > from
+        }
+    }
+
+    static func effect(_ setting: InsightChatProposal.Setting, more: Bool, place: String) -> String {
+        switch setting {
+        case .carbRatio:
+            return String(format: more ? text("Loop gives a little more insulin for food %@.") : text("Loop gives a little less insulin for food %@."), place)
+        case .insulinSensitivity:
+            return String(format: more ? text("Loop brings a high glucose down a little more firmly %@.") : text("Loop brings a high glucose down a little more gently %@."), place)
+        case .basalRate:
+            return String(format: more ? text("A little more background insulin %@, also when he does not eat.") : text("A little less background insulin %@."), place)
+        case .correctionRange:
+            return more ? text("Loop aims a little lower all day and corrects a little sooner.") : text("Loop aims a little higher all day and holds back a little more.")
+        case .suspendThreshold:
+            return more ? text("Loop lets insulin run a little longer while glucose comes down.") : text("Loop stops insulin a little sooner while glucose comes down.")
+        case .highWatchDose:
+            return more ? text("Each time the high watch corrects, it gives a little more.") : text("Each time the high watch corrects, it gives a little less.")
+        case .highWatchHigh, .highWatchRising:
+            return more ? text("The high watch steps in at a lower glucose.") : text("The high watch waits until glucose is higher.")
+        case .highWatchMaximumIOB, .highWatchMaximumPerEvening:
+            return more ? text("The high watch may give a little more before it stops.") : text("The high watch stops a little sooner.")
+        case .highWatchAllDay:
+            return more ? text("The high watch also suggests corrections outside the evening. It only gives by itself in the evening.") : text("The high watch only works in the evening.")
+        }
+    }
+
+    static func why(_ setting: InsightChatProposal.Setting, more: Bool) -> String {
+        switch setting {
+        case .carbRatio:
+            return more ? text("Meals at this time often end high, and he stays high for a good while after.") : text("Meals at this time end low more often than high.")
+        case .insulinSensitivity:
+            return more ? text("When he is high at this time, he comes down more slowly than the insulin should manage.") : text("Corrections at this time have taken him lower than meant.")
+        case .basalRate:
+            return more ? text("Glucose creeps up at this time, also without food.") : text("Glucose drifts down at this time without food.")
+        case .correctionRange:
+            return more ? text("He spends much of the day in the upper part of the range and is seldom low.") : text("He has been low more often than he should.")
+        case .suspendThreshold:
+            return more ? text("Loop often holds insulin back when he is not near low, and he goes high after.") : text("He has gone low after Loop kept giving insulin on the way down.")
+        case .highWatchDose:
+            return more ? text("Its corrections have been too small to bring him down, so you have had to give more yourselves.") : text("He has gone low after some of its corrections.")
+        case .highWatchHigh, .highWatchRising:
+            return more ? text("He often stays high a good while before the high watch reacts.") : text("Its suggestions often come when he would have come down by himself.")
+        case .highWatchMaximumIOB, .highWatchMaximumPerEvening:
+            return more ? text("It has reached its limit on evenings when he was still high.") : text("He has gone low on evenings when it gave a lot.")
+        case .highWatchAllDay:
+            return more ? text("He often stays high for a long time outside the evening.") : text("Its suggestions during the day are seldom needed.")
+        }
+    }
+
+    static func watch(_ setting: InsightChatProposal.Setting, more: Bool) -> String {
+        switch setting {
+        case .carbRatio:
+            return more ? text("Lower peaks after these meals, and no lows two to three hours later.") : text("Fewer lows after these meals, without higher peaks.")
+        case .insulinSensitivity:
+            return more ? text("Highs come down sooner, without him going low after.") : text("Fewer lows after corrections, while highs still come down.")
+        case .basalRate:
+            return more ? text("A flatter curve at this time.") : text("Fewer drops and lows at this time.")
+        case .correctionRange:
+            return more ? text("A slightly lower average, without more lows.") : text("Fewer lows.")
+        case .suspendThreshold:
+            return more ? text("Fewer highs after Loop has paused, without more lows.") : text("Fewer lows.")
+        case .highWatchDose:
+            return more ? text("Highs come down after its corrections without you giving more.") : text("No lows in the hours after its corrections.")
+        case .highWatchHigh, .highWatchRising:
+            return more ? text("Shorter stretches high.") : text("Fewer suggestions you do not need.")
+        case .highWatchMaximumIOB, .highWatchMaximumPerEvening:
+            return more ? text("Fewer evenings when you have to give more yourselves.") : text("Fewer lows late in the evening.")
+        case .highWatchAllDay:
+            return more ? text("Shorter highs during the day. Its suggestions come as a notification.") : text("Fewer notifications during the day.")
+        }
+    }
+}
+
+/// The sheet behind the ⓘ and «Turn On»: why, what it changes, what to look for, then the button.
+struct InsightBoardChangeDetail: View {
+    let title: String
+    let set: InsightBoardSetTag?
+    let today: String?
+    let explanation: InsightBoardExplanation
+    let canTurnOn: Bool
+    var turnOn: () -> Void
+    var close: () -> Void
+
+    private static func text(_ key: String.LocalizationValue) -> String {
+        String(localized: key, table: "InsightBoard")
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let set {
+                            InsightBoardSetBadge(tag: set, today: today)
+                        }
+                        Text(title)
+                            .font(.title3.weight(.semibold))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.vertical, 2)
+                }
+                Section(Self.text("Why")) {
+                    Text(explanation.why)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let effect = explanation.effect {
+                    Section(Self.text("What Changes")) {
+                        Text(effect)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if let watch = explanation.watch {
+                    Section(Self.text("Look For")) {
+                        Text(watch)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if let seen = explanation.seen {
+                    Section(Self.text("In Numbers")) {
+                        Text(seen)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if canTurnOn {
+                    VStack(spacing: 6) {
+                        Button(action: turnOn) {
+                            Text(Self.text("Turn On"))
+                                .font(.headline)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        Text(Self.text("Loop changes only this. You can undo it in Change History."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding()
+                    .background(.bar)
+                }
+            }
+            .navigationTitle(Self.text("About the Suggestion"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(Self.text("Close"), action: close)
+                }
+            }
+        }
+        .presentationDetents([.large])
     }
 }

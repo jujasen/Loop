@@ -37,6 +37,10 @@ struct InsightBoard: Codable, Equatable {
     var highWatch: HighWatch?
     /// Time in range 3.9–10 for each of the last 14 days, oldest first; nil without readings.
     var dayRange: [Int?]?
+    /// When Loop started asking the AI for a new assessment, while it waits for the answer, so
+    /// both apps can say a new one is on its way (Julia, 7 December 2026: "Må stå i øverste
+    /// seksjon når siste oppdatering var og om en ny holder på å bli hentet").
+    var assessingSince: Date?
 
     enum Tone: String, Codable {
         case good
@@ -485,6 +489,9 @@ struct InsightChatProposal: Codable, Equatable, Hashable, Identifiable {
     var why: String
     /// Held back or rejected, as on the board (filled in by Loop for the AI's proposals).
     var decision: InsightBoard.Decision? = nil
+    /// Why it is proposed, in a few everyday sentences, behind the ⓘ on the proposal (Julia,
+    /// 7 December 2026: "mer utfyllende … praktisk, ikke veldig medisinsk eller tal-dominert").
+    var explanation: String? = nil
 
     var id: String {
         "chat|\(setting.rawValue)|\(set)|\(startHour)-\(endHour)|\(Self.number(from))>\(Self.number(to))|\(Self.number(toHigh))"
@@ -528,12 +535,12 @@ struct InsightChatProposal: Codable, Equatable, Hashable, Identifiable {
         case .basalRate: name = Self.text("Basal rate")
         case .correctionRange: name = Self.text("Correction range")
         case .suspendThreshold: name = Self.text("Glucose safety limit")
-        case .highWatchHigh: name = Self.text("High watch: high from")
-        case .highWatchRising: name = Self.text("High watch: rising from")
-        case .highWatchDose: name = Self.text("High watch: dose at 12")
-        case .highWatchMaximumIOB: name = Self.text("High watch: max active insulin")
-        case .highWatchMaximumPerEvening: name = Self.text("High watch: max per evening")
-        case .highWatchAllDay: name = Self.text("High watch around the clock")
+        case .highWatchHigh: name = Self.text("📈 High watch – steps in over")
+        case .highWatchRising: name = Self.text("📈 High watch – steps in when rising past")
+        case .highWatchDose: name = to < from ? Self.text("📈 High watch – smaller corrections") : Self.text("📈 High watch – bigger corrections")
+        case .highWatchMaximumIOB: name = Self.text("📈 High watch – most active insulin")
+        case .highWatchMaximumPerEvening: name = Self.text("📈 High watch – most per evening")
+        case .highWatchAllDay: name = Self.text("📈 High watch – around the clock")
         }
         var where_: [String] = []
         if setting.isSchedule || setting == .correctionRange, !(startHour == 0 && endHour == 24) {
@@ -550,6 +557,8 @@ struct InsightChatProposal: Codable, Equatable, Hashable, Identifiable {
             values = to >= 0.5 ? Self.text("on") : Self.text("off")
         case .suspendThreshold, .highWatchHigh, .highWatchRising:
             values = "\(Self.glucose(from)) → \(Self.glucose(to))"
+        case .highWatchDose, .highWatchMaximumIOB, .highWatchMaximumPerEvening:
+            values = "\(Self.shown(from)) → \(Self.shown(to)) \(Self.text("U"))"
         default:
             values = "\(Self.shown(from)) → \(Self.shown(to))"
         }
@@ -583,7 +592,7 @@ enum InsightChat {
             - Se på helheten: de siste timene, dagene og ukene, ikke bare akkurat nå. Har han ligget høyt i flere timer uten å gå ned, si hvorfor det kan være (insulinen virker svakt, poden, maten, Loop gir lite) og hva som bør gjøres.
             - Når innstillinger vurderes, vurder ALLE: karbofaktor, ISF, basal natt og dag, korreksjonsområde, før måltid-mål, sikkerhetsgrense, maks basal, maks bolus, insulinmodell, de to settene (barnehage og hjemme) og høyvaktens innstillinger (grenser, dose, tak og tidsrom). Si hvilke som er viktigst å endre, og hvorfor.
             - Når familien sier hva de ønsker (for eksempel «nærmere 6 enn 8–9»), finn hvilke innstillinger som får ham dit, og si hva det koster i flere lave. Et lite barn er svært følsomt for insulin; ta lave like alvorlig som høye.
-            - proposals: høyst 3 endringer, ett forsiktig steg om gangen: karbofaktor og ISF maks 20 %, basal maks 20 % eller 0,1 E/t, korreksjonsområdet og sikkerhetsgrensen maks 0,5, høyvaktens grenser maks 1, dose maks 0,2 E. from skal være nøyaktig verdien som gjelder nå for de timene og det settet. set er "kindergarten", "home" eller "both" ("both" for 17–06, og når Loop har ett sett). start_hour og end_hour (0–24) er timene for karbofaktor, ISF og basal; ellers 0 og 24. ISF i mmol/L per E. correction_range: from og to er nedre grense, from_high og to_high øvre; ellers er from_high og to_high 0. high_watch_all_day: 0 er av, 1 er på. Foreslå bare endringer dataene støtter. Tom liste når svaret ikke handler om endringer.
+            - proposals: høyst 3 endringer, ett forsiktig steg om gangen: karbofaktor og ISF maks 20 %, basal maks 20 % eller 0,1 E/t, korreksjonsområdet og sikkerhetsgrensen maks 0,5, høyvaktens grenser maks 1, dose maks 0,2 E. from skal være nøyaktig verdien som gjelder nå for de timene og det settet. set er "kindergarten", "home" eller "both" ("both" for 17–06, og når Loop har ett sett). start_hour og end_hour (0–24) er timene for karbofaktor, ISF og basal; ellers 0 og 24. ISF i mmol/L per E. correction_range: from og to er nedre grense, from_high og to_high øvre; ellers er from_high og to_high 0. high_watch_all_day: 0 er av, 1 er på. why maks 10 ord. explain: \(InsightChat.explainRule) Foreslå bare endringer dataene støtter. Tom liste når svaret ikke handler om endringer.
             - Ikke foreslå noe som er holdt inne eller avvist (se BESLUTNINGER) med mindre familien spør om nettopp det.
             - Råd om akkurat nå (korreksjon eller karbo) bare når det spørres om. Gå ut fra appens vurdering og Loops anbefaling, og vær forsiktig med insulin.
             - remember: varige ønsker eller fakta familien forteller som bør huskes neste gang, skrevet som et faktum (for eksempel «Familien ønsker at han ligger nærmere 6 enn 8–9 på dagtid.»). Tom liste ellers.
@@ -621,7 +630,7 @@ enum InsightChat {
                 "items": [
                     "type": "object",
                     "additionalProperties": false,
-                    "required": ["setting", "set", "start_hour", "end_hour", "from", "to", "from_high", "to_high", "why"],
+                    "required": ["setting", "set", "start_hour", "end_hour", "from", "to", "from_high", "to_high", "why", "explain"],
                     "properties": [
                         "setting": ["type": "string", "enum": InsightChatProposal.Setting.allCases.map(\.rawValue)] as [String: Any],
                         "set": ["type": "string", "enum": ["kindergarten", "home", "both"]] as [String: Any],
@@ -632,12 +641,16 @@ enum InsightChat {
                         "from_high": ["type": "number"],
                         "to_high": ["type": "number"],
                         "why": ["type": "string"],
+                        "explain": ["type": "string"],
                     ] as [String: Any],
                 ] as [String: Any],
             ] as [String: Any],
             "remember": ["type": "array", "items": ["type": "string"]] as [String: Any],
         ] as [String: Any],
     ]
+
+    /// What the model is told about `explain`, the same for the assessment and the chat.
+    static let explainRule = "2–4 korte setninger på hverdagsspråk til foreldrene, uten fagord og med høyst to tall: hva dere har sett skje i hverdagen (for eksempel «etter lunsj i barnehagen blir han liggende høyt hele ettermiddagen»), hva endringen gjør i praksis (for eksempel «Loop gir litt mer insulin til lunsj»), og hva dere skal se etter de neste dagene."
 
     /// The JSON object in a model's answer that may have text around it.
     static func json(in text: String) -> Data? {
@@ -661,6 +674,7 @@ enum InsightChat {
                 var from_high: Double?
                 var to_high: Double?
                 var why: String
+                var explain: String?
             }
 
             var proposals: [Proposal]?
@@ -677,7 +691,8 @@ enum InsightChat {
                 to: proposal.to,
                 fromHigh: proposal.from_high ?? 0,
                 toHigh: proposal.to_high ?? 0,
-                why: proposal.why.trimmingCharacters(in: .whitespacesAndNewlines)
+                why: proposal.why.trimmingCharacters(in: .whitespacesAndNewlines),
+                explanation: proposal.explain.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
             )
         }
     }

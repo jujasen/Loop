@@ -433,6 +433,7 @@ struct InsightAIAssessor {
         let proposals = InsightChat.proposals(fromJSON: content).map { proposal -> InsightChatProposal in
             var proposal = proposal
             proposal.why = short(proposal.why, words: 12)
+            proposal.explanation = proposal.explanation.map { short($0, words: 70) }
             return proposal
         }
         let units = max(0, min(EveningWatch.Rule.maximumUnits, answer.correction_units))
@@ -502,7 +503,7 @@ struct InsightAIAssessor {
         - status: good (ingenting å gjøre), watch (følg med), act (gjør noe nå).
         - outlook_mmol: ditt beste anslag for blodsukkeret om 2 timer.
         - correction_units: den korreksjonen du ville gitt nå, i enheter, eller 0. Høyvakten bruker akkurat denne dosen (innenfor sine egne grenser). Han er liten og svært følsom for insulin: ta hensyn til aktivt insulin og mat om bord, og ta lave like alvorlig som høye. Aldri korreksjon under 8,5, når han faller, eller når mer insulin kan gi lavt. Står det korreksjon i action, skal correction_units være den samme dosen.
-        - proposals: 0–3 innstillingsendringer som er klare til å aktiveres, bare når mønsteret er sett på mange dager. Vurder alle innstillingene, også høyvaktens (for eksempel high_watch_all_day når han ofte er høy lenge utenfor tidsrommet). Ett forsiktig steg: karbofaktor og ISF maks 20 %, basal maks 20 % eller 0,1 E/t, korreksjonsområde og sikkerhetsgrense maks 0,5, høyvaktens grenser maks 1, dose maks 0,2 E. from er nøyaktig verdien som gjelder nå for de timene og det settet. set er "kindergarten", "home" eller "both" ("both" for 17–06 og når det bare er ett sett). start_hour og end_hour (0–24) for karbofaktor, ISF og basal, ellers 0 og 24. ISF i mmol/L per E. correction_range: from og to er nedre grense, from_high og to_high øvre; ellers er from_high og to_high 0. high_watch_all_day: 0 av, 1 på. why maks 10 ord, med antall dager (for eksempel «Høy etter mellommåltid 9 av 14 dager»). Foreslå aldri noe som står under BESLUTNINGER.
+        - proposals: 0–3 innstillingsendringer som er klare til å aktiveres, bare når mønsteret er sett på mange dager. Vurder alle innstillingene, også høyvaktens (for eksempel high_watch_all_day når han ofte er høy lenge utenfor tidsrommet). Ett forsiktig steg: karbofaktor og ISF maks 20 %, basal maks 20 % eller 0,1 E/t, korreksjonsområde og sikkerhetsgrense maks 0,5, høyvaktens grenser maks 1, dose maks 0,2 E. from er nøyaktig verdien som gjelder nå for de timene og det settet. set er "kindergarten", "home" eller "both" ("both" for 17–06 og når det bare er ett sett). start_hour og end_hour (0–24) for karbofaktor, ISF og basal, ellers 0 og 24. ISF i mmol/L per E. correction_range: from og to er nedre grense, from_high og to_high øvre; ellers er from_high og to_high 0. high_watch_all_day: 0 av, 1 på. why maks 10 ord, med antall dager (for eksempel «Høy etter mellommåltid 9 av 14 dager»). explain: \(InsightChat.explainRule) Foreslå aldri noe som står under BESLUTNINGER.
         - meals: én dom per måltid i DAGENS MÅLTIDER, med samme klokkeslett: good, tooLittle (for lite insulin), tooMuch (for mye), both (lavt, så høyt) eller ongoing (for tidlig å si). note maks 6 ord.
         - Nøytralt bokmål (for eksempel «listen», ikke «lista»).
         """
