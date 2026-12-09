@@ -41,6 +41,14 @@ struct InsightBoard: Codable, Equatable {
     /// both apps can say a new one is on its way (Julia, 7 December 2026: "Må stå i øverste
     /// seksjon når siste oppdatering var og om en ny holder på å bli hentet").
     var assessingSince: Date?
+    /// The settings gone through once a day, the way a doctor would: patterns over days and
+    /// nights, each with the picture behind it (Julia, 9 December 2026: "mer som en person/lege
+    /// som ser og kjenner igjen mønstre … visuelt fremfor tekst").
+    var review: Review?
+    /// When Loop started on a new review, while it waits for the answer.
+    var reviewingSince: Date?
+    /// The meal he is in, against what he usually eats and gets at that time of day.
+    var mealNow: MealNow?
 
     enum Tone: String, Codable {
         case good
@@ -412,12 +420,37 @@ extension InsightBoard {
         var meals: [MealVerdict]
         /// One line on the day.
         var day: String?
+        /// What is special about now: "Twice the usual dinner, and pasta is slow".
+        var special: String? = nil
+        /// What probably comes, step by step in time, for a small timeline.
+        var ahead: [Step]? = nil
+
+        struct Step: Codable, Equatable, Hashable {
+            enum Tone: String, Codable {
+                case low
+                case high
+                case steady
+            }
+
+            /// "19–21", "next hour".
+            var when: String
+            /// "May go low".
+            var what: String
+            var tone: Tone
+        }
 
         /// Shown and followed while younger than this.
         static let freshFor: TimeInterval = 45 * 60
 
         func isFresh(at now: Date) -> Bool {
             now.timeIntervalSince(createdAt) < Self.freshFor
+        }
+
+        /// An answer with neither a headline nor an action says nothing. On 9 December 2026 one
+        /// came back with every text empty and 0 units: the screen fell back to the app's own
+        /// rules, and the high watch read the 0 as "wait".
+        var hasText: Bool {
+            !headline.trimmingCharacters(in: .whitespaces).isEmpty || !action.trimmingCharacters(in: .whitespaces).isEmpty
         }
     }
 
@@ -432,6 +465,121 @@ extension InsightBoard {
         /// An open suggestion: its units and whether the AI asked for it.
         var openUnits: Double?
         var openFromAI: Bool?
+    }
+}
+
+// MARK: - The settings review
+
+extension InsightBoard {
+    /// The settings gone through by the AI from the journal (every night, day, meal and high
+    /// watch dose, and what the family has said), not from the app's threshold rules. Each
+    /// finding carries the days it was seen on, which Loop draws from the readings.
+    struct Review: Codable, Equatable {
+        var id: String
+        var createdAt: Date
+        var model: String
+        /// The one pattern that matters most, in a sentence.
+        var summary: String
+        var findings: [Finding]
+        /// The app's own rule suggestions it looked at and disagreed with, and why.
+        var rejected: [Rejected]
+
+        /// Shown while younger than this: one is made every morning.
+        static let freshFor: TimeInterval = 36 * 3600
+
+        func isFresh(at now: Date) -> Bool {
+            now.timeIntervalSince(createdAt) < Self.freshFor
+        }
+
+        var proposals: [InsightChatProposal] { findings.compactMap(\.proposal) }
+    }
+
+    struct Finding: Codable, Equatable, Identifiable {
+        enum Confidence: String, Codable {
+            case sure
+            case likely
+            case unsure
+        }
+
+        var id: String
+        /// "High before midnight after dinner".
+        var title: String
+        /// What happens, when, and on how many of how many days.
+        var pattern: String
+        /// The most likely cause.
+        var cause: String
+        var confidence: Confidence
+        var picture: Picture?
+        /// The change it leads to, checked by Loop; nil when it is only worth knowing.
+        var proposal: InsightChatProposal?
+        /// What should be seen afterwards, and what would show it was wrong.
+        var expect: String?
+        var watchFor: String?
+    }
+
+    struct Rejected: Codable, Equatable, Identifiable {
+        var id: String { rule }
+        /// "Basal night 00–03: 0.15 → 0.1".
+        var rule: String
+        var why: String
+        var picture: Picture?
+    }
+
+    /// The days behind a finding, drawn by the app: glucose over the hours it is about, with the
+    /// days the pattern shows on drawn strong, or the high watch's doses.
+    struct Picture: Codable, Equatable {
+        enum Kind: String, Codable {
+            /// One line per night; `toHour` is past 24 when it crosses midnight.
+            case nights
+            case days
+            case doses
+        }
+
+        struct Line: Codable, Equatable {
+            /// "8.12".
+            var label: String
+            var marked: Bool
+            /// Glucose every half hour from `fromHour`; nil without a reading.
+            var values: [Double?]
+        }
+
+        struct Dose: Codable, Equatable {
+            var date: Date
+            var suggested: Double
+            /// Nil when it was declined or not answered.
+            var given: Double?
+            /// Under 3.9 within four hours.
+            var lowAfter: Bool
+        }
+
+        var kind: Kind
+        var fromHour: Int
+        var toHour: Int
+        var lines: [Line]
+        var doses: [Dose]
+
+        var marked: Int { lines.filter(\.marked).count }
+    }
+
+    /// The meal he is in against the usual at that time of day, in numbers the app has counted.
+    struct MealNow: Codable, Equatable {
+        /// When the meal's first food was entered.
+        var date: Date
+        /// The biggest thing in it: "🍝 30 penne pasta i tomatsaus".
+        var name: String
+        var carbs: Double
+        var usualCarbs: Double
+        /// Insulin given by hand for it.
+        var units: Double
+        var usualUnits: Double
+
+        /// Half as much again as usual, and enough to matter.
+        var isUnusual: Bool {
+            (carbs >= usualCarbs * 1.5 && carbs - usualCarbs >= 10) || (units >= usualUnits * 1.5 && units - usualUnits >= 0.5)
+        }
+
+        /// Shown for this long after the meal began.
+        static let shownFor: TimeInterval = 4 * 3600
     }
 }
 
@@ -600,11 +748,23 @@ enum InsightChat {
             BESLUTNINGER OM APPENS FORSLAG:
             \(decisions.isEmpty ? "Ingen." : decisions.joined(separator: "\n"))
 
+            LEGENS GJENNOMGANG AV INNSTILLINGENE (laget fra hver natt, dag og hvert måltid; gå ut fra den):
+            \(InsightChat.reviewText(board.review))
+
             APPENS VURDERING NÅ: \(board.ai.map { "\($0.headline). \($0.trend) Tiltak: \($0.action) (korreksjon \($0.correctionUnits) E)." } ?? "ingen ennå")
 
             DATA (regnet ut av Loop for \(age) min siden):
             \(board.context ?? "Loop har ikke delt de samlede dataene ennå; bruk det som står i appens kontroll av innstillingene.")
             """
+    }
+
+    /// The review as a few lines, for the chat.
+    static func reviewText(_ review: InsightBoard.Review?) -> String {
+        guard let review else { return "Ingen ennå." }
+        var lines = [review.summary]
+        lines += review.findings.map { "- \($0.title): \($0.pattern) Årsak: \($0.cause)\($0.proposal.map { " Forslag: \($0.label)." } ?? "")" }
+        lines += review.rejected.map { "- Forkastet «\($0.rule)»: \($0.why)" }
+        return lines.joined(separator: "\n")
     }
 
     /// The conversation as chat turns, oldest first: what the AI proposed goes with its answer,
@@ -664,35 +824,39 @@ enum InsightChat {
     /// The proposals in a model's JSON answer (the chat's or the assessment's), at most three.
     static func proposals(fromJSON text: String) -> [InsightChatProposal] {
         struct Answer: Decodable {
-            struct Proposal: Decodable {
-                var setting: String
-                var set: String
-                var start_hour: Int
-                var end_hour: Int
-                var from: Double
-                var to: Double
-                var from_high: Double?
-                var to_high: Double?
-                var why: String
-                var explain: String?
-            }
-
-            var proposals: [Proposal]?
+            var proposals: [RawProposal]?
         }
         guard let data = json(in: text), let answer = try? JSONDecoder().decode(Answer.self, from: data) else { return [] }
-        return (answer.proposals ?? []).prefix(3).compactMap { proposal -> InsightChatProposal? in
-            guard let setting = InsightChatProposal.Setting(rawValue: proposal.setting), proposal.from != proposal.to || (proposal.from_high ?? 0) != (proposal.to_high ?? 0) else { return nil }
+        return (answer.proposals ?? []).prefix(3).compactMap(\.proposal)
+    }
+
+    /// A proposal as the model writes it, in the chat, the assessment or the review.
+    struct RawProposal: Decodable {
+        var setting: String
+        var set: String
+        var start_hour: Int
+        var end_hour: Int
+        var from: Double
+        var to: Double
+        var from_high: Double?
+        var to_high: Double?
+        var why: String
+        var explain: String?
+
+        /// Nil for a setting the app does not know, or a change that changes nothing.
+        var proposal: InsightChatProposal? {
+            guard let setting = InsightChatProposal.Setting(rawValue: setting), from != to || (from_high ?? 0) != (to_high ?? 0) else { return nil }
             return InsightChatProposal(
                 setting: setting,
-                set: ["kindergarten", "home"].contains(proposal.set) ? proposal.set : "both",
-                startHour: max(0, min(23, proposal.start_hour)),
-                endHour: max(1, min(24, proposal.end_hour)),
-                from: proposal.from,
-                to: proposal.to,
-                fromHigh: proposal.from_high ?? 0,
-                toHigh: proposal.to_high ?? 0,
-                why: proposal.why.trimmingCharacters(in: .whitespacesAndNewlines),
-                explanation: proposal.explain.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
+                set: ["kindergarten", "home"].contains(set) ? set : "both",
+                startHour: max(0, min(23, start_hour)),
+                endHour: max(1, min(24, end_hour)),
+                from: from,
+                to: to,
+                fromHigh: from_high ?? 0,
+                toHigh: to_high ?? 0,
+                why: why.trimmingCharacters(in: .whitespacesAndNewlines),
+                explanation: explain.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
             )
         }
     }

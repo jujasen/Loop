@@ -368,6 +368,21 @@ struct EveningWatchCardContent: Equatable {
     }
 
     var isSuggestion: Bool { open != nil }
+
+    /// Units given tonight, by the watch itself or after a suggestion.
+    var givenUnits: Double {
+        tonight.filter { $0.state == .given }.reduce(0) { $0 + ($1.givenUnits ?? $1.units) }
+    }
+
+    /// Whether Home shows the banner: an open suggestion, the whole evening while the watch
+    /// doses by itself (Julia, 9 December 2026: «det skal alltid være et banner der»), or a dose
+    /// in the last hour. Until then a dose only showed for an hour, so most of the evening
+    /// there was nothing to see.
+    func showsOnHome(at now: Date) -> Bool {
+        if isSuggestion || givesItself { return true }
+        if let last = tonight.last, now.timeIntervalSince(last.date) < .hours(1) { return true }
+        return false
+    }
 }
 
 // MARK: - Nightscout documents

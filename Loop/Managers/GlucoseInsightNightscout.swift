@@ -221,6 +221,8 @@ final class GlucoseInsightFeedbackInbox {
             case proposal
             /// Change the high watch (`text`: "mode:suggest", "followsAI:on", "allDay:off", comma-separated).
             case watch
+            /// Go through the settings again now.
+            case review
         }
 
         var id: String

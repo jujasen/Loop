@@ -39,6 +39,8 @@ struct InsightBoardInput {
     var highWatch: EveningWatchSettings
     var highWatchState: EveningWatchState
     var moments: [InsightMoment]
+    /// What the family has said about what the insight has shown, newest last.
+    var feedback: [InsightFeedbackNote] = []
     var calendar: Calendar = .current
 }
 
@@ -265,6 +267,7 @@ enum InsightBoardBuilder {
             sets: setTable(input, suggestions: suggestions)
         )
         board.context = context(input, board: board, glucose: glucose)
+        board.mealNow = InsightJournal.mealNow(InsightJournal.Book(input, glucose: glucose))?.meal
         board.dayRange = dayRange(input, glucose: glucose)
         return InsightBoardResult(
             board: board,
@@ -520,7 +523,11 @@ enum InsightBoardBuilder {
     static func makeChange(_ suggestion: GlucoseInsightSuggestion, reason: String) -> InsightBoard.Change {
         InsightBoard.Change(
             id: suggestion.remoteID,
-            label: "\(factor(suggestion.current)) → \(factor(suggestion.proposed))",
+            // A basal rate is set in steps of 0.05, so it needs two decimals: with one, 0.15 → 0.1
+            // read "0,2 → 0,1".
+            label: suggestion.setting == .basalRate
+                ? "\(units(suggestion.current)) → \(units(suggestion.proposed))"
+                : "\(factor(suggestion.current)) → \(factor(suggestion.proposed))",
             reason: reason,
             state: .open,
             activatedAt: nil,
@@ -689,7 +696,11 @@ enum InsightBoardBuilder {
         }
         var suggestions: [GlucoseInsightSuggestion] = []
         let changeText = nights.medianChangeMmol.map { ($0 >= 0 ? "+" : "") + mmol($0) } ?? "–"
-        let detail = format("%1$d quiet nights: up %2$d, down %3$d, median %4$@ · low %5$d", "Insight board: nights without food (1: nights)(2: rising)(3: falling)(4: median change)(5: nights with a low)", nights.nights, nights.rising, nights.falling, changeText, nights.lowNights)
+        var detail = format("%1$d quiet nights: up %2$d, down %3$d, median %4$@ · low %5$d", "Insight board: nights without food (1: nights)(2: rising)(3: falling)(4: median change)(5: nights with a low)", nights.nights, nights.rising, nights.falling, changeText, nights.lowNights)
+        if let carried = nights.carriedNights, carried > 0 {
+            // Those nights say something about the evening, not about the basal rate.
+            detail += " · " + format("%d nights not counted (high or correction insulin at midnight)", "Insight board: nights left out of the basal check (1: nights)", carried)
+        }
         check.detail = detail
         // The stretch over the middle of the night.
         let middle = night.max { overlap($0, 1 * 3600, 5 * 3600) < overlap($1, 1 * 3600, 5 * 3600) }
@@ -863,6 +874,33 @@ enum InsightBoardBuilder {
 
     // MARK: - High watch
 
+    /// How the high watch's doses of the last two weeks went, weighed as a whole. (Until
+    /// 9 December 2026 two lows after any of its doses made it "too strong", whatever else had
+    /// happened: 3 lows after 49 doses proposed smaller corrections in a week he was above 13 a
+    /// third of the time and the family gave four times what it suggested. Julia: «Han trenger
+    /// større korreksjoner, ikke mindre».)
+    struct WatchDoseRecord: Equatable {
+        /// Doses given whose outcome is known.
+        var judged: Int
+        /// Of those, followed by a reading under 3.9.
+        var lows: Int
+        /// Suggestions the family answered with clearly more than suggested, with no low after.
+        var raised: Int
+
+        /// A pattern and not a coincidence: at least three, and at least one dose in five.
+        var lowsArePattern: Bool { lows >= 3 && Double(lows) >= Double(judged) * 0.2 }
+        /// Few enough to give more: none, or under one dose in ten.
+        var lowsAreRare: Bool { lows == 0 || Double(lows) < Double(judged) * 0.1 }
+    }
+
+    static func watchDoseRecord(_ state: EveningWatchState, now: Date) -> WatchDoseRecord {
+        let recent = state.actions.filter { $0.date >= now.addingTimeInterval(-.hours(24 * 14)) }
+        let judged = recent.filter { $0.state == .given && $0.outcome?.lowest != nil }
+        let lows = recent.filter { ($0.outcome?.lowest ?? 99) < 3.9 }
+        let raised = recent.filter { $0.kind == .suggestion && $0.state == .given && ($0.givenUnits ?? 0) >= $0.units * 1.5 && ($0.outcome?.lowest ?? 99) >= 3.9 }
+        return WatchDoseRecord(judged: max(judged.count, lows.count), lows: lows.count, raised: raised.count)
+    }
+
     static func highWatchCheck(_ input: InsightBoardInput, glucose: Glucose, effective: Effective) -> (checks: [InsightBoard.Check], actions: [String: InsightBoardAction]) {
         let settings = input.highWatch
         let state = input.highWatchState
@@ -918,7 +956,8 @@ enum InsightBoardBuilder {
                 if back <= 3 { hardRecently = true }
             }
         }
-        let lowsAfter = state.actions.filter { ($0.outcome?.lowest ?? 99) < 3.9 && $0.date >= now.addingTimeInterval(-.hours(24 * 14)) }.count
+        let record = watchDoseRecord(state, now: now)
+        let lowsAfter = record.lows
         check.evidence = evidence(perDay, now: now, calendar: calendar)
         let late = clock(TimeInterval(settings.lateFrom * 60))
         let lateNote = format("after %@ it gives 60 %%", "Insight board: the high watch's late dose (1: time)", late)
@@ -928,7 +967,7 @@ enum InsightBoardBuilder {
         let middle = TimeInterval(((settings.start + (settings.end < settings.start ? settings.end + 1440 : settings.end)) / 2 % 1440) * 60)
         let stretch = effective.at(middle, set: nil)
         let weakness = stretch.flatMap { stretch in stretch.effective.map { stretch.setting / $0 } } ?? 1
-        if counted >= 3, lowsAfter == 0, hard >= 2 || (hardRecently && weakness >= 1.2) {
+        if counted >= 3, record.lowsAreRare, hard >= 2 || record.raised >= 2 || (hardRecently && weakness >= 1.2) {
             check.status = .tooWeak
             check.statusText = text("Too kind", "Insight board: the high watch gives too little")
             if let lastHard {
@@ -944,14 +983,16 @@ enum InsightBoardBuilder {
                 check.change = InsightBoard.Change(
                     id: id,
                     label: format("bigger corrections (%1$@ → %2$@ U)", "Insight board: the high watch's corrections get bigger (1: dose at 12 now)(2: proposed)", units(learned), units(proposedUnits)),
-                    reason: format("You had to give more yourselves after it on %1$d of the last %2$d evenings.", "Insight board: why bigger high watch corrections (1: evenings)(2: evenings)", hard, counted),
+                    reason: hard >= 2 || record.raised < 2
+                        ? format("You had to give more yourselves after it on %1$d of the last %2$d evenings.", "Insight board: why bigger high watch corrections (1: evenings)(2: evenings)", hard, counted)
+                        : format("You gave more than it suggested %d times in two weeks, and he did not go low.", "Insight board: why bigger high watch corrections, from the family's own doses (1: times)", record.raised),
                     state: .open, activatedAt: nil, canUndo: false
                 )
             }
-        } else if lowsAfter >= 2 {
+        } else if record.lowsArePattern, hard < 2, record.raised < 2 {
             check.status = .tooStrong
             check.statusText = text("Too strong", "Insight board: the setting gives too much insulin")
-            check.detail = format("Low after %d of its doses in two weeks", "Insight board: lows after the high watch (1: count)", lowsAfter)
+            check.detail = format("Low after %1$d of its %2$d doses in two weeks", "Insight board: lows after the high watch, of all its doses (1: lows)(2: doses)", lowsAfter, record.judged)
             let proposedUnits = max(EveningWatchSettings.startUnitsRange.lowerBound, roundTo(learned * 0.8, 0.05))
             if proposedUnits < learned - 0.04 {
                 var proposed = settings
@@ -1555,7 +1596,8 @@ enum InsightBoardBuilder {
         func evenings(_ kinds: Set<EveningWatchDecision.Kind>, from glucose: Double) -> Int {
             Set(recent.filter { kinds.contains($0.kind) && ($0.glucose ?? 0) >= glucose }.map { calendar.startOfDay(for: $0.date.addingTimeInterval(-.hours(6))) }).count
         }
-        let lowsAfter = state.actions.filter { ($0.outcome?.lowest ?? 99) < 3.9 && $0.date >= now.addingTimeInterval(-.hours(24 * 14)) }.count
+        let record = watchDoseRecord(state, now: now)
+        let lowsAfter = record.lows
         func change(_ id: String, _ label: String, _ reason: String, to proposed: EveningWatchSettings) -> InsightBoard.Change {
             actions[id] = .highWatch(from: settings, to: proposed, forgetLearned: false)
             return InsightBoard.Change(id: id, label: label, reason: reason, state: .open, activatedAt: nil, canUndo: false)
@@ -1571,7 +1613,7 @@ enum InsightBoardBuilder {
             detail: format("Left him alone over 10.5 on %d of the last 3 evenings because he was under its limits", "Insight board: evenings the high watch let pass (1: evenings)", belowLimit),
             evidence: nil
         )
-        if belowLimit >= 2, lowsAfter == 0, settings.highFrom - 1 >= EveningWatchSettings.highRange.lowerBound {
+        if belowLimit >= 2, record.lowsAreRare, settings.highFrom - 1 >= EveningWatchSettings.highRange.lowerBound {
             limit.status = .tooWeak
             limit.statusText = text("Too high", "Insight board: a limit set too high")
             var proposed = settings
@@ -1596,7 +1638,7 @@ enum InsightBoardBuilder {
             detail: format("Held back while high: %1$d evenings by active insulin, %2$d by the evening's total (3 evenings)", "Insight board: evenings the high watch was held back (1: by insulin on board)(2: by the evening's total)", byInsulin, byTotal),
             evidence: nil
         )
-        if lowsAfter == 0, byInsulin >= 2, settings.maximumIOB + 0.2 <= EveningWatchSettings.maximumIOBRange.upperBound {
+        if record.lowsAreRare, byInsulin >= 2, settings.maximumIOB + 0.2 <= EveningWatchSettings.maximumIOBRange.upperBound {
             caps.status = .tooWeak
             caps.statusText = text("Holds back", "Insight board: a limit that holds the high watch back")
             var proposed = settings
@@ -1607,7 +1649,7 @@ enum InsightBoardBuilder {
                 format("It held back on %1$d of the last 3 evenings because %2$@ U was already active, while he stayed over %3$@. No lows after its doses.", "Insight board: why a higher high watch insulin on board limit (1: evenings)(2: units)(3: mmol/L)", byInsulin, units(settings.maximumIOB), mmol(settings.highFrom + 1)),
                 to: proposed
             )
-        } else if lowsAfter == 0, byTotal >= 2, settings.maximumPerEvening + 0.25 <= EveningWatchSettings.maximumPerEveningRange.upperBound {
+        } else if record.lowsAreRare, byTotal >= 2, settings.maximumPerEvening + 0.25 <= EveningWatchSettings.maximumPerEveningRange.upperBound {
             caps.status = .tooWeak
             caps.statusText = text("Holds back", "Insight board: a limit that holds the high watch back")
             var proposed = settings
@@ -1618,10 +1660,10 @@ enum InsightBoardBuilder {
                 format("It had given all it may on %1$d of the last 3 evenings while he stayed over %2$@. No lows after its doses.", "Insight board: why a higher high watch evening total (1: evenings)(2: mmol/L)", byTotal, mmol(settings.highFrom + 1)),
                 to: proposed
             )
-        } else if lowsAfter >= 2 {
+        } else if record.lowsArePattern {
             caps.status = .tooStrong
             caps.statusText = text("Too strong", "Insight board: the setting gives too much insulin")
-            caps.detail = format("Low after %d of its doses in two weeks", "Insight board: lows after the high watch (1: count)", lowsAfter)
+            caps.detail = format("Low after %1$d of its %2$d doses in two weeks", "Insight board: lows after the high watch, of all its doses (1: lows)(2: doses)", lowsAfter, record.judged)
         }
         checks.append(caps)
 
@@ -1677,26 +1719,19 @@ enum InsightBoardBuilder {
 
     // MARK: - Everything, for the AI chat
 
-    /// Every setting, the high watch with what it has done, the weeks in numbers, the last twelve
-    /// hours and what the board says, as plain Norwegian text. Both apps give it to the AI chat.
-    static func context(_ input: InsightBoardInput, board: InsightBoard, glucose: Glucose) -> String {
-        let now = input.now
-        let calendar = input.calendar
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "nb_NO")
-        formatter.timeZone = calendar.timeZone
-        formatter.dateFormat = "EEEE d. MMMM HH:mm"
-        func n(_ value: Double, _ digits: Int = 1) -> String { String(format: "%.\(digits)f", value).replacingOccurrences(of: ".", with: ",") }
-        func schedule(_ items: Items?, scale: Double = 1, digits: Int = 1) -> String {
-            guard let items, !items.isEmpty else { return "–" }
-            return stretches(items).map { "\(hours($0.start, $0.end)) \(n($0.value / scale, digits))" }.joined(separator: ", ")
-        }
-        var lines: [String] = []
-        let kind = dayKind(of: now, input)
-        lines.append("Tidspunkt: \(formatter.string(from: now)). I dag er en \(kind == .kindergarten ? "barnehagedag" : "hjemmedag").")
+    private static func n(_ value: Double, _ digits: Int = 1) -> String {
+        String(format: "%.\(digits)f", value).replacingOccurrences(of: ".", with: ",")
+    }
 
+    private static func schedule(_ items: Items?, scale: Double = 1, digits: Int = 1) -> String {
+        guard let items, !items.isEmpty else { return "–" }
+        return stretches(items).map { "\(hours($0.start, $0.end)) \(n($0.value / scale, digits))" }.joined(separator: ", ")
+    }
+
+    /// Every setting in Loop and (with `highWatch`) the high watch with what it has done, as lines.
+    static func settingsText(_ input: InsightBoardInput, highWatch: Bool = true) -> [String] {
+        var lines: [String] = []
         let t = input.therapy
-        lines.append("")
         lines.append("INNSTILLINGER I LOOP NÅ (blodsukker i mmol/L):")
         lines.append("- Karbofaktor (g per E): \(schedule(t.carbRatio))")
         lines.append("- Insulinfølsomhet ISF (mmol/L per E): \(schedule(t.insulinSensitivity, scale: mgdlPerMmol))")
@@ -1725,6 +1760,7 @@ enum InsightBoardBuilder {
             }
         }
 
+        guard highWatch else { return lines }
         // The high watch.
         let watch = input.highWatch
         let watchState = input.highWatchState
@@ -1739,7 +1775,7 @@ enum InsightBoardBuilder {
         lines.append("- Modus: \(modeText). \(watch.allDay ? "Hele døgnet (gir selv bare i tidsrommet)" : "Tidsrom") \(windowText(watch.start, watch.end)). Sent fra \(clock(TimeInterval(watch.lateFrom * 60))) (grensene høyere og dosen mindre til 06).")
         lines.append("- Høy fra \(n(watch.highFrom)) (hver måling i en halvtime nær dette og ikke fallende). Stigende fra \(n(watch.risingFrom)).")
         lines.append("- Dose ved 12: startdose \(n(watch.startUnits, 2)) E, lært \(watchState.learnedUnits.map { n($0, 2) + " E" } ?? "ingenting ennå"). Maks aktivt insulin \(n(watch.maximumIOB, 2)) E. Maks \(n(watch.maximumPerEvening, 2)) E per kveld, \(watch.dosesPerEvening) doser, minst \(watch.minutesBetween) min mellom.")
-        let twoWeeks = now.addingTimeInterval(-.hours(24 * 14))
+        let twoWeeks = input.now.addingTimeInterval(-.hours(24 * 14))
         let watchActions = watchState.actions.filter { $0.date >= twoWeeks }
         if !watchActions.isEmpty {
             let given = watchActions.filter { $0.state == .given }
@@ -1749,13 +1785,20 @@ enum InsightBoardBuilder {
             let total = given.map { $0.givenUnits ?? $0.units }.reduce(0, +)
             lines.append("- Siste 14 dager: \(given.count) doser gitt (\(n(total, 2)) E i alt), \(declined) avslått, \(lapsed) gikk ut. Lavt etter \(lows) av dosene.")
         }
-        let recentDecisions = watchState.decisions.filter { now.timeIntervalSince($0.date) <= .hours(72) }
+        let recentDecisions = watchState.decisions.filter { input.now.timeIntervalSince($0.date) <= .hours(72) }
         if !recentDecisions.isEmpty {
             var counts: [String: Int] = [:]
             for decision in recentDecisions { counts[decision.kind.rawValue, default: 0] += 1 }
             lines.append("- Vurderinger siste 3 døgn (antall runder): " + counts.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: ", ") + ". highIOB = holdt tilbake av aktivt insulin, enoughTonight = kveldens maks nådd, belowLimit = under grensen.")
         }
+        return lines
+    }
 
+    /// Glucose by level over the last days, and by time of day over two weeks.
+    static func glucoseStatsText(_ input: InsightBoardInput, glucose: Glucose, days: [Double]) -> [String] {
+        let now = input.now
+        let calendar = input.calendar
+        var lines: [String] = []
         // The weeks in numbers.
         func stats(_ days: Double) -> String? {
             let readings = glucose.between(now.addingTimeInterval(-.hours(24 * days)), now).map { $0.mgdl / mgdlPerMmol }
@@ -1765,11 +1808,9 @@ enum InsightBoardBuilder {
             let mean = readings.reduce(0, +) / total
             return "under 3,9: \(share { $0 < 3.9 }), 3,9–6: \(share { $0 >= 3.9 && $0 < 6 }), 6–8: \(share { $0 >= 6 && $0 < 8 }), 8–10: \(share { $0 >= 8 && $0 <= 10 }), 10–13: \(share { $0 > 10 && $0 <= 13 }), over 13: \(share { $0 > 13 }). Median \(n(GlucoseInsight.median(readings) ?? 0)), snitt \(n(mean)), GMI ca. \(n(3.31 + 0.02392 * mean * mgdlPerMmol)) %."
         }
-        lines.append("")
-        lines.append("BLODSUKKER:")
-        if let value = stats(14) { lines.append("- 14 dager: \(value)") }
-        if let value = stats(3) { lines.append("- 3 dager: \(value)") }
-        if let value = stats(1) { lines.append("- Siste døgn: \(value)") }
+        for count in days {
+            if let value = stats(count) { lines.append("- \(count == 1 ? "Siste døgn" : "\(Int(count)) dager"): \(value)") }
+        }
         // By time of day, two hours at a time.
         let fourteen = glucose.between(now.addingTimeInterval(-.hours(24 * 14)), now)
         var blocks: [String] = []
@@ -1783,6 +1824,28 @@ enum InsightBoardBuilder {
         if !blocks.isEmpty {
             lines.append("- Etter tid på døgnet (14 dager): " + blocks.joined(separator: "; "))
         }
+        return lines
+    }
+
+    /// Every setting, the high watch with what it has done, the weeks in numbers, the last twelve
+    /// hours and what the board says, as plain Norwegian text. Both apps give it to the AI chat.
+    static func context(_ input: InsightBoardInput, board: InsightBoard, glucose: Glucose) -> String {
+        let now = input.now
+        let calendar = input.calendar
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "nb_NO")
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "EEEE d. MMMM HH:mm"
+        var lines: [String] = []
+        let kind = dayKind(of: now, input)
+        lines.append("Tidspunkt: \(formatter.string(from: now)). I dag er en \(kind == .kindergarten ? "barnehagedag" : "hjemmedag").")
+
+        lines.append("")
+        lines += settingsText(input)
+
+        lines.append("")
+        lines.append("BLODSUKKER:")
+        lines += glucoseStatsText(input, glucose: glucose, days: [14, 3, 1])
 
         // The last twelve hours.
         lines.append("")
@@ -1827,6 +1890,13 @@ enum InsightBoardBuilder {
             lines.append("- Siste pod-bytte: \(formatter.string(from: site)) (\(Int(now.timeIntervalSince(site) / 3600)) timer siden).")
         }
 
+        // Night by night and day by day, so the chat sees what happened and not only averages.
+        let book = InsightJournal.Book(input, glucose: glucose)
+        lines.append("")
+        lines += InsightJournal.nights(book)
+        lines.append("")
+        lines += InsightJournal.days(book, count: 7)
+
         // What the board says.
         if let nowPart = board.now {
             lines.append("")
@@ -1836,7 +1906,7 @@ enum InsightBoardBuilder {
             }
         }
         lines.append("")
-        lines.append("APPENS KONTROLL AV HVER INNSTILLING (målt mot Loops egen prognose og de siste ukene):")
+        lines.append("APPENS GROVE REGLER (enkle terskler som ofte tar feil; bare hint, legens gjennomgang går foran):")
         for check in board.settings {
             var line = "- \(check.set.map { $0 == "🏫" ? "[barnehage] " : "[hjemme] " } ?? "")\(check.title) \(check.value): \(check.statusText)."
             if let detail = check.detail { line += " " + detail + (detail.hasSuffix(".") ? "" : ".") }

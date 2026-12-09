@@ -1241,14 +1241,13 @@ final class StatusTableViewController: LoopChartsTableViewController {
 
     /// The low watch's open suggestion, a snapshot for the same reason.
     private var lowWatchSuggestion: LowWatchAction?
-    /// The high watch's banner: an open suggestion, or a dose it gave in the last hour.
+    /// The high watch's banner: an open suggestion, the whole evening while it doses by itself
+    /// (with what it has given), or a dose it gave in the last hour.
     private var highWatchBanner: EveningWatchCardContent?
 
     private static func highWatchBanner(now: Date = Date()) -> EveningWatchCardContent? {
         guard let card = EveningWatchManager.shared.card else { return nil }
-        if card.isSuggestion { return card }
-        if let last = card.tonight.last, now.timeIntervalSince(last.date) < .hours(1) { return card }
-        return nil
+        return card.showsOnHome(at: now) ? card : nil
     }
 
     private func refreshHighWatchBanner() {
@@ -2165,7 +2164,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
                     remaining -= UIFontMetrics(forTextStyle: .body).scaledValue(for: Self.lowWatchRowEstimatedHeight)
                 }
                 if let banner = highWatchBanner {
-                    remaining -= UIFontMetrics(forTextStyle: .body).scaledValue(for: banner.isSuggestion ? Self.lowWatchRowEstimatedHeight : 64)
+                    remaining -= UIFontMetrics(forTextStyle: .body).scaledValue(for: banner.isSuggestion ? Self.lowWatchRowEstimatedHeight : 46 + 18 * CGFloat(max(1, banner.tonight.count)))
                 }
                 for row in visibleChartRows.prefix(while: { $0 != .detailsHeader }) where row != .glucose {
                     remaining -= fixedChartRowHeight(row)

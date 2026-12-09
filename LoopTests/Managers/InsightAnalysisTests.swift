@@ -171,6 +171,45 @@ final class InsightAnalysisTests: XCTestCase {
         LoopNow(date: Date(), glucoseMmol: mmol, glucoseMinutesAgo: 2, change15MinMmol: change, lastHour: [], insulinOnBoardUnits: 1, carbsOnBoardGrams: 10, forecast: [], lowestForecastMmol: lowestForecast, loopRecommendedBolusUnits: 0.4, activeOverride: nil)
     }
 
+    // MARK: Nights
+
+    /// Readings every five minutes from midnight to 06:00 of `day`, from `start` to `end` in a line.
+    private func night(_ day: Int, from start: Double, to end: Double) -> [NightscoutGlucoseReading] {
+        (0..<72).map { NightscoutGlucoseReading(date: date(day, 0, $0 * 5), mgdl: mgdl(start + (end - start) * Double($0) / 71)) }
+    }
+
+    /// Walter in December 2026: after a high evening he comes into the night at 13–15 with
+    /// correction insulin working, and falls to 5–6. The nights he comes into settled are flat.
+    /// The fall is the evening's insulin, so the basal rate is not "too strong".
+    func testANightHeComesIntoHighDoesNotCountAgainstTheBasalRate() throws {
+        var glucose: [NightscoutGlucoseReading] = []
+        var treatments: [NightscoutTreatment] = []
+        for day in 1...6 {
+            glucose += night(day, from: 15, to: 5.5)
+            treatments.append(bolus(0.8, at: date(day - 1, 23, 15)))
+        }
+        for day in 7...11 {
+            glucose += night(day, from: 7.5, to: 6.8)
+        }
+        let nights = try XCTUnwrap(InsightAnalysis.nights(glucose: glucose, treatments: treatments, now: date(11, 8), calendar: calendar))
+        XCTAssertEqual(nights.nights, 5)
+        XCTAssertEqual(nights.falling, 0)
+        XCTAssertEqual(nights.carriedNights, 6)
+        XCTAssertTrue(InsightAnalysis.recommendations(slots: [], nights: nights, carbRatioAt: { _ in 10 }, basalAt: { _ in 0.15 }).isEmpty)
+    }
+
+    /// Falling from a settled start, night after night, still says the basal rate is too strong.
+    func testSettledNightsThatFallStillCount() throws {
+        var glucose: [NightscoutGlucoseReading] = []
+        for day in 1...8 {
+            glucose += night(day, from: 8.5, to: 4.8)
+        }
+        let nights = try XCTUnwrap(InsightAnalysis.nights(glucose: glucose, treatments: [], now: date(8, 8), calendar: calendar))
+        XCTAssertEqual(nights.nights, 8)
+        XCTAssertEqual(nights.falling, 8)
+        XCTAssertEqual(nights.carriedNights, 0)
+    }
+
     func testHighWhenLikeThisItStayedHighSaysACorrectionHelps() throws {
         let now = date(10, 12, 30)
         var moments: [InsightMoment] = []

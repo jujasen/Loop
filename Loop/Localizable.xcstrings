@@ -49305,6 +49305,30 @@
         }
       }
     },
+    "High watch doses until %@ · nothing given yet" : {
+      "comment" : "High watch card in automatic mode before any dose (1: time)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høyvakten gir selv til %@ · ingenting gitt ennå"
+          }
+        }
+      }
+    },
+    "High watch doses until %1$@ · %2$@ U given" : {
+      "comment" : "High watch card in automatic mode with the units given tonight (1: time)(2: units)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høyvakten gir selv til %1$@ · gitt %2$@ E i kveld"
+          }
+        }
+      }
+    },
     "High watch doses until %@" : {
       "comment" : "Evening watch card in automatic mode (1: time)",
       "extractionState" : "manual",

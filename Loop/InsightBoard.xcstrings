@@ -155,6 +155,17 @@
         }
       }
     },
+    "%d nights not counted (high or correction insulin at midnight)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d netter ikke regnet med (høy eller korreksjon om bord ved midnatt)"
+          }
+        }
+      }
+    },
     "%@ U more than the food needs" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1042,6 +1053,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lav"
+          }
+        }
+      }
+    },
+    "Low after %1$d of its %2$d doses in two weeks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lav etter %1$d av %2$d doser på to uker"
           }
         }
       }
@@ -3741,6 +3763,248 @@
         }
       }
     },
+    "Patterns and Suggestions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mønstre og forslag"
+          }
+        }
+      }
+    },
+    "Considered and dropped: %d" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vurdert og forkastet: %d"
+          }
+        }
+      }
+    },
+    "Reviewed today %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gjennomgått i dag %@"
+          }
+        }
+      }
+    },
+    "Reviewed %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gjennomgått %@"
+          }
+        }
+      }
+    },
+    "Going through the settings…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Går gjennom innstillingene …"
+          }
+        }
+      }
+    },
+    "Review Again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gå gjennom på nytt"
+          }
+        }
+      }
+    },
+    "Review the Settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gå gjennom innstillingene"
+          }
+        }
+      }
+    },
+    "Sure" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sikker"
+          }
+        }
+      }
+    },
+    "Likely" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trolig"
+          }
+        }
+      }
+    },
+    "Unsure" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usikker"
+          }
+        }
+      }
+    },
+    "Highlighted: %1$d of %2$d nights" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uthevet: %1$d av %2$d netter"
+          }
+        }
+      }
+    },
+    "Highlighted: %1$d of %2$d days" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uthevet: %1$d av %2$d dager"
+          }
+        }
+      }
+    },
+    "The last %d nights" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De siste %d nettene"
+          }
+        }
+      }
+    },
+    "The last %d days" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De siste %d dagene"
+          }
+        }
+      }
+    },
+    "Grey: suggested · blue: given · red: low afterwards" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grå: foreslått · blå: gitt · rød: lav etterpå"
+          }
+        }
+      }
+    },
+    "%@ against the usual" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ mot det vanlige"
+          }
+        }
+      }
+    },
+    "This meal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dette måltidet"
+          }
+        }
+      }
+    },
+    "Carbs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karbo"
+          }
+        }
+      }
+    },
+    "Insulin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insulin"
+          }
+        }
+      }
+    },
+    "%1$@ · usual %2$@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · vanlig %2$@"
+          }
+        }
+      }
+    },
+    "The Days Behind It" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dagene bak"
+          }
+        }
+      }
+    },
+    "It Was Wrong If" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feil hvis"
+          }
+        }
+      }
+    },
     "Why this suggestion?" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4452,6 +4716,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "større korreksjoner (%1$@ → %2$@ E)"
+          }
+        }
+      }
+    },
+    "You gave more than it suggested %d times in two weeks, and he did not go low." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dere ga mer enn den foreslo %d ganger på to uker, uten at han ble lav."
           }
         }
       }

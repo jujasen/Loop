@@ -413,6 +413,7 @@ final class GlucoseInsightManager: ObservableObject {
             // instead of at the next two-hourly text.
             _ = hadSpan
             assessIfDue()
+            reviewIfDue()
             return
         }
         if isNew || now.timeIntervalSince(lastAssessmentShared ?? .distantPast) >= .minutes(30) {
@@ -450,8 +451,10 @@ final class GlucoseInsightManager: ObservableObject {
             settingsHistory: SettingsHistoryManager.shared.entries,
             highWatch: EveningWatchManager.shared.settings,
             highWatchState: EveningWatchManager.shared.state,
-            moments: moments
+            moments: moments,
+            feedback: defaults.insightFeedback
         )
+        lastBoardInput = input
         let result = await Task.detached(priority: .utility) { InsightBoardBuilder.build(input) }.value
         status.board = result.board
         status.analysis?.recommendations = result.suggestions
@@ -486,12 +489,23 @@ final class GlucoseInsightManager: ObservableObject {
         }
         // The AI's one assessment, with what the family has said about its proposals, and the
         // high watch as it is now, so LoopFollow shows and changes the same.
-        if var ai = latestAssessment {
-            ai.proposals = ai.proposals.map { proposal in
-                var proposal = proposal
-                proposal.decision = boardDecisions[proposal.topic].flatMap { $0.isActive(at: Date()) ? $0 : nil }
-                return proposal
+        // The review, with what the family has said about its proposals.
+        var review = latestReview.flatMap { $0.isFresh(at: Date()) ? $0 : nil }
+        if let fresh = review {
+            let decisions = boardDecisions
+            review?.findings = fresh.findings.map { finding in
+                var finding = finding
+                if let topic = finding.proposal?.topic {
+                    finding.proposal?.decision = decisions[topic].flatMap { $0.isActive(at: Date()) ? $0 : nil }
+                }
+                return finding
             }
+        }
+        board.review = review
+        board.reviewingSince = reviewingSince
+        if var ai = latestAssessment {
+            // The changes ready to turn on are the review's: one place they come from.
+            ai.proposals = review?.proposals ?? []
             board.ai = ai
         }
         board.highWatch = Self.highWatchSummary()
@@ -543,6 +557,9 @@ final class GlucoseInsightManager: ObservableObject {
         set { defaults.set(newValue.flatMap { try? InsightBoard.encoder().encode($0) }, forKey: Self.assessmentKey) }
     }
 
+    /// What the board was last built from: the journal for the AI is written from the same.
+    private var lastBoardInput: InsightBoardInput?
+
     private var assessing = false
     /// When the AI was asked for the assessment it is working on, for both apps to show.
     @Published private(set) var assessingSince: Date?
@@ -550,7 +567,8 @@ final class GlucoseInsightManager: ObservableObject {
 
     /// What the high watch goes by: the fresh assessment's correction.
     var highWatchAdvice: EveningWatch.AIAdvice? {
-        guard let ai = latestAssessment, Date().timeIntervalSince(ai.createdAt) <= EveningWatch.Rule.aiFresh else { return nil }
+        // An empty answer is no advice: the watch then goes by its own rules.
+        guard let ai = latestAssessment, ai.hasText, Date().timeIntervalSince(ai.createdAt) <= EveningWatch.Rule.aiFresh else { return nil }
         return EveningWatch.AIAdvice(id: ai.id, date: ai.createdAt, units: ai.correctionUnits, reason: ai.action)
     }
 
@@ -587,26 +605,20 @@ final class GlucoseInsightManager: ObservableObject {
         lastAssessmentAttempt = now
         // Both apps say a new assessment is on its way.
         publish(status)
-        let decisions = board.settings.compactMap { check -> String? in
-            guard let change = check.change, let decision = change.decision, decision.isActive(at: now) else { return nil }
-            return "- \(check.title) \(change.label): \(decision.kind.rawValue)\(decision.comment.map { " («\($0)»)" } ?? "")"
-        } + (board.ai?.proposals ?? []).compactMap { proposal in
-            proposal.decision.flatMap { $0.isActive(at: now) ? "- \(proposal.label): \($0.kind.rawValue)\($0.comment.map { " («\($0)»)" } ?? "")" : nil }
+        guard let input = lastBoardInput else {
+            assessing = false
+            assessingSince = nil
+            return
         }
+        let review = board.review
         Task {
             defer { self.assessing = false }
             do {
-                var assessment = try await InsightAIAssessor(chat: chat).assess(board: board, highWatch: board.highWatch, decisions: decisions, now: now)
+                let journal = await Task.detached(priority: .utility) { InsightJournal.now(input, board: board, review: review, highWatch: board.highWatch) }.value
+                let assessment = try await InsightAIAssessor(chat: chat).assess(journal: journal, now: now)
                 self.assessingSince = nil
-                // Only what Loop can carry out as it is now, and nothing held back or rejected.
-                var checked: [InsightChatProposal] = []
-                for proposal in assessment.proposals {
-                    if let decision = boardDecisions[proposal.topic], decision.isActive(at: Date()) { continue }
-                    if (try? await applyProposal(proposal, dryRun: true)) != nil { checked.append(proposal) }
-                }
-                assessment.proposals = checked
                 latestAssessment = assessment
-                log.default("Insight assessment: %{public}@, correction %{public}@ U, %d proposals", assessment.status.rawValue, String(assessment.correctionUnits), checked.count)
+                log.default("Insight assessment: %{public}@, correction %{public}@ U, %d steps ahead", assessment.status.rawValue, String(assessment.correctionUnits), assessment.ahead?.count ?? 0)
                 publish(self.status)
                 // The high watch looks at once, not at the next loop.
                 Task { await EveningWatchManager.shared.check() }
@@ -615,6 +627,79 @@ final class GlucoseInsightManager: ObservableObject {
                 self.assessingSince = nil
                 publish(self.status)
             }
+        }
+    }
+
+    // MARK: The settings review
+
+    private static let reviewKey = "com.loopkit.Loop.insightReview"
+    private static let reviewCountKey = "com.loopkit.Loop.insightReviewCount"
+    /// The morning's own, and a few asked for by hand.
+    static let maximumReviewsPerDay = 4
+    /// The latest review of the settings, kept across launches.
+    private(set) var latestReview: InsightBoard.Review? {
+        get { defaults.data(forKey: Self.reviewKey).flatMap { try? InsightBoard.decoder().decode(InsightBoard.Review.self, from: $0) } }
+        set { defaults.set(newValue.flatMap { try? InsightBoard.encoder().encode($0) }, forKey: Self.reviewKey) }
+    }
+
+    private var reviewing = false
+    @Published private(set) var reviewingSince: Date?
+    private var lastReviewAttempt: Date?
+
+    /// Goes through the settings from the journal, once a day after the night is over, or now
+    /// when asked for (`manual`, from either app). The settings are not judged again every half
+    /// hour: a pattern does not change that fast, and a suggestion that comes and goes is noise.
+    func reviewIfDue(manual: Bool = false, now: Date = Date()) {
+        guard let chat = AIChat.shared, !reviewing, let board = board(status.board), let input = lastBoardInput else { return }
+        guard manual || GlucoseInsightSchedule.reviewIsDue(latest: latestReview?.createdAt, now: now) else { return }
+        guard now.timeIntervalSince(lastReviewAttempt ?? .distantPast) >= (manual ? .minutes(5) : .minutes(45)) else { return }
+        let key = String(Int(Calendar.current.startOfDay(for: now).timeIntervalSince1970))
+        let count = (defaults.dictionary(forKey: Self.reviewCountKey) as? [String: Int])?[key] ?? 0
+        guard count < Self.maximumReviewsPerDay else { return }
+        defaults.set([key: count + 1], forKey: Self.reviewCountKey)
+
+        reviewing = true
+        reviewingSince = now
+        lastReviewAttempt = now
+        publish(status)
+        Task {
+            defer {
+                self.reviewing = false
+                self.reviewingSince = nil
+            }
+            do {
+                let journal = await Task.detached(priority: .utility) { InsightJournal.review(input, board: board) }.value
+                let answer = try await InsightReviewer(chat: chat).review(journal: journal, now: now)
+                let book = await Task.detached(priority: .utility) { InsightJournal.Book(input) }.value
+                var findings: [InsightBoard.Finding] = []
+                for draft in answer.findings {
+                    var finding = draft.finding
+                    finding.picture = InsightJournal.picture(draft.evidence, book: book)
+                    // Only what Loop can carry out as the settings are now; the finding stays.
+                    if let proposal = finding.proposal, (try? await applyProposal(proposal, dryRun: true)) == nil {
+                        log.default("Review proposal dropped, not possible as the settings are: %{public}@", proposal.id)
+                        finding.proposal = nil
+                        finding.expect = nil
+                        finding.watchFor = nil
+                    }
+                    findings.append(finding)
+                }
+                let review = InsightBoard.Review(
+                    id: "review\(Int(now.timeIntervalSince1970))",
+                    createdAt: now,
+                    model: answer.model,
+                    summary: answer.summary,
+                    findings: findings,
+                    rejected: answer.rejected.map { InsightBoard.Rejected(rule: $0.rule, why: $0.why, picture: InsightJournal.picture($0.evidence, book: book)) }
+                )
+                latestReview = review
+                log.default("Insight review: %d findings, %d proposals, %d rules rejected", findings.count, review.proposals.count, review.rejected.count)
+            } catch {
+                log.error("Insight review failed: %{public}@", String(describing: error))
+            }
+            self.reviewing = false
+            self.reviewingSince = nil
+            publish(self.status)
         }
     }
 
@@ -1044,6 +1129,9 @@ final class GlucoseInsightManager: ObservableObject {
             }
         case .proposal:
             Task { await self.proposalFromLoopFollow(message) }
+        case .review:
+            log.default("LoopFollow asked for a new review of the settings")
+            reviewIfDue(manual: true)
         case .watch:
             guard let text = message.text else { return }
             log.default("High watch changed from LoopFollow: %{public}@", text)
@@ -1221,6 +1309,17 @@ enum GlucoseInsightSchedule {
     static let maximumFastCallsPerDay = 12
     /// After a failed call, the next try waits this long.
     static let retryInterval: TimeInterval = .minutes(30)
+    /// The night is over and counted from this hour, so the morning's review of the settings has it.
+    static let reviewHour = 6
+
+    /// Whether a new review of the settings is due: none yet, or the latest is from before this
+    /// morning (yesterday morning, until the hour has come).
+    static func reviewIsDue(latest: Date?, now: Date, calendar: Calendar = .current) -> Bool {
+        guard let latest else { return true }
+        guard let morning = calendar.date(bySettingHour: reviewHour, minute: 0, second: 0, of: now) else { return false }
+        let due = now >= morning ? morning : (calendar.date(byAdding: .day, value: -1, to: morning) ?? morning)
+        return latest < due
+    }
 
     struct DueWork: Equatable {
         var data = false

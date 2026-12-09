@@ -11,6 +11,7 @@
 		FB00C0013011000000000107 /* InsightBoard.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = FB00C0013011000000000108 /* InsightBoard.xcstrings */; };
 		FB00C0013011000000000105 /* InsightBoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0013011000000000106 /* InsightBoardView.swift */; };
 		FB00C0013011000000000103 /* InsightBoardBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0013011000000000104 /* InsightBoardBuilder.swift */; };
+		FB00C0013011000000000903 /* InsightJournal.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0013011000000000904 /* InsightJournal.swift */; };
 		FB00C0013011000000000101 /* InsightBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0013011000000000102 /* InsightBoard.swift */; };
 		FB00C0010000000000000725 /* SettingsHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000726 /* SettingsHistoryTests.swift */; };
 		FB00C0010000000000000723 /* SettingsHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000724 /* SettingsHistoryView.swift */; };
@@ -848,6 +849,7 @@
 		FB00C0013011000000000108 /* InsightBoard.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InsightBoard.xcstrings; sourceTree = "<group>"; };
 		FB00C0013011000000000106 /* InsightBoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightBoardView.swift; sourceTree = "<group>"; };
 		FB00C0013011000000000104 /* InsightBoardBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightBoardBuilder.swift; sourceTree = "<group>"; };
+		FB00C0013011000000000904 /* InsightJournal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightJournal.swift; sourceTree = "<group>"; };
 		FB00C0013011000000000102 /* InsightBoard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightBoard.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000726 /* SettingsHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsHistoryTests.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000724 /* SettingsHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsHistoryView.swift; sourceTree = "<group>"; };
@@ -2258,6 +2260,7 @@
 				FB00C0012811000000000606 /* InsightWriter.swift */,
 				FB00C0012811000000000604 /* InsightAssessment.swift */,
 				FB00C0013011000000000104 /* InsightBoardBuilder.swift */,
+				FB00C0013011000000000904 /* InsightJournal.swift */,
 				FB00C0013011000000000102 /* InsightBoard.swift */,
 				FB00C0012811000000000602 /* InsightAnalysis.swift */,
 				FB00C0012911000000000102 /* DayProfiles.swift */,
@@ -3653,6 +3656,7 @@
 			files = (
 				FB00C0013011000000000105 /* InsightBoardView.swift in Sources */,
 				FB00C0013011000000000103 /* InsightBoardBuilder.swift in Sources */,
+				FB00C0013011000000000903 /* InsightJournal.swift in Sources */,
 				FB00C0013011000000000101 /* InsightBoard.swift in Sources */,
 				0E7581AAE73F45918914D143 /* PlaceholderDataSeeder.swift in Sources */,
 				0D0A46F469F245AFA36D0EE7 /* BGChartModel.swift in Sources */,

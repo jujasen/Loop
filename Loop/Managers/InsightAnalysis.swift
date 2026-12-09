@@ -172,6 +172,9 @@ struct InsightNights: Codable, Equatable {
     var falling: Int
     var lowNights: Int
     var medianChangeMmol: Double?
+    /// Nights without food left out because he came into them high or with correction insulin
+    /// on board; nil from a build before 9 December 2026.
+    var carriedNights: Int? = nil
 }
 
 struct InsightAnalysisReport: Codable, Equatable {
@@ -293,7 +296,10 @@ enum InsightAnalysis {
         }
 
         return groups.enumerated().map { index, group in
-            let next = index + 1 < groups.count ? groups[index + 1].start : nil
+            // A little extra to lift a dip, or a taste, does not end a big meal: on 8 December
+            // 2026 a smoothie of 8 g closed 45 g of pasta before it had gone low and then high,
+            // and the pasta read as fine.
+            let next = groups[(index + 1)...].first { !($0.carbs < smallExtraGrams && $0.carbs < group.carbs / 3) }?.start
             let endIsNextMeal = next.map { $0.timeIntervalSince(group.start) <= longestEpisode } ?? false
             let end = endIsNextMeal ? next! : group.start.addingTimeInterval(plainEpisode)
             let during = glucose.filter { $0.date > group.start && $0.date <= end }
@@ -415,10 +421,24 @@ enum InsightAnalysis {
         )
     }
 
+    /// A night only says something about the basal rate when he comes into it settled: not
+    /// above this at 00:30 …
+    /// Food under this, and under a third of the meal before it, is a little extra and not the next meal.
+    static let smallExtraGrams = 10.0
+    static let settledNightCeilingMmol = 10.0
+    /// … and with no more bolus insulin than this still working.
+    static let settledNightInsulinOnBoard = 0.4
+
+    /// Nights without food, from 00:30 to 05:30. A night he comes into high, or with correction
+    /// insulin on board, is not counted: the fall that follows is the evening's insulin working,
+    /// not the basal rate. (Until 9 December 2026 those nights counted as "falling", and the
+    /// insight proposed less basal at night though the settled nights were flat; Julia: «Natten
+    /// er eneste gangene han pleier å ha stabilt bs».)
     static func nights(glucose: [NightscoutGlucoseReading], treatments: [NightscoutTreatment], now: Date, calendar: Calendar) -> InsightNights? {
         let today = calendar.startOfDay(for: now)
-        var rising = 0, falling = 0, lows = 0, counted = 0
+        var rising = 0, falling = 0, lows = 0, counted = 0, carried = 0
         var changes: [Double] = []
+        let boluses = treatments.filter { ($0.insulin ?? 0) > 0 }
         for back in 0..<14 {
             guard let night = calendar.date(byAdding: .day, value: -back, to: today), night.addingTimeInterval(.hours(6)) <= now else { continue }
             let quiet = !treatments.contains { ($0.carbs ?? 0) > 0 && $0.date >= night.addingTimeInterval(-.hours(3)) && $0.date < night.addingTimeInterval(.hours(6)) }
@@ -429,14 +449,19 @@ enum InsightAnalysis {
                   let start = GlucoseInsight.reading(near: night.addingTimeInterval(.minutes(30)), in: glucose),
                   let end = GlucoseInsight.reading(near: night.addingTimeInterval(.minutes(330)), in: glucose)
             else { continue }
+            let onBoard = InsightMoments.insulinOnBoard(at: night.addingTimeInterval(.minutes(30)), doses: boluses)
+            guard mmol(start) <= settledNightCeilingMmol, onBoard <= settledNightInsulinOnBoard else {
+                carried += 1
+                continue
+            }
             counted += 1
             let change = mmol(end) - mmol(start)
             changes.append(change)
             if change >= 2.5 { rising += 1 }
             if change <= -2.5 { falling += 1 }
         }
-        guard counted > 0 else { return nil }
-        return InsightNights(nights: counted, rising: rising, falling: falling, lowNights: lows, medianChangeMmol: GlucoseInsight.median(changes).map(round1))
+        guard counted > 0 || carried > 0 else { return nil }
+        return InsightNights(nights: counted, rising: rising, falling: falling, lowNights: lows, medianChangeMmol: GlucoseInsight.median(changes).map(round1), carriedNights: carried)
     }
 
     // MARK: Suggestions

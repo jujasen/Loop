@@ -72,6 +72,8 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
     var changeWatch: ((String) -> Void)?
     /// Opens the high watch's open suggestion.
     var reviewWatch: (() -> Void)?
+    /// Has the settings gone through again now; nil where this app can't ask.
+    var reviewAgain: (() -> Void)?
     /// The newest reading in this app, shown in place of the board's when it is newer.
     var live: InsightBoardLiveGlucose?
     /// This app is fetching the board again (LoopFollow) or Loop is working it out.
@@ -91,6 +93,7 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
         proposalProgress: @escaping (InsightChatProposal) -> InsightBoardChangeProgress = { _ in .idle },
         changeWatch: ((String) -> Void)? = nil,
         reviewWatch: (() -> Void)? = nil,
+        reviewAgain: (() -> Void)? = nil,
         live: InsightBoardLiveGlucose? = nil,
         fetching: Bool = false,
         @ViewBuilder setup: () -> Setup,
@@ -105,6 +108,7 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
         self.proposalProgress = proposalProgress
         self.changeWatch = changeWatch
         self.reviewWatch = reviewWatch
+        self.reviewAgain = reviewAgain
         self.live = live
         self.fetching = fetching
         self.setup = setup()
@@ -116,6 +120,7 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
     @State private var markingWrong: InsightBoard.Change?
     @State private var wrongReason = ""
     @State private var showsHeld = false
+    @State private var showsRejected = false
     @State private var dayIndex = 0
     @State private var expandedMeal: String?
     @State private var showsWhy = false
@@ -130,7 +135,11 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
     }
 
     private var ai: InsightBoard.AIAssessment? {
-        board.ai.flatMap { $0.isFresh(at: Date()) ? $0 : nil }
+        board.ai.flatMap { $0.isFresh(at: Date()) && $0.hasText ? $0 : nil }
+    }
+
+    private var review: InsightBoard.Review? {
+        board.review.flatMap { $0.isFresh(at: Date()) ? $0 : nil }
     }
 
     var body: some View {
@@ -245,12 +254,26 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
                     if let ai {
                         Text(ai.headline)
                             .font(.headline)
-                        Text(ai.trend)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                        // What is special about now goes before the hours behind (Julia,
+                        // 9 December 2026: "skjønner nåværende situasjon").
+                        if let special = ai.special {
+                            Label(special, systemImage: "sparkles")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        } else if !ai.trend.isEmpty {
+                            Text(ai.trend)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
                     } else if let now {
                         Text(now.span?.headline ?? now.headline)
                             .font(.headline)
+                    }
+                    if let meal = board.mealNow, meal.isUnusual, Date().timeIntervalSince(meal.date) < InsightBoard.MealNow.shownFor {
+                        InsightBoardMealNowView(meal: meal)
+                    }
+                    if let steps = ai?.ahead, !steps.isEmpty {
+                        InsightBoardAheadView(steps: steps)
                     }
                     actionBox(title: ai?.action ?? now?.action ?? "", detail: ai?.actionDetail, tone: ai.map(Self.tone) ?? now?.actionTone ?? .neutral)
                     if let watch = board.highWatch, let units = watch.openUnits, let reviewWatch {
@@ -351,6 +374,9 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
     }
 
     private var ready: [Ready] {
+        if let review {
+            return review.proposals.map { Ready(change: $0.asChange, proposal: $0, title: $0.labelWithoutSet, set: InsightBoardSetTag(proposal: $0, board: board)) }
+        }
         if let ai {
             return ai.proposals.map { Ready(change: $0.asChange, proposal: $0, title: $0.labelWithoutSet, set: InsightBoardSetTag(proposal: $0, board: board)) }
         }
@@ -362,6 +388,140 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
 
     @ViewBuilder
     private var readySection: some View {
+        if let review {
+            reviewSection(review)
+        } else {
+            plainReadySection
+        }
+    }
+
+    // MARK: Patterns and suggestions
+
+    /// The review: each pattern with the days behind it drawn, the change it leads to, and what
+    /// was considered and dropped (Julia, 9 December 2026: "skjønner forslag og hvor de har komt
+    /// fra, visuelt fremfor tekst").
+    @ViewBuilder
+    private func reviewSection(_ review: InsightBoard.Review) -> some View {
+        let held = ready.filter { $0.change.decision?.isActive(at: Date()) == true }
+        let shown = review.findings.filter { $0.proposal?.decision?.isActive(at: Date()) != true }
+        Section {
+            if !review.summary.isEmpty {
+                Text(review.summary)
+                    .font(.subheadline.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(shown) { finding in
+                findingCard(finding)
+            }
+            if !held.isEmpty {
+                DisclosureGroup(isExpanded: $showsHeld) {
+                    ForEach(held) { item in
+                        if let decision = item.change.decision {
+                            decisionRow(item.change, decision)
+                        }
+                    }
+                } label: {
+                    Text(String(format: Self.text("Held back or rejected: %d"), held.count))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if !review.rejected.isEmpty {
+                DisclosureGroup(isExpanded: $showsRejected) {
+                    ForEach(review.rejected) { rejected in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(rejected.rule)
+                                .font(.footnote.weight(.semibold))
+                                .strikethrough()
+                            Text(rejected.why)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if let picture = rejected.picture {
+                                InsightBoardPictureView(picture: picture)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                } label: {
+                    Text(String(format: Self.text("Considered and dropped: %d"), review.rejected.count))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            reviewedRow(review)
+        } header: {
+            Text(Self.text("Patterns and Suggestions"))
+        } footer: {
+            Text(Self.text("Change one thing at a time and give it three days."))
+        }
+    }
+
+    private func findingCard(_ finding: InsightBoard.Finding) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(finding.title)
+                    .font(.subheadline.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                InsightBoardPill(text: Self.confidenceText(finding.confidence), color: finding.confidence == .sure ? .green : finding.confidence == .likely ? .blue : .gray)
+            }
+            if let picture = finding.picture {
+                InsightBoardPictureView(picture: picture)
+            }
+            Text(finding.pattern)
+                .font(.footnote)
+                .fixedSize(horizontal: false, vertical: true)
+            if !finding.cause.isEmpty {
+                Label(finding.cause, systemImage: "arrow.turn.down.right")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let proposal = finding.proposal {
+                readyRow(Ready(change: proposal.asChange, proposal: proposal, title: proposal.labelWithoutSet, set: InsightBoardSetTag(proposal: proposal, board: board)), finding: finding)
+                    .padding(10)
+                    .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    static func confidenceText(_ confidence: InsightBoard.Finding.Confidence) -> String {
+        switch confidence {
+        case .sure: return text("Sure")
+        case .likely: return text("Likely")
+        case .unsure: return text("Unsure")
+        }
+    }
+
+    /// When the settings were last gone through, whether a new review is on its way, and the
+    /// button that asks for one.
+    private func reviewedRow(_ review: InsightBoard.Review?) -> some View {
+        let reviewing = board.reviewingSince.map { Date().timeIntervalSince($0) < 10 * 60 } ?? false
+        return HStack(spacing: 6) {
+            if reviewing {
+                ProgressView()
+                    .controlSize(.mini)
+                Text(Self.text("Going through the settings…"))
+            } else if let review {
+                Image(systemName: "stethoscope")
+                Text(Calendar.current.isDateInToday(review.createdAt)
+                     ? String(format: Self.text("Reviewed today %@"), Self.clock(review.createdAt))
+                     : String(format: Self.text("Reviewed %@"), review.createdAt.formatted(.dateTime.day().month(.abbreviated).hour().minute())))
+            }
+            Spacer(minLength: 4)
+            if !reviewing, let reviewAgain {
+                Button(review == nil ? Self.text("Review the Settings") : Self.text("Review Again"), action: reviewAgain)
+                    .buttonStyle(.borderless)
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder
+    private var plainReadySection: some View {
         let all = ready
         let held = all.filter { $0.change.decision?.isActive(at: Date()) == true }
         let open = all.filter { $0.change.decision?.isActive(at: Date()) != true }
@@ -387,6 +547,9 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            if board.reviewingSince != nil || reviewAgain != nil {
+                reviewedRow(nil)
+            }
         } header: {
             Text(open.isEmpty ? Self.text("Ready to Change") : String(format: Self.text("Ready to Change · %d"), open.count))
         } footer: {
@@ -402,7 +565,7 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
         if let proposal = item.proposal { activateProposal?(proposal) } else { activate?(item.change) }
     }
 
-    private func readyRow(_ item: Ready) -> some View {
+    private func readyRow(_ item: Ready, finding: InsightBoard.Finding? = nil) -> some View {
         let state = item.proposal.map(proposalProgress) ?? progress(item.change)
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 8) {
@@ -426,7 +589,8 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
                 .buttonStyle(.borderless)
                 .accessibilityLabel(Self.text("Why this suggestion?"))
             }
-            if !item.change.reason.isEmpty {
+            // In a finding the pattern above is the reason.
+            if finding == nil, !item.change.reason.isEmpty {
                 Text(item.change.reason)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -472,6 +636,7 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
                 set: item.set,
                 today: board.sets?.today,
                 explanation: InsightBoardExplanation(item.proposal, change: item.change, set: item.set),
+                finding: finding,
                 canTurnOn: canActivate(item) && state == .idle,
                 turnOn: {
                     detail = nil
@@ -870,6 +1035,235 @@ struct InsightBoardBulletStyle: LabelStyle {
 }
 
 /// The last three hours and Loop's line on, small, with dots for food and doses.
+/// What probably comes, step by step: "19–21 may go low › 22–02 rises again".
+struct InsightBoardAheadView: View {
+    let steps: [InsightBoard.AIAssessment.Step]
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 4) {
+            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                if index > 0 {
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .padding(.top, 16)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(step.when)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Image(systemName: Self.symbol(step.tone))
+                            .font(.caption.weight(.bold))
+                        Text(step.what)
+                            .font(.caption.weight(.semibold))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .foregroundStyle(Self.color(step.tone))
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Self.color(step.tone).opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    static func symbol(_ tone: InsightBoard.AIAssessment.Step.Tone) -> String {
+        switch tone {
+        case .low: return "arrow.down.right"
+        case .high: return "arrow.up.right"
+        case .steady: return "arrow.right"
+        }
+    }
+
+    static func color(_ tone: InsightBoard.AIAssessment.Step.Tone) -> Color {
+        switch tone {
+        case .low: return .red
+        case .high: return .orange
+        case .steady: return .green
+        }
+    }
+}
+
+/// The meal he is in against the usual at that time of day: two bars, with the usual as a tick.
+struct InsightBoardMealNowView: View {
+    let meal: InsightBoard.MealNow
+
+    private static func text(_ key: String.LocalizationValue) -> String {
+        String(localized: key, table: "InsightBoard")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(String(format: Self.text("%@ against the usual"), meal.name.isEmpty ? Self.text("This meal") : meal.name))
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+            row(Self.text("Carbs"), meal.carbs, meal.usualCarbs, unit: "g", digits: 0, color: .orange)
+            row(Self.text("Insulin"), meal.units, meal.usualUnits, unit: Self.text("U"), digits: 2, color: .blue)
+        }
+    }
+
+    private func row(_ title: String, _ value: Double, _ usual: Double, unit: String, digits: Int, color: Color) -> some View {
+        let top = max(value, usual, 0.01)
+        func shown(_ number: Double) -> String { "\(number.formatted(.number.precision(.fractionLength(0...digits)))) \(unit)" }
+        return HStack(spacing: 8) {
+            Text(title)
+                .font(.caption)
+                .frame(width: 50, alignment: .leading)
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.secondary.opacity(0.15))
+                    Capsule().fill(color.opacity(0.8))
+                        .frame(width: max(4, geometry.size.width * value / top))
+                    Rectangle().fill(Color.primary)
+                        .frame(width: 2, height: 14)
+                        .offset(x: max(0, geometry.size.width * usual / top - 1))
+                }
+                .frame(maxHeight: .infinity)
+            }
+            .frame(height: 10)
+            Text(String(format: Self.text("%1$@ · usual %2$@"), shown(value), shown(usual)))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .fixedSize()
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The days behind a finding: glucose over the hours it is about, one line per night or day,
+/// with the days the pattern shows on drawn strong; or the high watch's doses, suggested
+/// against given.
+struct InsightBoardPictureView: View {
+    let picture: InsightBoard.Picture
+
+    private static func text(_ key: String.LocalizationValue) -> String {
+        String(localized: key, table: "InsightBoard")
+    }
+
+    private struct Dot: Identifiable {
+        var id: Int
+        var series: String
+        var marked: Bool
+        var hour: Double
+        var mmol: Double
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if picture.kind == .doses {
+                doses
+            } else {
+                lines
+            }
+            Text(caption)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(caption)
+    }
+
+    private var caption: String {
+        switch picture.kind {
+        case .doses:
+            return Self.text("Grey: suggested · blue: given · red: low afterwards")
+        case .nights:
+            return picture.marked > 0
+                ? String(format: Self.text("Highlighted: %1$d of %2$d nights"), picture.marked, picture.lines.count)
+                : String(format: Self.text("The last %d nights"), picture.lines.count)
+        case .days:
+            return picture.marked > 0
+                ? String(format: Self.text("Highlighted: %1$d of %2$d days"), picture.marked, picture.lines.count)
+                : String(format: Self.text("The last %d days"), picture.lines.count)
+        }
+    }
+
+    private var lines: some View {
+        let anyMarked = picture.marked > 0
+        // The marked ones last, so they are drawn on top.
+        let ordered = picture.lines.filter { !$0.marked } + picture.lines.filter(\.marked)
+        var dots: [Dot] = []
+        for line in ordered {
+            for (index, value) in line.values.enumerated() {
+                guard let value else { continue }
+                dots.append(Dot(id: dots.count, series: line.label, marked: line.marked, hour: Double(picture.fromHour) + Double(index) / 2, mmol: value))
+            }
+        }
+        let top = min(20, max(13, (dots.map(\.mmol).max() ?? 12) + 1))
+        let span = picture.toHour - picture.fromHour
+        let ticks = Array(stride(from: picture.fromHour, through: picture.toHour, by: span <= 4 ? 1 : span <= 8 ? 2 : 3))
+        return Chart {
+            RectangleMark(xStart: .value("from", Double(picture.fromHour)), xEnd: .value("to", Double(picture.toHour)), yStart: .value("low", 3.9), yEnd: .value("high", 10))
+                .foregroundStyle(Color.green.opacity(0.1))
+            ForEach(dots) { dot in
+                LineMark(x: .value("hour", dot.hour), y: .value("mmol", min(dot.mmol, top)), series: .value("day", dot.series))
+                    .foregroundStyle(dot.marked ? Color.orange : anyMarked ? Color.secondary.opacity(0.3) : Color.blue.opacity(0.5))
+                    .lineStyle(StrokeStyle(lineWidth: dot.marked ? 2 : 1))
+                    .interpolationMethod(.monotone)
+            }
+        }
+        .chartXScale(domain: Double(picture.fromHour) ... Double(picture.toHour))
+        .chartYScale(domain: 2 ... top)
+        .chartXAxis {
+            AxisMarks(values: ticks) { value in
+                AxisGridLine()
+                AxisValueLabel {
+                    Text(String(format: "%02d", (value.as(Int.self) ?? 0) % 24))
+                }
+            }
+        }
+        .chartYAxis {
+            AxisMarks(position: .trailing, values: [4, 10]) { _ in
+                AxisGridLine()
+                AxisValueLabel()
+            }
+        }
+        .chartLegend(.hidden)
+        .frame(height: 110)
+    }
+
+    private struct Bar: Identifiable {
+        var id: Int
+        var suggested: Double
+        var given: Double?
+        var lowAfter: Bool
+    }
+
+    private var doses: some View {
+        let bars = picture.doses.enumerated().map { Bar(id: $0.offset, suggested: $0.element.suggested, given: $0.element.given, lowAfter: $0.element.lowAfter) }
+        let top = max(0.5, (bars.map { max($0.suggested, $0.given ?? 0) }.max() ?? 0.5) * 1.15)
+        return Chart {
+            ForEach(bars.filter { $0.given != nil }) { bar in
+                RuleMark(x: .value("dose", bar.id), yStart: .value("suggested", bar.suggested), yEnd: .value("given", bar.given ?? bar.suggested))
+                    .foregroundStyle(Color.secondary.opacity(0.5))
+                    .lineStyle(StrokeStyle(lineWidth: 1.5))
+            }
+            ForEach(bars) { bar in
+                PointMark(x: .value("dose", bar.id), y: .value("units", bar.suggested))
+                    .symbolSize(30)
+                    .foregroundStyle(Color.gray)
+            }
+            ForEach(bars.filter { $0.given != nil }) { bar in
+                PointMark(x: .value("dose", bar.id), y: .value("units", bar.given ?? 0))
+                    .symbolSize(55)
+                    .foregroundStyle(bar.lowAfter ? Color.red : Color.blue)
+            }
+        }
+        .chartXScale(domain: -0.5 ... Double(max(1, bars.count)) - 0.5)
+        .chartYScale(domain: 0 ... top)
+        .chartXAxis(.hidden)
+        .chartYAxis {
+            AxisMarks(position: .trailing) { _ in
+                AxisGridLine()
+                AxisValueLabel()
+            }
+        }
+        .frame(height: 100)
+    }
+}
+
 struct InsightBoardTrendChart: View {
     let now: InsightBoard.Now
 
@@ -1851,6 +2245,8 @@ struct InsightBoardChangeDetail: View {
     let set: InsightBoardSetTag?
     let today: String?
     let explanation: InsightBoardExplanation
+    /// The finding it comes from, with the days behind it.
+    var finding: InsightBoard.Finding? = nil
     let canTurnOn: Bool
     var turnOn: () -> Void
     var close: () -> Void
@@ -1873,6 +2269,16 @@ struct InsightBoardChangeDetail: View {
                     }
                     .padding(.vertical, 2)
                 }
+                if let finding {
+                    Section(Self.text("The Days Behind It")) {
+                        if let picture = finding.picture {
+                            InsightBoardPictureView(picture: picture)
+                        }
+                        Text(finding.pattern)
+                            .font(.subheadline)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 Section(Self.text("Why")) {
                     Text(explanation.why)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1883,9 +2289,15 @@ struct InsightBoardChangeDetail: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                if let watch = explanation.watch {
+                if let watch = finding?.expect ?? explanation.watch {
                     Section(Self.text("Look For")) {
                         Text(watch)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if let wrong = finding?.watchFor {
+                    Section(Self.text("It Was Wrong If")) {
+                        Text(wrong)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }

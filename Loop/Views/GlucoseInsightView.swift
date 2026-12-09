@@ -52,6 +52,7 @@ struct GlucoseInsightView: View {
                         proposalProgress: { manager.chatProgress[$0.id] ?? .idle },
                         changeWatch: { manager.changeWatch($0) },
                         reviewWatch: EveningWatchManager.shared.state.open.map { open in { EveningWatchManager.requestReview(open.id) } },
+                        reviewAgain: manager.chatAvailable ? { manager.reviewIfDue(manual: true) } : nil,
                         live: live,
                         fetching: manager.isUpdating,
                         setup: { DaySetSetup(manager: daySets, insight: manager) },

@@ -242,7 +242,7 @@ final class InsightBoardTests: XCTestCase {
         // 0.2 U/h is only twice the highest basal rate of 0.1.
         XCTAssertEqual(board.settings.first { $0.id == "maximum-basal" }?.status, .tooWeak)
         let context = try XCTUnwrap(board.context)
-        for part in ["Karbofaktor", "Insulinfølsomhet", "Korreksjonsområde", "Maks basal", "Maks bolus", "HØYVAKT", "SISTE 12 TIMER", "APPENS KONTROLL"] {
+        for part in ["Karbofaktor", "Insulinfølsomhet", "Korreksjonsområde", "Maks basal", "Maks bolus", "HØYVAKT", "SISTE 12 TIMER", "NETTENE", "DAGENE", "APPENS GROVE REGLER"] {
             XCTAssertTrue(context.contains(part), "context lacks \(part)")
         }
     }
@@ -301,21 +301,266 @@ final class InsightBoardTests: XCTestCase {
         XCTAssertTrue(system.contains("HØYVAKT"))
     }
 
-    func testTheAssessmentIsReadShortAndItsProposalsKept() throws {
+    func testTheAssessmentIsReadShortWithWhatIsSpecialAndWhatComes() throws {
         let content = """
-        {"status":"act","headline":"Høy etter tre måltider, går ikke ned i det hele tatt i ettermiddag","trend":"10–12 i 4 timer etter tre måltider.","outlook_mmol":11.2,"action":"Gi 0,4 E korreksjon nå","action_detail":"Insulinen henger etter maten.","correction_units":0.43,"why":["Tre måltider på rad","Lite insulin siden 14"],"proposals":[{"setting":"carb_ratio","set":"kindergarten","start_hour":13,"end_hour":18,"from":25,"to":21,"from_high":0,"to_high":0,"why":"Høy etter mellommåltid 9 av 14 dager"}],"meals":[{"time":"11:30","verdict":"tooLittle","note":"Pizza trengte mer"},{"time":"14:10","verdict":"nonsense","note":""}],"day":"Høy hele ettermiddagen."}
+        {"status":"watch","headline":"Mye insulin mot pasta, kan bli lav nå i kveld og senere","special":"Dobbelt så mye karbo og insulin som en vanlig middag","trend":"10–13 siden 17.","ahead":[{"when":"19–21","what":"Kan bli lav","tone":"low"},{"when":"22–02","what":"Stiger igjen","tone":"high"},{"when":"","what":"","tone":"steady"}],"outlook_mmol":5.2,"action":"Ikke mer insulin; ha rask karbo klar","action_detail":"2,5 E aktivt mot pasta som tas sakte opp.","correction_units":0.43,"why":["Stor middag","Pasta er treg"],"meals":[{"time":"17:55","verdict":"ongoing","note":"For tidlig å si"},{"time":"14:10","verdict":"nonsense","note":""}],"day":"Høy hele dagen."}
         """
         let completion = try JSONSerialization.data(withJSONObject: ["choices": [["message": ["content": content]]]])
         let assessment = try InsightAIAssessor.parse(completion, model: "claude-opus-5-5", now: date(18, 16))
-        XCTAssertEqual(assessment.status, .act)
+        XCTAssertEqual(assessment.status, .watch)
         XCTAssertLessThanOrEqual(assessment.headline.split(separator: " ").count, 11)
         XCTAssertEqual(assessment.correctionUnits, 0.4, accuracy: 0.001)
-        XCTAssertEqual(assessment.proposals.count, 1)
-        XCTAssertEqual(assessment.proposals.first?.topic, "chat|carb_ratio|kindergarten|13-18")
-        XCTAssertEqual(InsightBoard.Change.topic(of: assessment.proposals[0].id), assessment.proposals[0].topic)
+        XCTAssertEqual(assessment.special, "Dobbelt så mye karbo og insulin som en vanlig middag")
+        XCTAssertEqual(assessment.ahead?.map(\.tone), [.low, .high])
+        XCTAssertEqual(assessment.ahead?.first?.when, "19–21")
+        // The changes come from the daily review, not from every look at now.
+        XCTAssertTrue(assessment.proposals.isEmpty)
         XCTAssertEqual(assessment.meals.count, 1)
         XCTAssertTrue(assessment.isFresh(at: date(18, 16, 30)))
         XCTAssertFalse(assessment.isFresh(at: date(18, 17)))
+        // One stored before the new fields still reads.
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: InsightBoard.encoder().encode(assessment)) as? [String: Any])
+        json["special"] = nil
+        json["ahead"] = nil
+        let older = try InsightBoard.decoder().decode(InsightBoard.AIAssessment.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertNil(older.ahead)
+    }
+
+    // MARK: The journal and the review
+
+    /// Readings every five minutes from `from` to `to`, by `mmol(minutes from the start)`.
+    private func readings(from: Date, to: Date, _ mmol: (Double) -> Double) -> [NightscoutGlucoseReading] {
+        stride(from: 0.0, through: to.timeIntervalSince(from) / 60, by: 5).map {
+            NightscoutGlucoseReading(date: from.addingTimeInterval($0 * 60), mgdl: mmol($0) * 18.0182)
+        }
+    }
+
+    /// Dinners of 20 g with 1 U on the days before, and 55 g of pasta with 2.85 U today.
+    private func bigPastaDinner() -> NightscoutHistory {
+        var history = NightscoutHistory()
+        history.glucose = readings(from: date(1, 0), to: date(18, 18, 35)) { _ in 7 }
+        for day in 4...17 {
+            history.treatments.append(NightscoutTreatment(date: date(day, 17, 45), carbs: 20, insulin: nil, foodType: day == 12 ? "🍝 Barneporsjon pasta" : "🍚 Ris og kylling", isAutomatic: false))
+            history.treatments.append(NightscoutTreatment(date: date(day, 17, 46), carbs: nil, insulin: 1, foodType: nil, isAutomatic: false))
+        }
+        history.treatments.append(NightscoutTreatment(date: date(18, 16, 59), carbs: 10, insulin: nil, foodType: "🥛 Youghurt", isAutomatic: false))
+        history.treatments.append(NightscoutTreatment(date: date(18, 17, 0), carbs: nil, insulin: 0.6, foodType: nil, isAutomatic: false))
+        history.treatments.append(NightscoutTreatment(date: date(18, 17, 55), carbs: 45, insulin: nil, foodType: "🍝 30 penne pasta i tomatsaus", isAutomatic: false))
+        history.treatments.append(NightscoutTreatment(date: date(18, 17, 57), carbs: nil, insulin: 2.25, foodType: nil, isAutomatic: false))
+        return history
+    }
+
+    /// 8 December 2026: 45 g of pasta on top of a yoghurt, with 2.85 U, was the biggest dinner in
+    /// four weeks, and nothing in «Nå» knew. The app counts it against the usual at that time.
+    func testAnUnusuallyBigDinnerStandsOutAgainstTheUsual() throws {
+        let board = input(bigPastaDinner(), now: date(18, 18, 35), therapy: therapy(isf: 14))
+        let book = InsightJournal.Book(board)
+        let comparison = try XCTUnwrap(InsightJournal.mealNow(book))
+        XCTAssertEqual(comparison.window.name, "middag")
+        XCTAssertEqual(comparison.meal.carbs, 55, accuracy: 0.01)
+        XCTAssertEqual(comparison.meal.usualCarbs, 20, accuracy: 0.01)
+        XCTAssertEqual(comparison.meal.units, 2.85, accuracy: 0.01)
+        XCTAssertEqual(comparison.meal.usualUnits, 1, accuracy: 0.01)
+        XCTAssertEqual(comparison.meal.name, "🍝 30 penne pasta i tomatsaus")
+        XCTAssertTrue(comparison.meal.isUnusual)
+        XCTAssertEqual(InsightBoardBuilder.build(board).board.mealNow, comparison.meal)
+
+        // The same kind of food before is found by its picture and its words.
+        let before = InsightJournal.similarBefore(comparison, book).joined(separator: "\n")
+        XCTAssertTrue(before.contains("12.11 17:45 🍝 Barneporsjon pasta"), before)
+        XCTAssertFalse(before.contains("Ris og kylling"))
+
+        let journal = InsightJournal.now(board, board: InsightBoardBuilder.build(board).board, review: nil, highWatch: nil)
+        for part in ["SISTE 6 TIMER", "DETTE MÅLTIDET MOT DET HAN PLEIER (middag", "Karbo så langt: 55 g. Vanlig: 20 g", "LIGNENDE MAT FØR", "NETTENE"] {
+            XCTAssertTrue(journal.contains(part), "the journal lacks \(part)")
+        }
+
+        // An ordinary dinner does not stand out.
+        var usual = bigPastaDinner()
+        usual.treatments.removeLast(4)
+        usual.treatments.append(NightscoutTreatment(date: date(18, 17, 55), carbs: 22, insulin: 1.1, foodType: "🍚 Ris og kylling", isAutomatic: false))
+        let ordinary = try XCTUnwrap(InsightJournal.mealNow(InsightJournal.Book(input(usual, now: date(18, 18, 35), therapy: therapy(isf: 14)))))
+        XCTAssertFalse(ordinary.meal.isUnusual)
+    }
+
+    func testFoodIsKnownByItsPictureAndItsWords() {
+        XCTAssertEqual(InsightJournal.foodKeys("🍝 30 penne pasta i tomatsaus"), ["🍝", "penne", "pasta", "tomatsaus"])
+        XCTAssertFalse(InsightJournal.foodKeys("🍅 Tomatsuppe med pasta").isDisjoint(with: InsightJournal.foodKeys("🍝 Barneporsjon pasta")))
+        XCTAssertTrue(InsightJournal.foodKeys("🥪 Skive").isDisjoint(with: InsightJournal.foodKeys("🍏 Smoothie")))
+        XCTAssertTrue(InsightJournal.foodKeys("mat").isEmpty)
+    }
+
+    func testFoodAddedAsHeEatsIsOneMeal() {
+        var history = NightscoutHistory()
+        for (hour, minute, grams, food) in [(17, 55, 45.0, "🍝 Pasta"), (18, 10, 5.0, "🥛 Youghurt"), (18, 20, 5.0, "🍝 Pasta"), (19, 15, 8.0, "🍏 Smoothie")] {
+            history.treatments.append(NightscoutTreatment(date: date(18, hour, minute), carbs: grams, insulin: nil, foodType: food, isAutomatic: false))
+        }
+        let meals = InsightJournal.Book(input(history, now: date(18, 21), therapy: therapy(isf: 14))).meals(date(18, 5), date(18, 21))
+        XCTAssertEqual(meals.count, 2)
+        XCTAssertEqual(meals[0].carbs, 55, accuracy: 0.01)
+        XCTAssertEqual(meals[0].foods, ["🍝 Pasta", "🥛 Youghurt"])
+        XCTAssertEqual(meals[0].biggestName, "🍝 Pasta")
+        XCTAssertEqual(meals[1].foods, ["🍏 Smoothie"])
+    }
+
+    /// 9 December 2026: «Basal natt 0,15 → 0,1» came from nights he went into at 13–16 with
+    /// corrections on board. The journal shows each night as it was, so that can be seen.
+    func testTheJournalShowsEachNightWithTheInsulinHeWentInWith() throws {
+        var history = NightscoutHistory()
+        // High all evening on the 17th, corrected at 22:30, down to 6 by five.
+        history.glucose = readings(from: date(17, 18), to: date(18, 8)) { minutes in
+            minutes < 270 ? 14 : max(6, 14 - (minutes - 270) / 420 * 8)
+        }
+        history.treatments.append(NightscoutTreatment(date: date(17, 18, 40), carbs: 45, insulin: nil, foodType: "🍝 Pasta", isAutomatic: false))
+        history.treatments.append(NightscoutTreatment(date: date(17, 22, 30), carbs: nil, insulin: 1.5, foodType: nil, isAutomatic: false))
+        history.treatments.append(NightscoutTreatment(date: date(17, 23, 30), carbs: nil, insulin: 0.4, foodType: nil, isAutomatic: true))
+        let board = input(history, now: date(18, 8), therapy: therapy(isf: 14))
+        let lines = InsightJournal.nights(InsightJournal.Book(board))
+        XCTAssertEqual(lines.count, 2)
+        let night = lines[1]
+        XCTAssertTrue(night.hasPrefix("- natt til ons 18.11: 14,0 14,0 "), night)
+        XCTAssertTrue(night.contains("bolus 21–01: 0,40 + 1,50 E"), night)
+        XCTAssertTrue(night.contains("mat: 18:40 45 g 🍝 Pasta"), night)
+        XCTAssertTrue(night.contains("laveste 6,"), night)
+        // Still over a unit working half an hour past midnight.
+        let onBoard = try XCTUnwrap(night.range(of: "aktivt 00:30: "))
+        let units = try XCTUnwrap(Double(night[onBoard.upperBound...].prefix(4).replacingOccurrences(of: ",", with: ".")))
+        XCTAssertGreaterThan(units, InsightAnalysis.settledNightInsulinOnBoard)
+
+        let review = InsightJournal.review(board, board: InsightBoardBuilder.build(board).board)
+        for part in ["INNSTILLINGER I LOOP NÅ", "BLODSUKKER 14 DAGER", "NETTENE", "DAGENE", "DET FAMILIEN HAR SAGT", "APPENS GROVE REGLER"] {
+            XCTAssertTrue(review.contains(part), "the journal lacks \(part)")
+        }
+        // The dinner's late rise is on its line.
+        XCTAssertTrue(review.contains("høyest 3–7 t etter 14,0"), review)
+    }
+
+    func testWhatTheFamilySaidAndWhatWasChangedAreInTheJournal() {
+        var board = input(weakEvenings(days: 10...17), now: date(18, 12), therapy: therapy(isf: 14))
+        board.feedback = [InsightFeedbackNote(date: date(17, 9), about: "forslag: feil vurdering", shown: "Basal natt 0,2 → 0,1", helpful: false, comment: "Natten er eneste gangene han pleier å ha stabilt bs")]
+        var before = TherapySnapshot()
+        before.insulinSensitivity = [.init(start: 0, value: 21 * 18.0182), .init(start: 21 * 3600, value: 12 * 18.0182)]
+        var after = TherapySnapshot()
+        after.insulinSensitivity = [.init(start: 0, value: 21 * 18.0182), .init(start: 21 * 3600, value: 14 * 18.0182)]
+        board.settingsHistory = [SettingsHistoryEntry(id: "1", date: date(16, 14, 5), source: .loop, by: nil, daySet: nil, changed: [.insulinSensitivity], before: before, after: after, revertOf: nil, revertable: true)]
+        let book = InsightJournal.Book(board)
+        let family = InsightJournal.family(book).joined(separator: "\n")
+        XCTAssertTrue(family.contains("17.11 om «Basal natt 0,2 → 0,1»: feil vurdering: «Natten er eneste gangene han pleier å ha stabilt bs»"), family)
+        let changes = InsightJournal.settingsChanges(book)
+        XCTAssertEqual(changes.last, "- man 16.11 14:05: ISF fra kl. 21:00 12,0 → 14,0")
+        XCTAssertEqual(InsightJournal.settingsChanges(InsightJournal.Book(input(NightscoutHistory(), now: date(18, 12), therapy: therapy(isf: 14)))), ["ENDRINGER I INNSTILLINGENE: ingen de siste 3 ukene."])
+    }
+
+    func testThePictureDrawsTheNightsAndMarksTheOnesTheFindingNames() throws {
+        var history = NightscoutHistory()
+        for day in 12...17 {
+            // The nights to the 14th and the 17th are high before midnight.
+            let high = day == 13 || day == 16
+            history.glucose += readings(from: date(day, 20), to: date(day + 1, 7)) { minutes in high && minutes < 300 ? 14 : 7 }
+        }
+        let book = InsightJournal.Book(input(history, now: date(18, 8), therapy: therapy(isf: 14)))
+        let picture = try XCTUnwrap(InsightJournal.picture(InsightJournal.Evidence(kind: "nights", fromHour: 21, toHour: 2, dates: ["14.11", "17.11.", "1.1"]), book: book))
+        XCTAssertEqual(picture.kind, .nights)
+        XCTAssertEqual(picture.fromHour, 21)
+        XCTAssertEqual(picture.toHour, 26)
+        XCTAssertEqual(picture.lines.map(\.label), ["13.11", "14.11", "15.11", "16.11", "17.11", "18.11"])
+        XCTAssertEqual(picture.lines.filter(\.marked).map(\.label), ["14.11", "17.11"])
+        XCTAssertEqual(picture.lines[1].values.count, 11)
+        XCTAssertEqual(picture.lines[1].values.first ?? nil, 14)
+        XCTAssertEqual(picture.lines[0].values.first ?? nil, 7)
+        // It survives the trip to LoopFollow.
+        XCTAssertEqual(try InsightBoard.decoder().decode(InsightBoard.Picture.self, from: InsightBoard.encoder().encode(picture)), picture)
+
+        // Daytime hours are named by the day itself.
+        let day = try XCTUnwrap(InsightJournal.picture(InsightJournal.Evidence(kind: "days", fromHour: 21, toHour: 23, dates: ["16.11"]), book: book))
+        XCTAssertEqual(day.kind, .days)
+        XCTAssertEqual(day.lines.filter(\.marked).first?.values.first ?? nil, 14)
+        XCTAssertNil(InsightJournal.picture(InsightJournal.Evidence(kind: "none", fromHour: 0, toHour: 24, dates: []), book: book))
+        XCTAssertNil(InsightJournal.picture(InsightJournal.Evidence(kind: "doses", fromHour: 0, toHour: 24, dates: []), book: book))
+    }
+
+    func testThePictureOfTheHighWatchShowsSuggestedAgainstGiven() throws {
+        var board = input(NightscoutHistory(), now: date(18, 12), therapy: therapy(isf: 14))
+        board.history.glucose = readings(from: date(17, 8), to: date(18, 12)) { minutes in minutes > 780 && minutes < 840 ? 3.5 : 9 }
+        func action(_ hour: Int, _ state: EveningWatchAction.State, given: Double?) -> EveningWatchAction {
+            EveningWatchAction(kind: .suggestion, trigger: .high, date: date(17, hour), glucose: 12, units: 0.25, scale: 1, state: state, givenUnits: given)
+        }
+        board.highWatchState.actions = [action(10, .given, given: 0.5), action(14, .declined, given: nil), action(19, .given, given: 1), action(23, .open, given: nil)]
+        let picture = try XCTUnwrap(InsightJournal.picture(InsightJournal.Evidence(kind: "doses", fromHour: 0, toHour: 24, dates: []), book: InsightJournal.Book(board)))
+        XCTAssertEqual(picture.doses.map(\.given), [0.5, nil, 1])
+        XCTAssertEqual(picture.doses.map(\.suggested), [0.25, 0.25, 0.25])
+        // Under 3.9 at 21–22, within four hours of the dose at 19.
+        XCTAssertEqual(picture.doses.map(\.lowAfter), [false, false, true])
+        let journal = InsightJournal.watchDoses(InsightJournal.Book(board))
+        XCTAssertEqual(journal.count, 4)
+        XCTAssertTrue(journal[1].contains("0,25 E → 0,50 E (forelder)"), journal[1])
+        XCTAssertTrue(journal[2].contains("avslått"), journal[2])
+    }
+
+    func testTheReviewIsReadWithItsFindingsAndWhatItDropped() throws {
+        let content = """
+        {"summary":"Høyt før midnatt etter middag er det som går igjen.","findings":[{"title":"Høyt før midnatt etter middag","pattern":"Over 12 mellom kl. 22 og 02 på 6 av 14 netter, alltid etter en stor middag.","cause":"Middagen tas sakte opp, og korreksjonene er for små.","confidence":"likely","evidence":{"kind":"nights","from_hour":21,"to_hour":2,"dates":["9.12","6.12","3.12"]},"proposals":[{"setting":"high_watch_start_units","set":"both","start_hour":0,"end_hour":24,"from":0.34,"to":0.45,"from_high":0,"to_high":0,"why":"Dere ga mer enn foreslått 6 ganger","explain":"Om kvelden blir han liggende høyt."}],"expect":"Kortere tid over 12 før midnatt.","watch_for":"Under 4 etter en dose."},{"title":"","pattern":"","cause":"","confidence":"sure","evidence":{"kind":"none","from_hour":0,"to_hour":24,"dates":[]},"proposals":[],"expect":"","watch_for":""}],"rejected":[{"rule":"Basal natt 0,15 → 0,1","why":"Fallene kom etter høye kvelder med korreksjon om bord; rolige netter er flate.","evidence":{"kind":"nights","from_hour":0,"to_hour":6,"dates":["9.12"]}}]}
+        """
+        let completion = try JSONSerialization.data(withJSONObject: ["choices": [["message": ["content": content]]]])
+        let answer = try InsightReviewer.parse(completion, model: "claude-opus-5-5")
+        XCTAssertEqual(answer.findings.count, 1)
+        let draft = try XCTUnwrap(answer.findings.first)
+        XCTAssertEqual(draft.finding.confidence, .likely)
+        XCTAssertEqual(draft.finding.proposal?.setting, .highWatchDose)
+        XCTAssertEqual(draft.finding.proposal?.to, 0.45)
+        XCTAssertEqual(draft.finding.expect, "Kortere tid over 12 før midnatt.")
+        XCTAssertEqual(draft.evidence, InsightJournal.Evidence(kind: "nights", fromHour: 21, toHour: 2, dates: ["9.12", "6.12", "3.12"]))
+        XCTAssertEqual(answer.rejected.first?.rule, "Basal natt 0,15 → 0,1")
+        XCTAssertEqual(answer.rejected.first?.evidence.toHour, 6)
+
+        // As it is shared: the proposals are the review's, and an older board reads without it.
+        let review = InsightBoard.Review(id: "r", createdAt: date(18, 6, 10), model: answer.model, summary: answer.summary, findings: answer.findings.map(\.finding), rejected: answer.rejected.map { InsightBoard.Rejected(rule: $0.rule, why: $0.why, picture: nil) })
+        XCTAssertEqual(review.proposals.map(\.setting), [.highWatchDose])
+        XCTAssertTrue(review.isFresh(at: date(19, 8)))
+        XCTAssertFalse(review.isFresh(at: date(20, 8)))
+        var board = InsightBoardBuilder.build(input(weakEvenings(days: 10...17), now: date(18, 12), therapy: therapy(isf: 14))).board
+        XCTAssertNil(try InsightBoard.decoder().decode(InsightBoard.self, from: InsightBoard.encoder().encode(board)).review)
+        board.review = review
+        XCTAssertEqual(try InsightBoard.decoder().decode(InsightBoard.self, from: InsightBoard.encoder().encode(board)).review, review)
+        XCTAssertTrue(InsightChat.system(board: board, now: date(18, 12)).contains("Forkastet «Basal natt 0,15 → 0,1»"))
+
+        // An answer that says nothing is not a review.
+        let empty = try JSONSerialization.data(withJSONObject: ["choices": [["message": ["content": "{\"summary\":\"\",\"findings\":[],\"rejected\":[]}"]]]])
+        XCTAssertThrowsError(try InsightReviewer.parse(empty, model: "claude-opus-5-5"))
+    }
+
+    func testTheSettingsAreGoneThroughOnceADayAfterTheNight() {
+        XCTAssertTrue(GlucoseInsightSchedule.reviewIsDue(latest: nil, now: date(18, 3), calendar: calendar))
+        // Yesterday morning's holds through the night, and is due again from six.
+        XCTAssertFalse(GlucoseInsightSchedule.reviewIsDue(latest: date(17, 6, 20), now: date(18, 5, 50), calendar: calendar))
+        XCTAssertTrue(GlucoseInsightSchedule.reviewIsDue(latest: date(17, 6, 20), now: date(18, 6, 5), calendar: calendar))
+        XCTAssertFalse(GlucoseInsightSchedule.reviewIsDue(latest: date(18, 6, 5), now: date(18, 21), calendar: calendar))
+        // One asked for late in the evening does not stand in for the next morning's.
+        XCTAssertTrue(GlucoseInsightSchedule.reviewIsDue(latest: date(17, 22), now: date(18, 7), calendar: calendar))
+    }
+
+    /// 9 December 2026: an answer came back with every text empty and 0 units. The screen fell
+    /// back to the app's own rules, and the high watch read the 0 as "wait".
+    func testAnAnswerWithNoTextIsNotAnAssessment() throws {
+        let content = """
+        {"status":"watch","headline":"","special":"","trend":"","ahead":[],"outlook_mmol":8.1,"action":"","action_detail":"","correction_units":0,"why":[],"meals":[],"day":""}
+        """
+        let completion = try JSONSerialization.data(withJSONObject: ["choices": [["message": ["content": content]]]])
+        XCTAssertThrowsError(try InsightAIAssessor.parse(completion, model: "claude-opus-5-5", now: date(18, 16)))
+
+        // One already stored on the phone is neither shown nor followed.
+        let stored = InsightBoard.AIAssessment(id: "ai1", createdAt: date(18, 16), model: "claude-opus-5-5", status: .watch, headline: "", trend: "", outlookMmol: 8.1, action: "", actionDetail: "", correctionUnits: 0, why: [], proposals: [], meals: [], day: nil)
+        XCTAssertFalse(stored.hasText)
+    }
+
+    /// 9 December 2026: 3 lows after 49 doses proposed smaller corrections, in a week the family
+    /// gave four times what the watch suggested. Lows count as a pattern from one dose in five.
+    func testAFewLowsAmongManyDosesDoNotMakeTheHighWatchTooStrong() {
+        XCTAssertFalse(InsightBoardBuilder.WatchDoseRecord(judged: 49, lows: 3, raised: 0).lowsArePattern)
+        XCTAssertTrue(InsightBoardBuilder.WatchDoseRecord(judged: 49, lows: 3, raised: 0).lowsAreRare)
+        XCTAssertTrue(InsightBoardBuilder.WatchDoseRecord(judged: 10, lows: 3, raised: 0).lowsArePattern)
+        XCTAssertFalse(InsightBoardBuilder.WatchDoseRecord(judged: 10, lows: 3, raised: 0).lowsAreRare)
+        XCTAssertFalse(InsightBoardBuilder.WatchDoseRecord(judged: 6, lows: 2, raised: 0).lowsArePattern)
     }
 
     func testEveryChangeSaysWhichSettingAndWhichSet() throws {

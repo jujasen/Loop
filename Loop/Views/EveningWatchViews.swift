@@ -75,7 +75,10 @@ struct EveningWatchCard: View {
         }
         let until = EveningWatchText.time(card.windowEnd)
         if card.givesItself {
-            return String(format: NSLocalizedString("High watch doses until %@", comment: "High watch card in automatic mode (1: time)"), until)
+            guard card.givenUnits > 0 else {
+                return String(format: NSLocalizedString("High watch doses until %@ · nothing given yet", comment: "High watch card in automatic mode before any dose (1: time)"), until)
+            }
+            return String(format: NSLocalizedString("High watch doses until %1$@ · %2$@ U given", comment: "High watch card in automatic mode with the units given tonight (1: time)(2: units)"), until, EveningWatchText.units(card.givenUnits))
         }
         return String(format: NSLocalizedString("High watch suggests until %@", comment: "High watch card in suggestion mode (1: time)"), until)
     }

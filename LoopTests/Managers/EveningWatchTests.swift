@@ -192,6 +192,33 @@ final class EveningWatchTests: XCTestCase {
         XCTAssertEqual(EveningWatchCardContent(settings: aroundTheClock(), state: state, now: at(13, 10), calendar: calendar)?.isSuggestion, true)
     }
 
+    /// Julia, 9 December 2026: in the evening in automatic mode the banner is always there, with
+    /// what has been given. Until then a dose only showed for an hour.
+    func testHomeShowsTheBannerAllEveningWhileItDosesByItself() throws {
+        // Before any dose: the banner says it is watching.
+        let quiet = try XCTUnwrap(EveningWatchCardContent(settings: aroundTheClock(), state: EveningWatchState(), now: at(21), calendar: calendar))
+        XCTAssertTrue(quiet.showsOnHome(at: at(21)))
+        XCTAssertEqual(quiet.givenUnits, 0)
+
+        // Two doses, the last one two hours ago: still there, with the sum.
+        var state = EveningWatchState()
+        state.actions = [
+            action(at: at(20, 16), units: 0.15, state: .given, kind: .automatic),
+            action(at: at(21, 0), units: 0.25, state: .given, kind: .automatic),
+        ]
+        let later = try XCTUnwrap(EveningWatchCardContent(settings: aroundTheClock(), state: state, now: at(23), calendar: calendar))
+        XCTAssertTrue(later.showsOnHome(at: at(23)))
+        XCTAssertEqual(later.givenUnits, 0.4, accuracy: 0.001)
+
+        // Only suggesting, by day: a given dose shows for an hour, as before.
+        var given = action(at: at(11, 0), units: 0.25, state: .given, kind: .suggestion)
+        given.closedAt = at(11, 5)
+        state.actions = [given]
+        let byDay = try XCTUnwrap(EveningWatchCardContent(settings: aroundTheClock(.suggest), state: state, now: at(11, 30), calendar: calendar))
+        XCTAssertTrue(byDay.showsOnHome(at: at(11, 30)))
+        XCTAssertFalse(byDay.showsOnHome(at: at(12, 30)))
+    }
+
     func testAroundTheClockTheLogStartsAtSix() {
         XCTAssertEqual(EveningWatch.logStart(before: at(13), settings: aroundTheClock(), calendar: calendar), at(6, 0))
         XCTAssertEqual(EveningWatch.logStart(before: at(3), settings: aroundTheClock(), calendar: calendar), at(6, 0))
