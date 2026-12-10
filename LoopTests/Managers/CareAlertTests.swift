@@ -413,7 +413,7 @@ final class CareAlertTests: XCTestCase {
     func testStateDocumentSaysWhatCanBeChangedFromLoopFollowAndTheMute() throws {
         let muted = CareAlertMute(since: minutes(0), until: minutes(60), by: "Julia")
         var document = try CareAlertNightscout.stateDocument(enabled: true, rules: rules, loopPhone: .loopPhoneStandard, mute: muted, state: CareAlertState(), subscribers: [], now: minutes(2))
-        XCTAssertEqual(document["remote"] as? [String], ["rules", "enabled", "loopPhone", "mute"])
+        XCTAssertEqual(document["remote"] as? [String], ["rules", "enabled", "loopPhone", "mute", "pod"])
         let mute = try XCTUnwrap(document["loopPhoneMute"] as? [String: Any])
         XCTAssertEqual(mute["until"] as? String, CareAlertNightscout.dateString(minutes(60)))
         XCTAssertEqual(mute["by"] as? String, "Julia")

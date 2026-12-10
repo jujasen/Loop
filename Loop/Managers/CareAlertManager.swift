@@ -235,7 +235,17 @@ final class CareAlertManager: ObservableObject {
         case .off?: applyMute(nil)
         case nil: break
         }
+        if change.podQuiet {
+            // Talking to the pod can take a minute; the alerts are not kept waiting for it.
+            let person = change.by ?? "LoopFollow"
+            Task { await PodExpiryManager.shared.stopBeeping(by: person) }
+        }
         lastUploaded = nil
+    }
+
+    /// A try at stopping the pod's beeping has ended: LoopFollow reads the outcome in the state.
+    func podChanged() {
+        Task { await share(now: Date(), force: false) }
     }
 
     // MARK: - Confirming
@@ -360,7 +370,7 @@ final class CareAlertManager: ObservableObject {
 
     private func share(now: Date, force: Bool) async {
         let statusList = subscribers.compactMap { statuses[$0.id] }
-        guard let document = try? CareAlertNightscout.stateDocument(enabled: isEnabled, rules: rules, loopPhone: loopPhone, mute: mute, state: state, subscribers: statusList, now: now) else { return }
+        guard let document = try? CareAlertNightscout.stateDocument(enabled: isEnabled, rules: rules, loopPhone: loopPhone, mute: mute, pod: PodExpiryManager.shared.document(now: now), state: state, subscribers: statusList, now: now) else { return }
         var comparable = document
         comparable["updatedAt"] = nil
         let changed = lastUploaded.map { !NSDictionary(dictionary: $0).isEqual(to: comparable) } ?? true

@@ -514,6 +514,14 @@ final class DeviceDataManager {
                 input: { [weak self] now in await self?.careAlertInput(now: now) },
                 glucoseUnit: { [weak self] in self?.displayGlucosePreference.unit ?? .millimolesPerLiter }
             )
+            PodExpiryManager.shared.start(
+                pump: { [weak self] in self?.pumpManager },
+                confirmed: { [weak self] alertIdentifier in
+                    guard let self, let pumpManager = self.pumpManager else { return }
+                    self.alertManager?.recordAcknowledgedWithDevice(identifier: Alert.Identifier(managerIdentifier: pumpManager.pluginIdentifier, alertIdentifier: alertIdentifier))
+                },
+                changed: { CareAlertManager.shared.podChanged() }
+            )
         }
 
         watchManager = WatchDataManager(deviceManager: self, healthStore: healthStore)
@@ -1513,6 +1521,9 @@ extension DeviceDataManager: PumpManagerDelegate {
         log.default("PumpManager:%{public}@ did update state", String(describing: type(of: pumpManager)))
 
         rawPumpManager = pumpManager.rawValue
+        // An expired pod and its beeping are read from the saved state: see PodExpiry.
+        let state = pumpManager.rawState
+        Task { @MainActor in PodExpiryManager.shared.update(state: state) }
     }
     
     func pumpManager(_ pumpManager: PumpManager, didRequestBasalRateScheduleChange basalRateSchedule: BasalRateSchedule, completion: @escaping (Error?) -> Void) {

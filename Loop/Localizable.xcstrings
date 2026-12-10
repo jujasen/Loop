@@ -51924,6 +51924,174 @@
           }
         }
       }
+    },
+    "The Pod Stops at %@" : {
+      "comment" : "Pod expiry banner title in the last hour (1: time)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poden stopper kl. %@"
+          }
+        }
+      }
+    },
+    "The Pod Has Expired and Is Beeping" : {
+      "comment" : "Pod expiry banner title while the pod beeps",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poden er utgått og piper"
+          }
+        }
+      }
+    },
+    "The Pod Has Expired" : {
+      "comment" : "Pod expiry banner title when the pod is not beeping",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poden er utgått"
+          }
+        }
+      }
+    },
+    "Change the Pod now. After that it gives no insulin." : {
+      "comment" : "Pod expiry banner in the last hour: what to do",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bytt pod nå. Etter det gir den ikke insulin."
+          }
+        }
+      }
+    },
+    "It keeps giving insulin until %@. Change the Pod before then." : {
+      "comment" : "Pod expiry banner: how long the pod still works (1: time)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den gir insulin til kl. %@. Bytt pod før det."
+          }
+        }
+      }
+    },
+    "It beeps every 15 minutes until someone stops it." : {
+      "comment" : "Pod expiry banner: the pod's beeping in the last hour",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den piper hvert kvarter til noen stopper pipingen."
+          }
+        }
+      }
+    },
+    "It beeps every hour until someone stops it." : {
+      "comment" : "Pod expiry banner: the pod's beeping",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den piper hver time til noen stopper pipingen."
+          }
+        }
+      }
+    },
+    "Stopping the beeping… Keep the phone near the Pod." : {
+      "comment" : "Pod expiry banner while Loop talks to the pod",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopper pipingen … Hold telefonen nær poden."
+          }
+        }
+      }
+    },
+    "Could not reach the Pod. Hold the phone close to it and try again." : {
+      "comment" : "Pod expiry banner when the pod could not be reached",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fikk ikke kontakt med poden. Hold telefonen nær poden og prøv igjen."
+          }
+        }
+      }
+    },
+    "The beeping was stopped at %@." : {
+      "comment" : "Pod expiry banner: the beeping was stopped on this phone (1: time)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pipingen ble stoppet kl. %@."
+          }
+        }
+      }
+    },
+    "The beeping was stopped at %1$@ by %2$@." : {
+      "comment" : "Pod expiry banner: the beeping was stopped from LoopFollow (1: time)(2: who)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pipingen ble stoppet kl. %1$@ av %2$@."
+          }
+        }
+      }
+    },
+    "At %@ the Pod stops and sounds until it is changed." : {
+      "comment" : "Pod expiry banner in the last hour, no beeping now (1: time)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kl. %@ stopper poden og piper til den byttes."
+          }
+        }
+      }
+    },
+    "It starts again at %@, the last hour before the Pod stops." : {
+      "comment" : "Pod expiry banner: when the pod beeps again (1: time)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den begynner igjen kl. %@, den siste timen før poden stopper."
+          }
+        }
+      }
+    },
+    "Stop the Beeping" : {
+      "comment" : "Pod expiry banner: button that confirms the pod's alert so it stops beeping",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopp pipingen"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

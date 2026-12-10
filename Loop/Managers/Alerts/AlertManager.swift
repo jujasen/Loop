@@ -350,6 +350,13 @@ extension AlertManager: AlertManagerResponder {
         alertStore.recordAcknowledgement(of: identifier)
     }
     
+    /// The device has already confirmed the alert (the pod banner on Home, or LoopFollow): takes it
+    /// off the screen and the notifications and records it, without asking the device again.
+    func recordAcknowledgedWithDevice(identifier: Alert.Identifier) {
+        unscheduleAlertWithSchedulers(identifier: identifier)
+        alertStore.recordAcknowledgement(of: identifier)
+    }
+
     func presentAcknowledgementFailedAlert(error: Error) {
         DispatchQueue.main.async {
             let message: String

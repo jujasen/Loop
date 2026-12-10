@@ -40,6 +40,7 @@
 		FA0060010000000000000007 /* GlucoseInsightView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0060010000000000000008 /* GlucoseInsightView.swift */; };
 		FB0080010000000000000401 /* EveningWatchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0080010000000000000402 /* EveningWatchTests.swift */; };
 		FB00C0010000000000000401 /* LowWatchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000402 /* LowWatchTests.swift */; };
+		FB00C0010000000000000811 /* PodExpiryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000812 /* PodExpiryTests.swift */; };
 		FB00C0010000000000000651 /* CareAlertTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000652 /* CareAlertTests.swift */; };
 		FB0090010000000000000401 /* ManualDoseLogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0090010000000000000402 /* ManualDoseLogTests.swift */; };
 		FB00A0010000000000000401 /* BGChartDeviceChangeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00A0010000000000000402 /* BGChartDeviceChangeTests.swift */; };
@@ -59,6 +60,7 @@
 		FB00C0010000000000000201 /* LowWatchManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000202 /* LowWatchManager.swift */; };
 		FB0080010000000000000201 /* EveningWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0080010000000000000202 /* EveningWatch.swift */; };
 		FB00C0010000000000000101 /* LowWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000102 /* LowWatch.swift */; };
+		FB00C0010000000000000801 /* PodExpiry.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000802 /* PodExpiry.swift */; };
 		FB00C0010000000000000631 /* CareAlertManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000632 /* CareAlertManager.swift */; };
 		FB00C0010000000000000621 /* CareAlertNightscout.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000622 /* CareAlertNightscout.swift */; };
 		FB00C0010000000000000611 /* CareAlertText.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000612 /* CareAlertText.swift */; };
@@ -878,6 +880,7 @@
 		FA0060010000000000000008 /* GlucoseInsightView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlucoseInsightView.swift; sourceTree = "<group>"; };
 		FB0080010000000000000402 /* EveningWatchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EveningWatchTests.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000402 /* LowWatchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LowWatchTests.swift; sourceTree = "<group>"; };
+		FB00C0010000000000000812 /* PodExpiryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PodExpiryTests.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000652 /* CareAlertTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CareAlertTests.swift; sourceTree = "<group>"; };
 		FB0090010000000000000402 /* ManualDoseLogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualDoseLogTests.swift; sourceTree = "<group>"; };
 		FB00A0010000000000000402 /* BGChartDeviceChangeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BGChartDeviceChangeTests.swift; sourceTree = "<group>"; };
@@ -897,6 +900,7 @@
 		FB00C0010000000000000202 /* LowWatchManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LowWatchManager.swift; sourceTree = "<group>"; };
 		FB0080010000000000000202 /* EveningWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EveningWatch.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000102 /* LowWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LowWatch.swift; sourceTree = "<group>"; };
+		FB00C0010000000000000802 /* PodExpiry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PodExpiry.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000632 /* CareAlertManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CareAlertManager.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000622 /* CareAlertNightscout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CareAlertNightscout.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000612 /* CareAlertText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CareAlertText.swift; sourceTree = "<group>"; };
@@ -1744,6 +1748,7 @@
 				FA005001000000000000000A /* AIDoseAdvisorTests.swift */,
 				FB0080010000000000000402 /* EveningWatchTests.swift */,
 				FB00C0010000000000000402 /* LowWatchTests.swift */,
+				FB00C0010000000000000812 /* PodExpiryTests.swift */,
 				FB00C0010000000000000652 /* CareAlertTests.swift */,
 				FB00C0010000000000000726 /* SettingsHistoryTests.swift */,
 				FB0090010000000000000402 /* ManualDoseLogTests.swift */,
@@ -2240,6 +2245,7 @@
 				FB00C0010000000000000202 /* LowWatchManager.swift */,
 				FB0080010000000000000202 /* EveningWatch.swift */,
 				FB00C0010000000000000102 /* LowWatch.swift */,
+				FB00C0010000000000000802 /* PodExpiry.swift */,
 				FB00C0010000000000000632 /* CareAlertManager.swift */,
 				FB00C0010000000000000622 /* CareAlertNightscout.swift */,
 				FB00C0010000000000000702 /* CareAlertCritical.swift */,
@@ -3740,6 +3746,7 @@
 				FB00C0010000000000000201 /* LowWatchManager.swift in Sources */,
 				FB0080010000000000000201 /* EveningWatch.swift in Sources */,
 				FB00C0010000000000000101 /* LowWatch.swift in Sources */,
+				FB00C0010000000000000801 /* PodExpiry.swift in Sources */,
 				FB00C0010000000000000631 /* CareAlertManager.swift in Sources */,
 				FB00C0010000000000000621 /* CareAlertNightscout.swift in Sources */,
 				FB00C0010000000000000701 /* CareAlertCritical.swift in Sources */,
@@ -4070,6 +4077,7 @@
 				FA0050010000000000000009 /* AIDoseAdvisorTests.swift in Sources */,
 				FB0080010000000000000401 /* EveningWatchTests.swift in Sources */,
 				FB00C0010000000000000401 /* LowWatchTests.swift in Sources */,
+				FB00C0010000000000000811 /* PodExpiryTests.swift in Sources */,
 				FB00C0010000000000000651 /* CareAlertTests.swift in Sources */,
 				FB00C0010000000000000725 /* SettingsHistoryTests.swift in Sources */,
 				FB0090010000000000000401 /* ManualDoseLogTests.swift in Sources */,

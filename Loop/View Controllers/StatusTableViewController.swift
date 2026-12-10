@@ -57,6 +57,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
         tableView.register(BolusRecoveryBannerCell.self, forCellReuseIdentifier: BolusRecoveryBannerCell.className)
         tableView.register(LowWatchCell.self, forCellReuseIdentifier: LowWatchCell.className)
         tableView.register(HighWatchCell.self, forCellReuseIdentifier: HighWatchCell.className)
+        tableView.register(PodExpiryCell.self, forCellReuseIdentifier: PodExpiryCell.className)
         tableView.register(ChartDetailsHeaderCell.self, forCellReuseIdentifier: ChartDetailsHeaderCell.className)
         tableView.register(ChartDetailsNavigationCell.self, forCellReuseIdentifier: ChartDetailsNavigationCell.className)
         tableView.register(HomeHeaderTableViewCell.self, forCellReuseIdentifier: HomeHeaderTableViewCell.className)
@@ -180,6 +181,14 @@ final class StatusTableViewController: LoopChartsTableViewController {
             }
             .store(in: &cancellables)
         highWatchBanner = Self.highWatchBanner()
+        // An expired pod (Julia, 10 December 2026: a banner that gets the pod to stop beeping).
+        PodExpiryManager.shared.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                DispatchQueue.main.async { self?.refreshPodExpiryBanner() }
+            }
+            .store(in: &cancellables)
+        podExpiryBanner = PodExpiryManager.shared.banner()
         // The low watch's suggestion, in its own section above the evening watch.
         lowWatchSuggestion = LowWatchManager.shared.open
         LowWatchManager.shared.objectWillChange
@@ -1003,6 +1012,8 @@ final class StatusTableViewController: LoopChartsTableViewController {
         /// The low watch: fast carbs to enter or decline. The high watch has no card here: it
         /// is behind the watch button in the toolbar.
         case lowWatch
+        /// An expired pod that still delivers: how long it works, and a button that stops its beeping.
+        case podExpiry
         /// The high watch: an open suggestion of insulin, or the dose it gave in the last hour.
         case highWatch
         case charts
@@ -1076,6 +1087,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
     private static let statusRowEstimatedHeight: CGFloat = 54
     private static let bannerRowEstimatedHeight: CGFloat = 74
     private static let lowWatchRowEstimatedHeight: CGFloat = 190
+    private static let podExpiryRowEstimatedHeight: CGFloat = 190
 
     /// Rows whose content is text grow with the text size chosen in iOS Settings, so a
     /// larger setting makes the row taller instead of clipping what is in it. The main
@@ -1250,6 +1262,20 @@ final class StatusTableViewController: LoopChartsTableViewController {
         return card.showsOnHome(at: now) ? card : nil
     }
 
+    /// An expired pod that still delivers; nil otherwise.
+    private var podExpiryBanner: PodExpiryBanner?
+
+    private func refreshPodExpiryBanner() {
+        PodExpiryManager.shared.refresh()
+        let banner = PodExpiryManager.shared.banner()
+        guard banner != podExpiryBanner else { return }
+        podExpiryBanner = banner
+        guard isViewLoaded else { return }
+        tableView.reloadSections(IndexSet(integer: Section.podExpiry.rawValue), with: .automatic)
+        tableView.reloadSections(IndexSet(integer: Section.charts.rawValue), with: .none)
+        updateScrollEnabled()
+    }
+
     private func refreshHighWatchBanner() {
         let banner = Self.highWatchBanner()
         guard banner != highWatchBanner else { return }
@@ -1398,6 +1424,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
         // next turn, so it never reloads rows in the middle of another update.
         DispatchQueue.main.async { [weak self] in
             self?.refreshHighWatchBanner()
+            self?.refreshPodExpiryBanner()
         }
         let windowStart = now.addingTimeInterval(-.hours(24))
         let samples = cachedChartGlucoseSamples.filter { $0.startDate >= windowStart }
@@ -1495,6 +1522,8 @@ final class StatusTableViewController: LoopChartsTableViewController {
             return lowWatchSuggestion != nil ? 1 : 0
         case .highWatch:
             return highWatchBanner != nil ? 1 : 0
+        case .podExpiry:
+            return podExpiryBanner != nil ? 1 : 0
         case .alertWarning:
             return shouldShowBannerWarning ? 1 : 0
         case .hud:
@@ -1764,6 +1793,22 @@ final class StatusTableViewController: LoopChartsTableViewController {
         }
     }
 
+    /// An expired pod that still delivers, with the button that stops its beeping.
+    private class PodExpiryCell: UITableViewCell {
+        func configure(banner: PodExpiryBanner, onStop: @escaping () -> Void) {
+            selectionStyle = .none
+            backgroundColor = .clear
+            contentConfiguration = UIHostingConfiguration {
+                PodExpiryCard(banner: banner, onStop: onStop)
+                    .padding(.vertical, 12)
+                    .padding(.horizontal)
+                    .background(CardBackground())
+            }
+            .margins(.horizontal, HomeLayout.horizontalMargin)
+            .margins(.vertical, HomeLayout.verticalMargin)
+        }
+    }
+
     /// The high watch: its suggestion with Review and Decline, or the dose it just gave.
     private class HighWatchCell: UITableViewCell {
         func configure(card: EveningWatchCardContent, onReview: @escaping (EveningWatchAction) -> Void, onDecline: @escaping (EveningWatchAction) -> Void) {
@@ -1854,6 +1899,14 @@ final class StatusTableViewController: LoopChartsTableViewController {
                     onEnter: { [weak self] action in self?.enterLowWatchCarbs(action.id) },
                     onDecline: { action in LowWatchManager.shared.decline(action.id) }
                 )
+            }
+            return cell
+        case .podExpiry:
+            let cell = tableView.dequeueReusableCell(withIdentifier: PodExpiryCell.className, for: indexPath) as! PodExpiryCell
+            if let banner = podExpiryBanner {
+                cell.configure(banner: banner) {
+                    Task { await PodExpiryManager.shared.stopBeeping() }
+                }
             }
             return cell
         case .highWatch:
@@ -2118,7 +2171,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
                     cell.setSubtitleLabel(label: nil)
                 }
             }
-        case .hud, .status, .alertWarning, .bolusRecovery, .lowWatch, .highWatch:
+        case .hud, .status, .alertWarning, .bolusRecovery, .lowWatch, .highWatch, .podExpiry:
             break
         }
     }
@@ -2163,6 +2216,9 @@ final class StatusTableViewController: LoopChartsTableViewController {
                 if lowWatchSuggestion != nil {
                     remaining -= UIFontMetrics(forTextStyle: .body).scaledValue(for: Self.lowWatchRowEstimatedHeight)
                 }
+                if let banner = podExpiryBanner {
+                    remaining -= UIFontMetrics(forTextStyle: .body).scaledValue(for: banner.showsButton ? Self.podExpiryRowEstimatedHeight : Self.podExpiryRowEstimatedHeight - 46)
+                }
                 if let banner = highWatchBanner {
                     remaining -= UIFontMetrics(forTextStyle: .body).scaledValue(for: banner.isSuggestion ? Self.lowWatchRowEstimatedHeight : 46 + 18 * CGFloat(max(1, banner.tonight.count)))
                 }
@@ -2180,7 +2236,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
             case .iob, .dose, .cob:
                 return max(106, 0.21 * availableSize)
             }
-        case .hud, .status, .alertWarning, .bolusRecovery, .lowWatch, .highWatch:
+        case .hud, .status, .alertWarning, .bolusRecovery, .lowWatch, .highWatch, .podExpiry:
             return UITableView.automaticDimension
         }
     }
@@ -2190,7 +2246,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
         case .bolusRecovery:
             tableView.deselectRow(at: indexPath, animated: true)
             bolusRecoveryBannerTapped()
-        case .lowWatch, .highWatch:
+        case .lowWatch, .highWatch, .podExpiry:
             tableView.deselectRow(at: indexPath, animated: true)
         case .alertWarning:
             if alertPermissionsChecker.showWarning {

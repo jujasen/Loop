@@ -8,7 +8,9 @@
 //  - Loop pushes straight to it (APNs), with LoopFollow's own key from that address;
 //  - a tap in LoopFollow comes back as an «Alert Ack» treatment, a change to the shared rules as
 //    «Alert Settings»; Loop reads them and removes them;
-//  - Loop puts the state (rules, episodes, whom it reaches) in one «loopAlertState» document.
+//  - Loop puts the state (rules, episodes, whom it reaches) in one «loopAlertState» document;
+//  - an expired pod that still delivers is in that document too (`pod`), and «Alert Settings» with
+//    `podQuiet` asks Loop to stop its beeping.
 //
 
 import CryptoKit
@@ -113,12 +115,14 @@ enum CareAlertNightscout {
         var night: CareAlertNight?
         var choices: [CareAlertKind: CareAlertChoice] = [:]
         var mute: Mute?
+        /// Stop an expired pod's beeping (`podQuiet`): not a setting, but it comes the same way.
+        var podQuiet = false
 
-        var isEmpty: Bool { rules.isEmpty && enabled == nil && night == nil && choices.isEmpty && mute == nil }
+        var isEmpty: Bool { rules.isEmpty && enabled == nil && night == nil && choices.isEmpty && mute == nil && !podQuiet }
     }
 
     /// What this Loop takes in «Alert Settings», for LoopFollow to know which controls to show.
-    static let remoteParts = ["rules", "enabled", "loopPhone", "mute"]
+    static let remoteParts = ["rules", "enabled", "loopPhone", "mute", "pod"]
 
     enum NightscoutError: Error, Equatable {
         case noNightscout
@@ -189,10 +193,11 @@ enum CareAlertNightscout {
                 change.mute = .on(until: nil)
             }
         }
+        change.podQuiet = treatment["podQuiet"] as? Bool ?? false
         return change.isEmpty ? nil : change
     }
 
-    static func stateDocument(enabled: Bool, rules: [CareAlertKind: CareAlertRule], loopPhone: CareAlertDelivery, mute: CareAlertMute? = nil, state: CareAlertState, subscribers: [CareAlertSubscriberStatus], now: Date) throws -> [String: Any] {
+    static func stateDocument(enabled: Bool, rules: [CareAlertKind: CareAlertRule], loopPhone: CareAlertDelivery, mute: CareAlertMute? = nil, pod: [String: Any]? = nil, state: CareAlertState, subscribers: [CareAlertSubscriberStatus], now: Date) throws -> [String: Any] {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .custom { date, encoder in
             var container = encoder.singleValueContainer()
@@ -232,6 +237,8 @@ enum CareAlertNightscout {
             "rules": try json(CareAlertKind.allCases.map { (rules[$0] ?? .standard($0)).clamped() }),
             "loopPhone": try json(loopPhone),
             "loopPhoneMute": muted,
+            // An expired pod that still delivers, and its beeping: see PodExpiry.
+            "pod": pod ?? NSNull(),
             "remote": remoteParts,
             "episodes": episodes,
             "subscribers": try json(subscribers),

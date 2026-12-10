@@ -805,3 +805,41 @@ extension UITableViewCell {
         separatorInset = UIEdgeInsets(top: 0, left: 10_000, bottom: 0, right: 0)
     }
 }
+
+// MARK: - Expired pod
+
+/// An expired pod that still delivers: until when, and the button that stops its beeping.
+struct PodExpiryCard: View {
+    let banner: PodExpiryBanner
+    var onStop: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: banner.isLastHour ? "exclamationmark.triangle.fill" : "clock.badge.exclamationmark")
+                    .foregroundColor(banner.isLastHour ? .red : .orange)
+                Text(PodExpiryText.title(banner))
+                    .font(.headline)
+            }
+            Text(PodExpiryText.detail(banner))
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let beeping = PodExpiryText.beeping(banner) {
+                Text(beeping)
+                    .font(.subheadline)
+                    .foregroundColor(banner.state == .failed ? .orange : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if banner.showsButton {
+                Button(action: onStop) {
+                    Text(PodExpiryText.stop)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.orange)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
