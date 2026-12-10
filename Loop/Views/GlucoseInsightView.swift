@@ -876,6 +876,15 @@ struct InsightProfileView: View {
                 HStack {
                     TextField(String(localized: "Something it should know", comment: "Insight profile: placeholder for a new fact"), text: $newNote, axis: .vertical)
                         .focused($noteFocused)
+                    // In the row itself, where it can't be missed: the button above the keyboard
+                    // does not always come up on iOS 26.
+                    if noteFocused {
+                        Button(String(localized: "Done", comment: "Insight profile: closes the keyboard")) {
+                            noteFocused = false
+                        }
+                        .buttonStyle(.borderless)
+                        .font(.subheadline)
+                    }
                     Button {
                         // Kept at once, and the keyboard goes away, so it is plain that it was saved.
                         profile.notes.append(InsightProfile.Note(text: newNote.trimmingCharacters(in: .whitespacesAndNewlines), source: .family, date: Date()))
@@ -885,6 +894,7 @@ struct InsightProfileView: View {
                     } label: {
                         Image(systemName: "plus.circle.fill")
                     }
+                    .buttonStyle(.borderless)
                     .disabled(newNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             } header: {
