@@ -564,7 +564,12 @@ enum InsightJournal {
             let midnight = calendar.startOfDay(for: now)
             let given = input.highWatchState.actions.filter { $0.state == .given && $0.date >= midnight.addingTimeInterval(-.hours(6)) }
             var line = "HØYVAKTEN NÅ: modus \(highWatch.mode), \(highWatch.allDay ? "hele døgnet" : "bare i tidsrommet") \(InsightBoardBuilder.windowText(highWatch.start, highWatch.end)), følger din vurdering: \(highWatch.followsAI ? "ja" : "nei")."
-            if let open = highWatch.openUnits { line += " Åpent forslag: \(n(open, 2)) E." }
+            if let open = highWatch.openUnits { line += " Åpent forslag: \(n(open, 2)) E\(highWatch.openFromAI == true ? " (fra din forrige vurdering)" : " (fra høyvaktens egne grenser; din vurdering nå erstatter det)")." }
+            if highWatch.askedAIAt != nil, let latest = highWatch.latest {
+                line += " HØYVAKTEN SPØR DEG NÅ: «\(latest)». Den venter på denne vurderingen før den foreslår noe. Si tydelig i correctionUnits om det skal gis korreksjon nå og hvor mye (0 = vent), og begrunn i action."
+            } else if let latest = highWatch.latest {
+                line += " Siste avgjørelse: «\(latest)»."
+            }
             if !given.isEmpty { line += " Gitt siden i går kveld: " + given.map { "\(clock($0.date, calendar)) \(n($0.givenUnits ?? $0.units, 2)) E" }.joined(separator: ", ") + "." }
             sections.append([line])
         }

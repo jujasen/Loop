@@ -139,7 +139,7 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
     }
 
     private var ai: InsightBoard.AIAssessment? {
-        board.ai.flatMap { $0.isFresh(at: Date()) && $0.hasText ? $0 : nil }
+        board.freshAssessment(at: Date())
     }
 
     private var review: InsightBoard.Review? {
@@ -279,7 +279,7 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
                     if let steps = ai?.ahead, !steps.isEmpty {
                         InsightBoardAheadView(steps: steps)
                     }
-                    actionBox(title: ai?.action ?? now?.action ?? "", detail: ai?.actionDetail, tone: ai.map(Self.tone) ?? now?.actionTone ?? .neutral)
+                    adviceBox(now)
                     if let watch = board.highWatch, let units = watch.openUnits, let reviewWatch {
                         Button(action: reviewWatch) {
                             Label(String(format: Self.text("The high watch suggests %@ U · Review"), units.formatted(.number.precision(.fractionLength(0...2)))), systemImage: watch.openFromAI == true ? "sparkles" : "chart.line.uptrend.xyaxis")
@@ -307,6 +307,39 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
             } header: {
                 Text(Self.text("Now"))
             }
+        }
+    }
+
+    /// The one thing to do: the AI's assessment, the high watch's open suggestion, or that the
+    /// watch waits for the AI. Never two of them side by side.
+    private func adviceBox(_ now: InsightBoard.Now?) -> some View {
+        func units(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...2))) }
+        let watchLine = board.highWatch.flatMap { watch -> String? in
+            guard watch.mode != "off", let latest = watch.latest, let at = watch.latestAt, Date().timeIntervalSince(at) < 15 * 60 else { return nil }
+            return String(format: Self.text("High watch: %@"), latest)
+        }
+        switch board.nowAdvice(at: Date()) {
+        case let .correct(given, aiUnits):
+            var detail = [ai?.actionDetail ?? ""]
+            if let aiUnits, aiUnits > given {
+                detail.append(String(format: Self.text("The AI said %@ U. The high watch keeps to its own limits."), units(aiUnits)))
+            }
+            return actionBox(title: String(format: Self.text("Suggested: correct with %@ U"), units(given)), detail: detail.filter { !$0.isEmpty }.joined(separator: " "), tone: .watch)
+        case let .correctByWatch(given, followsAI):
+            let detail = followsAI
+                ? Self.text("The AI did not answer, so the high watch goes by its own limits.")
+                : Self.text("From the high watch's own limits. «Use the AI's assessment» is off.")
+            return actionBox(title: String(format: Self.text("Suggested: correct with %@ U"), units(given)), detail: detail, tone: .watch)
+        case .askingAI:
+            return actionBox(title: Self.text("Waiting for a new assessment"), detail: [Self.text("The high watch would correct and asks the AI first."), watchLine].compactMap { $0 }.joined(separator: " "), tone: .watch)
+        case let .noFreshAssessment(last):
+            return actionBox(title: String(format: Self.text("No fresh assessment (the last is from %@)"), Self.clock(last)), detail: [Self.text("The high watch asks the AI before it suggests a correction."), watchLine].compactMap { $0 }.joined(separator: " "), tone: .neutral)
+        case .assessment:
+            // The AI would correct and the watch has not suggested it: say what holds it back.
+            let held = (ai?.correctionUnits ?? 0) >= 0.1 ? watchLine : nil
+            return actionBox(title: ai?.action ?? "", detail: [ai?.actionDetail, held].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " "), tone: ai.map(Self.tone) ?? .neutral)
+        case .own:
+            return actionBox(title: now?.action ?? "", detail: nil, tone: now?.actionTone ?? .neutral)
         }
     }
 

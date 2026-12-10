@@ -444,8 +444,17 @@ extension InsightBoard {
             var tone: Tone
         }
 
-        /// Shown and followed while younger than this.
-        static let freshFor: TimeInterval = 45 * 60
+        /// Glucose when it was made. A new one is asked for when glucose has moved far from it.
+        var glucoseMmol: Double? = nil
+
+        /// Glucose this far from where it was assessed calls for a new assessment.
+        static let movedBy = 2.0
+
+        /// Shown, and followed by the high watch, while younger than this: one limit for both,
+        /// so the screen never shows an assessment the watch has stopped following. (10 December
+        /// 2026: the screen showed "don't correct now" for 45 minutes, the watch followed it for
+        /// 30 and then suggested a correction by its own rules.)
+        static let freshFor: TimeInterval = 30 * 60
 
         func isFresh(at now: Date) -> Bool {
             now.timeIntervalSince(createdAt) < Self.freshFor
@@ -470,6 +479,62 @@ extension InsightBoard {
         /// An open suggestion: its units and whether the AI asked for it.
         var openUnits: Double?
         var openFromAI: Bool?
+        /// The watch would correct and waits for the AI's assessment since this.
+        var askedAIAt: Date? = nil
+        /// What the watch found at its latest look, in words: "Meal, waits until 17:28".
+        var latest: String? = nil
+        var latestAt: Date? = nil
+
+        /// How long the watch waits for the AI before it goes by its own rules.
+        static let aiPatience: TimeInterval = 6 * 60
+
+        func isAskingAI(at now: Date) -> Bool {
+            openUnits == nil && (askedAIAt.map { now.timeIntervalSince($0) < Self.aiPatience } ?? false)
+        }
+    }
+}
+
+// MARK: - The one advice
+
+extension InsightBoard {
+    /// What the Now card says to do. One answer for the AI's assessment, the high watch and the
+    /// app's own reading of now, so they never show two things side by side. (Julia, 10 December
+    /// 2026: the card said "don't correct now" with the high watch's suggestion right under it.)
+    enum NowAdvice: Equatable {
+        /// The high watch has an open suggestion from the AI's assessment. `aiUnits` is what the
+        /// AI asked for when the watch's limits made it less.
+        case correct(units: Double, aiUnits: Double?)
+        /// An open suggestion from the watch's own limits: the AI did not answer, or the watch
+        /// is set not to follow it.
+        case correctByWatch(units: Double, followsAI: Bool)
+        /// The AI's fresh assessment, with nothing open.
+        case assessment
+        /// The watch would correct and waits for the AI.
+        case askingAI
+        /// The AI is followed, but its last assessment is too old to go by.
+        case noFreshAssessment(last: Date)
+        /// The app's own reading of now.
+        case own
+    }
+
+    /// The AI's assessment while it is young enough to show and follow.
+    func freshAssessment(at now: Date) -> AIAssessment? {
+        ai.flatMap { $0.isFresh(at: now) && $0.hasText ? $0 : nil }
+    }
+
+    func nowAdvice(at date: Date) -> NowAdvice {
+        let fresh = freshAssessment(at: date)
+        if let watch = highWatch, let units = watch.openUnits {
+            guard watch.openFromAI == true else { return .correctByWatch(units: units, followsAI: watch.followsAI) }
+            let aiUnits = fresh.flatMap { abs($0.correctionUnits - units) >= 0.05 ? $0.correctionUnits : nil }
+            return .correct(units: units, aiUnits: aiUnits)
+        }
+        if fresh != nil { return .assessment }
+        guard let watch = highWatch, watch.mode != "off", watch.followsAI else { return .own }
+        if watch.isAskingAI(at: date) { return .askingAI }
+        // A low is said at once, with or without the AI.
+        if let last = ai, last.hasText, now?.actionTone != .bad { return .noFreshAssessment(last: last.createdAt) }
+        return .own
     }
 }
 

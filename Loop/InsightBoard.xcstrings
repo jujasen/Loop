@@ -4895,6 +4895,114 @@
           }
         }
       }
+    },
+    "High watch: %@" : {
+      "comment" : "Insight board, Now card: what the high watch found at its latest look (1: its finding)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høyvakten: %@"
+          }
+        }
+      }
+    },
+    "The AI said %@ U. The high watch keeps to its own limits." : {
+      "comment" : "Insight board, Now card: the open suggestion is smaller than the AI asked for (1: units)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI-en sa %@ E. Høyvakten holder seg innenfor sine egne grenser."
+          }
+        }
+      }
+    },
+    "Suggested: correct with %@ U" : {
+      "comment" : "Insight board, Now card: the high watch's open suggestion is the advice (1: units)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forslag: korriger med %@ E"
+          }
+        }
+      }
+    },
+    "The AI did not answer, so the high watch goes by its own limits." : {
+      "comment" : "Insight board, Now card: an open suggestion made without the AI",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI-en svarte ikke, så høyvakten bruker sine egne grenser."
+          }
+        }
+      }
+    },
+    "From the high watch's own limits. «Use the AI's assessment» is off." : {
+      "comment" : "Insight board, Now card: an open suggestion while the watch is set not to follow the AI",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fra høyvaktens egne grenser. «Bruk AI-ens vurdering» er av."
+          }
+        }
+      }
+    },
+    "Waiting for a new assessment" : {
+      "comment" : "Insight board, Now card: the high watch has asked the AI",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Venter på ny AI-vurdering"
+          }
+        }
+      }
+    },
+    "The high watch would correct and asks the AI first." : {
+      "comment" : "Insight board, Now card: why it waits",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høyvakten vil korrigere og spør AI-en først."
+          }
+        }
+      }
+    },
+    "No fresh assessment (the last is from %@)" : {
+      "comment" : "Insight board, Now card: the AI's assessment is too old to go by (1: time)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingen fersk AI-vurdering (siste er fra kl. %@)"
+          }
+        }
+      }
+    },
+    "The high watch asks the AI before it suggests a correction." : {
+      "comment" : "Insight board, Now card: what happens without a fresh assessment",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Høyvakten spør AI-en før den foreslår en korreksjon."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

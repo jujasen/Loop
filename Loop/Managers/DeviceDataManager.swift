@@ -828,7 +828,9 @@ final class DeviceDataManager {
             maximumBolus: settings.maximumBolus,
             canDose: canDose,
             reducedInsulin: reducedInsulin,
-            ai: await MainActor.run { GlucoseInsightManager.shared.highWatchAdvice }
+            ai: await MainActor.run { GlucoseInsightManager.shared.highWatchAdvice },
+            aiCanAnswer: await MainActor.run { GlucoseInsightManager.shared.canAssess },
+            aiFailedAt: await MainActor.run { GlucoseInsightManager.shared.assessmentFailedAt }
         )
     }
 

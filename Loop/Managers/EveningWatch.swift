@@ -228,6 +228,12 @@ struct EveningWatchAction: Codable, Equatable, Identifiable {
     /// for a dose the watch gave itself (Julia, 6 December 2026: "tydelig om forslaget er gitt
     /// fra loop eller loopfollow").
     var givenFrom: String? = nil
+    /// The watch follows the AI, but the AI gave no assessment when asked, so this one is from
+    /// the watch's own rules.
+    var aiSilent: Bool? = nil
+    /// An open suggestion from the watch's own rules that a newer assessment from the AI took
+    /// the place of: it does not hold the AI's own back.
+    var replacedByAI: Bool? = nil
 
     /// Whether it takes one of the evening's doses: a lapsed or failed one does not.
     var counts: Bool { state != .lapsed && state != .failed }
@@ -240,6 +246,9 @@ struct EveningWatchDecision: Codable, Equatable {
         case recentAction, enoughTonight, noInsulinOnBoard, highIOB, forecastLow, reducedInsulin, cannotDose, tooSmall
         /// The AI's assessment says no correction now.
         case aiSaysWait
+        /// The watch would correct and follows the AI, whose assessment is too old: it asks for
+        /// a new one and waits for it.
+        case askingAI
         case suggested, dosed, open, lapsed, stopped
     }
 
@@ -261,6 +270,8 @@ struct EveningWatchState: Codable, Equatable {
     var decisions: [EveningWatchDecision] = []
     /// Automatic mode turned itself off after a low.
     var stop: Stop?
+    /// When the watch, wanting to correct without a fresh assessment, asked the AI for one.
+    var aiAskedAt: Date?
 
     struct Stop: Codable, Equatable {
         var date: Date
@@ -306,6 +317,10 @@ enum EveningWatch {
         var reducedInsulin: Bool
         /// The insight AI's latest assessment, when it is fresh enough to follow.
         var ai: AIAdvice? = nil
+        /// Whether the AI can be asked for an assessment at all.
+        var aiCanAnswer = false
+        /// The AI's latest try that gave no assessment.
+        var aiFailedAt: Date? = nil
     }
 
     /// What the insight's AI says about a correction now.
@@ -380,7 +395,11 @@ enum EveningWatch {
         /// Around the clock the day's log starts here, when the late limits end.
         static let dayStart = 6 * 60
         /// The AI's assessment is followed while it is younger than this.
-        static let aiFresh: TimeInterval = 30 * 60
+        static let aiFresh: TimeInterval = InsightBoard.AIAssessment.freshFor
+        /// Wanting to correct without a fresh assessment, the watch asks the AI and waits this
+        /// long for the answer before it goes by its own rules. An Opus answer takes about a
+        /// minute; this is one more reading.
+        static let aiPatience: TimeInterval = InsightBoard.HighWatch.aiPatience
         /// It never gives under this, whatever the AI says.
         static let aiFloor = 8.5
         /// A dose still marked as delivering after this is settled from the pump's record.
@@ -393,6 +412,8 @@ enum EveningWatch {
         case dose(EveningWatchAction)
         /// Automatic mode must turn off.
         case stop
+        /// The watch would correct: the AI is asked for a fresh assessment first.
+        case askAI
     }
 
     // MARK: - One look
@@ -420,10 +441,21 @@ enum EveningWatch {
             return (state, .none)
         }
 
+        let advice = freshAdvice(input, settings: settings, now: now)
+        if advice != nil { state.aiAskedAt = nil }
         if let index = state.actions.lastIndex(where: { $0.state == .open }) {
             // A suggestion only waits while the watch is suggesting.
             let suggests = settings.mode == .suggest || (settings.allDay && !isEvening(now, settings: settings, calendar: calendar))
-            if !suggests || shouldLapse(state.actions[index], input: input, settings: settings, now: now, calendar: calendar) {
+            // One voice: a suggestion from the watch's own rules gives way to an assessment the
+            // AI has made since. What the AI says then follows below.
+            // So does one from an earlier assessment when the AI now says wait.
+            let open = state.actions[index]
+            let replaced = advice.map { advice in
+                guard advice.date > open.date, !open.id.hasPrefix(advice.id) else { return false }
+                return open.basis != "ai" || advice.units < Rule.minimumUnits
+            } ?? false
+            if replaced { state.actions[index].replacedByAI = true }
+            if !suggests || replaced || shouldLapse(state.actions[index], input: input, settings: settings, now: now, calendar: calendar) {
                 state.actions[index].state = .lapsed
                 state.actions[index].closedAt = now
                 record(&state, EveningWatchDecision(date: latest.date, glucose: latest.mmol, kind: .lapsed))
@@ -437,9 +469,28 @@ enum EveningWatch {
 
         let decision = decide(state, input: input, settings: settings, now: now, calendar: calendar)
         record(&state, decision.decision)
-        guard let action = decision.action else { return (state, .none) }
+        guard let action = decision.action else {
+            // The first look that would correct without a fresh assessment asks the AI.
+            if decision.decision.kind == .askingAI, askedAI(state, now: now) == nil {
+                state.aiAskedAt = now
+                return (state, .askAI)
+            }
+            return (state, .none)
+        }
+        state.aiAskedAt = nil
         state.actions.append(action)
         return (state, action.kind == .automatic ? .dose(action) : .suggest(action))
+    }
+
+    /// The AI's assessment while the watch follows it and it is young enough.
+    static func freshAdvice(_ input: Input, settings: EveningWatchSettings, now: Date) -> AIAdvice? {
+        settings.followsAI ? input.ai.flatMap { now.timeIntervalSince($0.date) <= Rule.aiFresh ? $0 : nil } : nil
+    }
+
+    /// When the watch asked the AI about what it sees now; an ask as old as an assessment may
+    /// get is about something else.
+    static func askedAI(_ state: EveningWatchState, now: Date) -> Date? {
+        state.aiAskedAt.flatMap { now.timeIntervalSince($0) < Rule.aiFresh ? $0 : nil }
     }
 
     /// Whether this reading calls for a suggestion or a dose, and if not, why not.
@@ -464,7 +515,7 @@ enum EveningWatch {
         let high = glucose >= highLimit && change15 >= Rule.highFalling15 && isHigh(input.glucose, latest: latest, limit: highLimit)
         // Following the AI: its fresh assessment decides whether a correction is due, in place of
         // the limits. One assessment gives at most one action.
-        let advice = settings.followsAI ? input.ai.flatMap { now.timeIntervalSince($0.date) <= Rule.aiFresh ? $0 : nil } : nil
+        let advice = freshAdvice(input, settings: settings, now: now)
         if let advice {
             if advice.units < Rule.minimumUnits { return no(.aiSaysWait) }
             if state.actions.contains(where: { $0.basis == "ai" && $0.aiReason != nil && $0.id.hasPrefix(advice.id) }) { return no(.aiSaysWait) }
@@ -497,7 +548,7 @@ enum EveningWatch {
             return no(.recentBolus, until: bolus.date.addingTimeInterval(bolusGap))
         }
         let gap = TimeInterval(settings.minutesBetween * 60)
-        if let last = state.actions.last, now.timeIntervalSince(last.date) < gap {
+        if let last = state.actions.last(where: { $0.replacedByAI != true }), now.timeIntervalSince(last.date) < gap {
             return no(.recentAction, until: last.date.addingTimeInterval(gap))
         }
         let tonight = state.actions.filter { $0.counts && $0.date >= capStart(before: now, settings: settings, calendar: calendar) }
@@ -518,6 +569,18 @@ enum EveningWatch {
         if let maximumBolus = input.maximumBolus, maximumBolus > 0 { units = min(units, maximumBolus) }
         units = ((units * 20) + 1e-9).rounded(.down) / 20
         guard units >= Rule.minimumUnits else { return no(.tooSmall, value: units) }
+
+        // The watch follows the AI and would correct, but has no fresh assessment to go by: it
+        // asks for one and waits, so the insight and the watch say the same. Only when the AI
+        // gives no answer does it go by its own rules, and says so.
+        var aiSilent = false
+        if settings.followsAI, advice == nil, input.aiCanAnswer {
+            let askedAt = askedAI(state, now: now)
+            let failed = askedAt.map { asked in input.aiFailedAt.map { $0 >= asked } ?? false } ?? false
+            let waitsUntil = (askedAt ?? now).addingTimeInterval(Rule.aiPatience)
+            if !failed, now < waitsUntil { return no(.askingAI, until: waitsUntil, value: units) }
+            aiSilent = true
+        }
 
         var action = EveningWatchAction(
             kind: automatic ? .automatic : .suggestion,
@@ -542,6 +605,7 @@ enum EveningWatch {
             action.aiReason = advice.reason
             action.trigger = high ? .high : .rising
         }
+        if aiSilent { action.aiSilent = true }
         if automatic { action.givenFrom = "watch" }
         return (EveningWatchDecision(date: latest.date, glucose: glucose, kind: automatic ? .dosed : .suggested, value: units), action)
     }

@@ -316,8 +316,9 @@ final class InsightBoardTests: XCTestCase {
         // The changes come from the daily review, not from every look at now.
         XCTAssertTrue(assessment.proposals.isEmpty)
         XCTAssertEqual(assessment.meals.count, 1)
-        XCTAssertTrue(assessment.isFresh(at: date(18, 16, 30)))
-        XCTAssertFalse(assessment.isFresh(at: date(18, 17)))
+        // Shown as long as the high watch follows it: half an hour.
+        XCTAssertTrue(assessment.isFresh(at: date(18, 16, 25)))
+        XCTAssertFalse(assessment.isFresh(at: date(18, 16, 31)))
         // One stored before the new fields still reads.
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: InsightBoard.encoder().encode(assessment)) as? [String: Any])
         json["special"] = nil
@@ -666,5 +667,63 @@ final class InsightBoardTests: XCTestCase {
         XCTAssertEqual(board.meals.count, 7)
         XCTAssertEqual(board.dayRange?.count, 14)
     }
-}
 
+    // MARK: - One advice on the Now card (10 December 2026)
+
+    private func assessment(at created: Date, units: Double = 0, action: String = "Ikke korriger nå") -> InsightBoard.AIAssessment {
+        InsightBoard.AIAssessment(id: "ai1", createdAt: created, model: "claude-opus-5-5", status: .watch, headline: "Brå stigning", trend: "", outlookMmol: 7.8, action: action, actionDetail: "", correctionUnits: units, why: [], proposals: [], meals: [], day: nil)
+    }
+
+    private func watch(open: Double? = nil, fromAI: Bool? = nil, followsAI: Bool = true, mode: String = "suggest", askedAt: Date? = nil) -> InsightBoard.HighWatch {
+        InsightBoard.HighWatch(mode: mode, allDay: true, followsAI: followsAI, start: 1200, end: 120, openUnits: open, openFromAI: fromAI, askedAIAt: askedAt)
+    }
+
+    /// What Julia saw: "don't correct now" from an assessment 43 minutes old, and under it the
+    /// high watch's own suggestion of 0.3 U.
+    func testTheNowCardNeverShowsAnOldAssessmentNextToTheWatchsSuggestion() {
+        let now = date(18, 17, 24)
+        var board = InsightBoardBuilder.build(input(weakEvenings(days: 10...17), now: now, therapy: therapy(isf: 14))).board
+        board.ai = assessment(at: now.addingTimeInterval(-43 * 60))
+        board.highWatch = watch(open: 0.3, fromAI: false)
+        XCTAssertNil(board.freshAssessment(at: now))
+        XCTAssertEqual(board.nowAdvice(at: now), .correctByWatch(units: 0.3, followsAI: true))
+
+        // The watch's open suggestion is the advice also while an assessment is fresh.
+        board.ai = assessment(at: now.addingTimeInterval(-5 * 60))
+        XCTAssertEqual(board.nowAdvice(at: now), .correctByWatch(units: 0.3, followsAI: true))
+        board.ai = assessment(at: now.addingTimeInterval(-5 * 60), units: 0.5, action: "Gi 0,5 E")
+        board.highWatch = watch(open: 0.3, fromAI: true)
+        XCTAssertEqual(board.nowAdvice(at: now), .correct(units: 0.3, aiUnits: 0.5))
+        board.ai = assessment(at: now.addingTimeInterval(-5 * 60), units: 0.3, action: "Gi 0,3 E")
+        XCTAssertEqual(board.nowAdvice(at: now), .correct(units: 0.3, aiUnits: nil))
+    }
+
+    func testWithoutAFreshAssessmentTheCardSaysSoInsteadOfGivingItsOwnDose() {
+        let now = date(18, 17, 24)
+        var board = InsightBoardBuilder.build(input(weakEvenings(days: 10...17), now: now, therapy: therapy(isf: 14))).board
+        board.ai = assessment(at: now.addingTimeInterval(-10 * 60))
+        board.highWatch = watch()
+        XCTAssertEqual(board.nowAdvice(at: now), .assessment)
+
+        // Too old to go by: the card does not fall back to a dose of its own.
+        let made = now.addingTimeInterval(-31 * 60)
+        board.ai = assessment(at: made)
+        if board.now?.actionTone != .bad {
+            XCTAssertEqual(board.nowAdvice(at: now), .noFreshAssessment(last: made))
+        }
+        // The watch has asked the AI and waits.
+        board.highWatch = watch(askedAt: now.addingTimeInterval(-60))
+        XCTAssertEqual(board.nowAdvice(at: now), .askingAI)
+        board.highWatch = watch(askedAt: now.addingTimeInterval(-7 * 60))
+        XCTAssertNotEqual(board.nowAdvice(at: now), .askingAI)
+
+        // With the watch off, not following the AI, or no AI at all: the app's own reading.
+        board.highWatch = watch(followsAI: false)
+        XCTAssertEqual(board.nowAdvice(at: now), .own)
+        board.highWatch = watch(mode: "off")
+        XCTAssertEqual(board.nowAdvice(at: now), .own)
+        board.highWatch = watch()
+        board.ai = nil
+        XCTAssertEqual(board.nowAdvice(at: now), .own)
+    }
+}

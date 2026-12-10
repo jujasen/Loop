@@ -636,6 +636,125 @@ final class EveningWatchTests: XCTestCase {
         XCTAssertNotNil(decideWithAI(flatHigh, at: at(20, 45), units: 0.4, carbs: meal).action)
     }
 
+
+    // MARK: - One voice with the AI (10 December 2026)
+
+    /// One look at `time`, where the AI can be asked.
+    private func look(_ values: [Double], at time: Date, state: EveningWatchState = EveningWatchState(), advice: EveningWatch.AIAdvice? = nil, failedAt: Date? = nil, canAnswer: Bool = true, settings: EveningWatchSettings? = nil) -> (state: EveningWatchState, effect: EveningWatch.Effect) {
+        var input = input(readings(values, until: time))
+        input.ai = advice
+        input.aiCanAnswer = canAnswer
+        input.aiFailedAt = failedAt
+        return EveningWatch.tick(state, input: input, settings: settings ?? self.settings(.suggest), now: time, calendar: calendar)
+    }
+
+    private func suggestion(_ effect: EveningWatch.Effect) -> EveningWatchAction? {
+        if case let .suggest(action) = effect { return action }
+        return nil
+    }
+
+    /// The insight said "don't correct now" while the watch, whose assessment had grown too old,
+    /// suggested a correction by its own rules. It asks the AI first now.
+    func testWithoutAFreshAssessmentItAsksTheAIBeforeItSuggests() throws {
+        let first = look(high, at: at(20, 30))
+        XCTAssertEqual(first.effect, .askAI)
+        XCTAssertEqual(first.state.aiAskedAt, at(20, 30))
+        XCTAssertEqual(first.state.decisions.last?.kind, .askingAI)
+        XCTAssertNil(first.state.open)
+
+        // Still waiting at the next reading: it asks once, not every time.
+        let second = look(high, at: at(20, 35), state: first.state)
+        XCTAssertEqual(second.effect, .none)
+        XCTAssertNil(second.state.open)
+
+        // No answer within its patience: its own rules, and it says the AI was silent.
+        let third = look(high, at: at(20, 40), state: second.state)
+        let action = try XCTUnwrap(suggestion(third.effect))
+        XCTAssertEqual(action.aiSilent, true)
+        XCTAssertNil(action.basis)
+        XCTAssertNil(third.state.aiAskedAt)
+        XCTAssertEqual(EveningWatchText.basis(action), NSLocalizedString("The AI did not answer: the high watch's own limits", comment: ""))
+    }
+
+    func testAnAskThatFailsGoesStraightToItsOwnRules() throws {
+        let asked = look(high, at: at(20, 30))
+        let action = try XCTUnwrap(suggestion(look(high, at: at(20, 31), state: asked.state, failedAt: at(20, 30).addingTimeInterval(40)).effect))
+        XCTAssertEqual(action.aiSilent, true)
+        // A failure from before it asked is not an answer to this ask.
+        XCTAssertEqual(look(high, at: at(20, 31), state: asked.state, failedAt: at(20, 10)).effect, .none)
+    }
+
+    func testTheAnswerToItsAskDecides() throws {
+        let asked = look(high, at: at(20, 30))
+        let wait = EveningWatch.AIAdvice(id: "ai2", date: at(20, 31), units: 0, reason: "Ikke korriger nå")
+        let waited = look(high, at: at(20, 32), state: asked.state, advice: wait)
+        XCTAssertEqual(waited.effect, .none)
+        XCTAssertEqual(waited.state.decisions.last?.kind, .aiSaysWait)
+        XCTAssertNil(waited.state.aiAskedAt)
+
+        let give = EveningWatch.AIAdvice(id: "ai3", date: at(20, 31), units: 0.4, reason: "Gi 0,4 E")
+        let action = try XCTUnwrap(suggestion(look(high, at: at(20, 32), state: asked.state, advice: give).effect))
+        XCTAssertEqual(action.basis, "ai")
+        XCTAssertEqual(action.units, 0.4, accuracy: 0.001)
+        XCTAssertNil(action.aiSilent)
+    }
+
+    func testWhenTheAICannotBeAskedOrIsNotFollowedItDoesNotWait() {
+        XCTAssertNotNil(suggestion(look(high, at: at(20, 30), canAnswer: false).effect))
+        var off = settings(.suggest)
+        off.followsAI = false
+        let action = suggestion(look(high, at: at(20, 30), settings: off).effect)
+        XCTAssertNotNil(action)
+        XCTAssertNil(action?.aiSilent)
+    }
+
+    func testItAsksOnlyWhenItWouldCorrect() {
+        // Under its limits, or held back by insulin on board: no ask, so no assessment is spent.
+        let calm = look([Double](repeating: 7.5, count: 24), at: at(20, 30))
+        XCTAssertEqual(calm.effect, .none)
+        XCTAssertNil(calm.state.aiAskedAt)
+    }
+
+    func testAnAssessmentMadeSinceTakesThePlaceOfItsOwnSuggestion() throws {
+        // Its own suggestion, made while the AI was silent.
+        let own = look(high, at: at(20, 30), canAnswer: false)
+        XCTAssertNotNil(own.state.open)
+
+        // The AI now says wait: the suggestion goes, and nothing new comes.
+        let wait = EveningWatch.AIAdvice(id: "ai2", date: at(20, 34), units: 0, reason: "Ikke korriger nå")
+        let waited = look(high, at: at(20, 35), state: own.state, advice: wait)
+        XCTAssertNil(waited.state.open)
+        XCTAssertEqual(waited.state.actions.first?.state, .lapsed)
+        XCTAssertEqual(waited.state.actions.first?.replacedByAI, true)
+        XCTAssertEqual(waited.state.decisions.last?.kind, .aiSaysWait)
+
+        // The AI says correct: its suggestion comes in place of the watch's, without the wait
+        // between two actions.
+        let give = EveningWatch.AIAdvice(id: "ai3", date: at(20, 34), units: 0.4, reason: "Gi 0,4 E")
+        let given = look(high, at: at(20, 35), state: own.state, advice: give)
+        let action = try XCTUnwrap(suggestion(given.effect))
+        XCTAssertEqual(action.basis, "ai")
+        XCTAssertEqual(given.state.actions.filter { $0.state == .open }.count, 1)
+    }
+
+    func testASuggestionFromAnEarlierAssessmentGoesWhenTheAINowSaysWait() throws {
+        let first = EveningWatch.AIAdvice(id: "ai1", date: at(20, 29), units: 0.4, reason: "Gi 0,4 E")
+        let opened = look(high, at: at(20, 30), advice: first)
+        XCTAssertNotNil(opened.state.open)
+        // Its own assessment, seen again, leaves it open.
+        XCTAssertNotNil(look(high, at: at(20, 35), state: opened.state, advice: first).state.open)
+        // A newer one that still says correct leaves it too.
+        let again = EveningWatch.AIAdvice(id: "ai2", date: at(20, 50), units: 0.5, reason: "Gi 0,5 E")
+        XCTAssertNotNil(look(high, at: at(20, 55), state: opened.state, advice: again).state.open)
+        // A newer one that says wait takes it away.
+        let wait = EveningWatch.AIAdvice(id: "ai3", date: at(20, 50), units: 0, reason: "Ikke korriger nå")
+        XCTAssertNil(look(high, at: at(20, 55), state: opened.state, advice: wait).state.open)
+    }
+
+    func testTheScreenAndTheWatchFollowAnAssessmentEquallyLong() {
+        XCTAssertEqual(EveningWatch.Rule.aiFresh, InsightBoard.AIAssessment.freshFor)
+        XCTAssertEqual(EveningWatch.Rule.aiPatience, InsightBoard.HighWatch.aiPatience)
+    }
 }
 
 private enum Oct30 {

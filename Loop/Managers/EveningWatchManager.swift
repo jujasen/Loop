@@ -159,11 +159,21 @@ final class EveningWatchManager: ObservableObject {
 
         guard let input = await environment.input(now) else { return }
         let before = state
-        let (state, effect) = EveningWatch.tick(before, input: input, settings: settings, now: now)
+        var (state, effect) = EveningWatch.tick(before, input: input, settings: settings, now: now)
+        if case .askAI = effect {
+            // It would correct, and asks the AI first (which reads that the watch is asking).
+            // With no answer coming it goes on by its own rules at once.
+            save(state)
+            if GlucoseInsightManager.shared.assessForHighWatch(now: now) {
+                log.default("High watch asks the AI before it corrects")
+            } else if let again = await environment.input(now) {
+                (state, effect) = EveningWatch.tick(state, input: again, settings: settings, now: now)
+            }
+        }
         save(state)
 
         switch effect {
-        case .none:
+        case .none, .askAI:
             break
         case .suggest(let action):
             notifySuggestion(action)
@@ -419,6 +429,7 @@ enum EveningWatchTreatment {
             "enteredBy": "Loop",
             "notes": EveningWatchText.suggestionTitle(action) + " " + EveningWatchText.reason(action),
             "basis": action.basis ?? "rules",
+            "aiSilent": action.aiSilent ?? false,
         ]
     }
 
@@ -467,6 +478,7 @@ enum EveningWatchTreatment {
             if let given = action.givenUnits { item["givenUnits"] = given }
             if let from = action.givenFrom { item["givenFrom"] = from }
             if let basis = action.basis { item["basis"] = basis }
+            if action.aiSilent == true { item["aiSilent"] = true }
             if let reason = action.aiReason { item["aiReason"] = reason }
             if let iob = action.iob { item["iob"] = iob }
             if let change30 = action.change30 { item["change30"] = change30 }
@@ -637,6 +649,8 @@ enum EveningWatchText {
             return NSLocalizedString("Dose under 0.1 U", comment: "Evening watch log")
         case .aiSaysWait:
             return NSLocalizedString("The AI says wait", comment: "High watch log: the insight's AI says no correction now")
+        case .askingAI:
+            return String(format: NSLocalizedString("Would give %@ U, asks the AI first", comment: "High watch log: it would correct and waits for a fresh assessment from the insight's AI (1: units)"), units(decision.value ?? 0))
         case .suggested:
             return String(format: NSLocalizedString("Suggested %@ U", comment: "Evening watch log (1: units)"), units(decision.value ?? 0))
         case .dosed:
@@ -713,7 +727,10 @@ extension EveningWatchText {
     }
 
     static func basis(_ action: EveningWatchAction) -> String {
-        action.basis == "ai"
+        if action.aiSilent == true {
+            return NSLocalizedString("The AI did not answer: the high watch's own limits", comment: "High watch: it follows the AI, but got no assessment and went by its own rules")
+        }
+        return action.basis == "ai"
             ? NSLocalizedString("Suggested by the AI", comment: "High watch: the suggestion came from the insight's AI")
             : NSLocalizedString("Suggested by the high watch", comment: "High watch: the suggestion came from its own rules")
     }

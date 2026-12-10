@@ -527,7 +527,10 @@ final class GlucoseInsightManager: ObservableObject {
             start: watch.settings.start,
             end: watch.settings.end,
             openUnits: open?.units,
-            openFromAI: open.map { $0.basis == "ai" }
+            openFromAI: open.map { $0.basis == "ai" },
+            askedAIAt: open == nil ? EveningWatch.askedAI(watch.state, now: Date()) : nil,
+            latest: watch.state.decisions.last.map(EveningWatchText.decision),
+            latestAt: watch.state.decisions.last?.date
         )
     }
 
@@ -561,6 +564,19 @@ final class GlucoseInsightManager: ObservableObject {
     /// When the AI was asked for the assessment it is working on, for both apps to show.
     @Published private(set) var assessingSince: Date?
     private var lastAssessmentAttempt: Date?
+    /// The latest try that gave no assessment: the high watch then stops waiting for one.
+    private(set) var assessmentFailedAt: Date?
+
+    /// Whether an assessment can be asked for at all.
+    var canAssess: Bool { AIChat.shared != nil }
+
+    /// The high watch would correct and has no fresh assessment: it asks for one now. False
+    /// when none is on its way, so the watch does not wait for an answer that is not coming.
+    func assessForHighWatch(now: Date = Date()) -> Bool {
+        if !assessing { assessIfDue(forWatch: true, now: now) }
+        if !assessing { assessmentFailedAt = now }
+        return assessing
+    }
 
     /// What the high watch goes by: the fresh assessment's correction.
     var highWatchAdvice: EveningWatch.AIAdvice? {
@@ -572,17 +588,21 @@ final class GlucoseInsightManager: ObservableObject {
     /// Asks for a fresh assessment when something has happened or it is getting old: every half
     /// hour by day, every 90 minutes at night, and at once (after ten minutes) for new food or a
     /// dose, a low on its way, or a pull to refresh. At most 48 a day.
-    func assessIfDue(manual: Bool = false, now: Date = Date()) {
+    func assessIfDue(manual: Bool = false, forWatch: Bool = false, now: Date = Date()) {
         guard let chat = AIChat.shared, !assessing, let board = board(status.board), board.now != nil else { return }
         let last = latestAssessment
         let age = now.timeIntervalSince(last?.createdAt ?? .distantPast)
         let sinceAttempt = now.timeIntervalSince(lastAssessmentAttempt ?? .distantPast)
-        guard sinceAttempt >= (manual ? .minutes(3) : .minutes(8)) else { return }
+        guard sinceAttempt >= (manual || forWatch ? .minutes(3) : .minutes(8)) else { return }
         let hour = Calendar.current.component(.hour, from: now)
         let night = hour < 6 || hour >= 22
         var due = age >= (night ? .minutes(90) : .minutes(30))
-        if manual { due = true }
+        if manual || forWatch { due = true }
         if age >= .minutes(10), let lastDate = last?.createdAt {
+            // Glucose has moved far from where it was assessed: what the assessment says to do
+            // is about another situation. (10 December 2026: "don't correct now" at 12.2 was
+            // still shown at 15.8.)
+            if let then = last?.glucoseMmol, let mmol = board.now?.mmol, abs(mmol - then) >= InsightBoard.AIAssessment.movedBy { due = true }
             // Food or a dose by hand since: the markers on now are the last three hours of both.
             let newTreatment = board.now.map { now in now.markers.contains { now.date.addingTimeInterval(TimeInterval($0.minutes * 60)) > lastDate } } ?? false
             let lowSoon = (board.now?.mmol ?? 10) < 4.5
@@ -612,7 +632,8 @@ final class GlucoseInsightManager: ObservableObject {
             defer { self.assessing = false }
             do {
                 let journal = await Task.detached(priority: .utility) { InsightJournal.now(input, board: board, review: review, highWatch: board.highWatch) }.value
-                let assessment = try await InsightAIAssessor(chat: chat).assess(journal: journal, now: now)
+                var assessment = try await InsightAIAssessor(chat: chat).assess(journal: journal, now: now)
+                assessment.glucoseMmol = board.now?.mmol
                 self.assessingSince = nil
                 latestAssessment = assessment
                 log.default("Insight assessment: %{public}@, correction %{public}@ U, %d steps ahead", assessment.status.rawValue, String(assessment.correctionUnits), assessment.ahead?.count ?? 0)
@@ -622,7 +643,10 @@ final class GlucoseInsightManager: ObservableObject {
             } catch {
                 log.error("Insight assessment failed: %{public}@", String(describing: error))
                 self.assessingSince = nil
+                self.assessmentFailedAt = Date()
                 publish(self.status)
+                // A high watch waiting for this one goes on by its own rules.
+                Task { await EveningWatchManager.shared.check() }
             }
         }
     }

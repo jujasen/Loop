@@ -52092,6 +52092,30 @@
           }
         }
       }
+    },
+    "Would give %@ U, asks the AI first" : {
+      "comment" : "High watch log: it would correct and waits for a fresh assessment from the insight's AI (1: units)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vil gi %@ E, spør AI-en først"
+          }
+        }
+      }
+    },
+    "The AI did not answer: the high watch's own limits" : {
+      "comment" : "High watch: it follows the AI, but got no assessment and went by its own rules",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI-en svarte ikke: høyvaktens egne grenser"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"
