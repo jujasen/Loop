@@ -162,6 +162,126 @@ struct AIChat {
         return try Self.completion(fromClaude: data)
     }
 
+    // MARK: - Handing a question in (Message Batches)
+
+    /// A question handed in to Claude's Message Batches API, to be fetched when it is answered.
+    struct Batch: Codable, Equatable {
+        var id: String
+        var customID: String
+        var model: String
+        var tier: Tier
+    }
+
+    enum BatchOutcome: Equatable {
+        /// Not answered yet.
+        case working
+        /// The answer, in chat completions shape, as `send` returns it.
+        case done(Data)
+        case failed(String)
+    }
+
+    static let batchesURL = URL(string: "https://api.anthropic.com/v1/messages/batches")!
+
+    private func batchRequest(_ url: URL, method: String, body: Data? = nil) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.timeoutInterval = 60
+        request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
+        request.setValue(Self.anthropicVersion, forHTTPHeaderField: "anthropic-version")
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = body
+        }
+        return request
+    }
+
+    private func batchData(_ request: URLRequest) async throws -> Data {
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            throw ChatError.network(error)
+        }
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw ChatError.server(Self.serverMessage(from: data) ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode))
+        }
+        return data
+    }
+
+    /// Hands `body` (as for `send`) in and returns at once. A thorough answer takes minutes, and
+    /// iOS puts Loop to sleep in the background long before that: a request that waits for the
+    /// answer is then lost, while one handed in is answered on Anthropic's side and fetched with
+    /// `checkBatch` on a later loop. It also costs half. No refusal fallback: a batch can't have it.
+    func submitBatch(_ body: [String: Any], tier: Tier, customID: String) async throws -> Batch {
+        let model = models(for: tier).first ?? tier.modelCandidates[0]
+        var withModel = body
+        withModel["model"] = model
+        let payload = Self.batchPayload(params: Self.claudeRequest(from: withModel), customID: customID)
+        let data = try await batchData(batchRequest(Self.batchesURL, method: "POST", body: try JSONSerialization.data(withJSONObject: payload)))
+        guard let status = Self.batchStatus(from: data) else { throw ChatError.server("Unreadable answer from Claude") }
+        return Batch(id: status.id, customID: customID, model: model, tier: tier)
+    }
+
+    /// Whether the batch is answered, and the answer when it is. Counts what it cost.
+    func checkBatch(_ batch: Batch) async throws -> BatchOutcome {
+        let statusData = try await batchData(batchRequest(Self.batchesURL.appendingPathComponent(batch.id), method: "GET"))
+        guard let status = Self.batchStatus(from: statusData) else { throw ChatError.server("Unreadable answer from Claude") }
+        guard status.ended else { return .working }
+        let results = try await batchData(batchRequest(Self.batchesURL.appendingPathComponent(batch.id).appendingPathComponent("results"), method: "GET"))
+        let outcome = Self.batchOutcome(fromResults: results, customID: batch.customID)
+        if case .done(let completion) = outcome {
+            var usage = Self.usage(from: completion, tier: batch.tier)
+            usage.cost = usage.cost.map { $0 / 2 }
+            defaults.addAIUsage(usage, tier: batch.tier)
+        }
+        return outcome
+    }
+
+    /// Stops a batch nobody waits for any more. Nothing is said when it fails.
+    func cancelBatch(_ batch: Batch) async {
+        _ = try? await batchData(batchRequest(Self.batchesURL.appendingPathComponent(batch.id).appendingPathComponent("cancel"), method: "POST"))
+    }
+
+    static func batchPayload(params: [String: Any], customID: String) -> [String: Any] {
+        ["requests": [["custom_id": customID, "params": params] as [String: Any]]]
+    }
+
+    /// The batch's id and whether it has ended, from the answer to creating or asking for it.
+    static func batchStatus(from data: Data) -> (id: String, ended: Bool)? {
+        struct Status: Decodable {
+            var id: String
+            var processing_status: String?
+        }
+        guard let status = try? JSONDecoder().decode(Status.self, from: data), !status.id.isEmpty else { return nil }
+        return (status.id, status.processing_status == "ended")
+    }
+
+    /// The result for `customID` from the results file: one JSON object a line.
+    static func batchOutcome(fromResults data: Data, customID: String) -> BatchOutcome {
+        for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
+            guard let object = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
+                  object["custom_id"] as? String == customID,
+                  let result = object["result"] as? [String: Any]
+            else { continue }
+            switch result["type"] as? String {
+            case "succeeded":
+                guard let message = result["message"] as? [String: Any],
+                      let messageData = try? JSONSerialization.data(withJSONObject: message),
+                      let completion = try? completion(fromClaude: messageData)
+                else { return .failed("Unreadable answer from Claude") }
+                return .done(completion)
+            case "errored":
+                let outer = result["error"] as? [String: Any]
+                let inner = outer?["error"] as? [String: Any]
+                return .failed((inner?["message"] as? String) ?? (outer?["message"] as? String) ?? "Claude could not answer.")
+            case let other:
+                return .failed(other ?? "No answer.")
+            }
+        }
+        return .failed("No answer in the batch.")
+    }
+
     // MARK: - Claude
 
     static let anthropicVersion = "2026-10-21"

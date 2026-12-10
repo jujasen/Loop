@@ -419,7 +419,8 @@ final class InsightBoardTests: XCTestCase {
         XCTAssertEqual(lines.count, 2)
         let night = lines[1]
         XCTAssertTrue(night.hasPrefix("- natt til ons 18.11: 14,0 14,0 "), night)
-        XCTAssertTrue(night.contains("bolus 21–01: 0,40 + 1,50 E"), night)
+        // 0.4 from Loop itself; the 1.5 at 22:30 came without food, so it was a parent's own.
+        XCTAssertTrue(night.contains("bolus 21–01: Loop 0,40 + egne 1,50 + høyvakt 0,00 + måltid 0,00 E"), night)
         XCTAssertTrue(night.contains("mat: 18:40 45 g 🍝 Pasta"), night)
         XCTAssertTrue(night.contains("laveste 6,"), night)
         // Still over a unit working half an hour past midnight.
@@ -428,7 +429,7 @@ final class InsightBoardTests: XCTestCase {
         XCTAssertGreaterThan(units, InsightAnalysis.settledNightInsulinOnBoard)
 
         let review = InsightJournal.review(board, board: InsightBoardBuilder.build(board).board)
-        for part in ["INNSTILLINGER I LOOP NÅ", "BLODSUKKER 14 DAGER", "NETTENE", "DAGENE", "DET FAMILIEN HAR SAGT", "APPENS GROVE REGLER"] {
+        for part in ["INNSTILLINGER I LOOP NÅ", "BLODSUKKER 14 DAGER", "HVEM SOM GA INSULINET", "NETTENE", "DAGENE", "DET FAMILIEN HAR SAGT", "APPENS GROVE REGLER"] {
             XCTAssertTrue(review.contains(part), "the journal lacks \(part)")
         }
         // The dinner's late rise is on its line.
@@ -529,14 +530,81 @@ final class InsightBoardTests: XCTestCase {
         XCTAssertThrowsError(try InsightReviewer.parse(empty, model: "claude-opus-5-5"))
     }
 
-    func testTheSettingsAreGoneThroughOnceADayAfterTheNight() {
+    func testTheSettingsAreGoneThroughFourTimesADay() {
         XCTAssertTrue(GlucoseInsightSchedule.reviewIsDue(latest: nil, now: date(18, 3), calendar: calendar))
-        // Yesterday morning's holds through the night, and is due again from six.
-        XCTAssertFalse(GlucoseInsightSchedule.reviewIsDue(latest: date(17, 6, 20), now: date(18, 5, 50), calendar: calendar))
-        XCTAssertTrue(GlucoseInsightSchedule.reviewIsDue(latest: date(17, 6, 20), now: date(18, 6, 5), calendar: calendar))
-        XCTAssertFalse(GlucoseInsightSchedule.reviewIsDue(latest: date(18, 6, 5), now: date(18, 21), calendar: calendar))
-        // One asked for late in the evening does not stand in for the next morning's.
-        XCTAssertTrue(GlucoseInsightSchedule.reviewIsDue(latest: date(17, 22), now: date(18, 7), calendar: calendar))
+        // Last evening's holds through the night, and the morning's is due from six.
+        XCTAssertFalse(GlucoseInsightSchedule.reviewIsDue(latest: date(17, 19, 40), now: date(18, 5, 50), calendar: calendar))
+        XCTAssertTrue(GlucoseInsightSchedule.reviewIsDue(latest: date(17, 19, 40), now: date(18, 6, 5), calendar: calendar))
+        // Then before lunch, in the afternoon and in the evening.
+        XCTAssertFalse(GlucoseInsightSchedule.reviewIsDue(latest: date(18, 6, 5), now: date(18, 10, 20), calendar: calendar))
+        XCTAssertTrue(GlucoseInsightSchedule.reviewIsDue(latest: date(18, 6, 5), now: date(18, 10, 35), calendar: calendar))
+        XCTAssertTrue(GlucoseInsightSchedule.reviewIsDue(latest: date(18, 10, 40), now: date(18, 15, 1), calendar: calendar))
+        XCTAssertFalse(GlucoseInsightSchedule.reviewIsDue(latest: date(18, 15, 5), now: date(18, 19, 20), calendar: calendar))
+        XCTAssertTrue(GlucoseInsightSchedule.reviewIsDue(latest: date(18, 15, 5), now: date(18, 19, 31), calendar: calendar))
+        XCTAssertFalse(GlucoseInsightSchedule.reviewIsDue(latest: date(18, 19, 45), now: date(18, 23, 50), calendar: calendar))
+        // One asked for by hand between two times stands in until the next time has come.
+        XCTAssertFalse(GlucoseInsightSchedule.reviewIsDue(latest: date(18, 12), now: date(18, 14, 50), calendar: calendar))
+        // A missed evening is not made up for in the night: the night is not over until six.
+        XCTAssertTrue(GlucoseInsightSchedule.reviewIsDue(latest: date(17, 15, 5), now: date(18, 2), calendar: calendar))
+    }
+
+    /// Julia, 10 December 2026: the insight must tell her own corrections, those the high watch
+    /// suggested and she accepted (or it gave itself), and Loop's own apart.
+    func testTheJournalTellsWhoGaveEachDose() {
+        var history = NightscoutHistory()
+        for minutes in stride(from: 0, through: 24 * 60, by: 5) {
+            history.glucose.append(NightscoutGlucoseReading(date: date(17, 6).addingTimeInterval(TimeInterval(minutes * 60)), mgdl: 9 * 18.0182))
+        }
+        history.treatments = [
+            NightscoutTreatment(date: date(17, 8), carbs: 20, insulin: nil, foodType: "🥣 Grøt", isAutomatic: false),
+            NightscoutTreatment(date: date(17, 8, 2), carbs: nil, insulin: 1.0, foodType: nil, isAutomatic: false),
+            NightscoutTreatment(date: date(17, 10), carbs: nil, insulin: 0.5, foodType: nil, isAutomatic: false),
+            NightscoutTreatment(date: date(17, 10, 30), carbs: nil, insulin: 0.05, foodType: nil, isAutomatic: true),
+            // The pump started the watch's dose a minute after it was accepted.
+            NightscoutTreatment(date: date(17, 13, 1), carbs: nil, insulin: 0.3, foodType: nil, isAutomatic: false),
+            // The same size an hour later, with nothing from the watch: a parent's own.
+            NightscoutTreatment(date: date(17, 14, 1), carbs: nil, insulin: 0.3, foodType: nil, isAutomatic: false),
+        ]
+        var board = input(history, now: date(17, 16), therapy: therapy(isf: 14))
+        var accepted = EveningWatchAction(kind: .suggestion, trigger: .high, date: date(17, 12, 50), glucose: 12, units: 0.35, scale: 1, state: .given)
+        accepted.givenUnits = 0.3
+        accepted.closedAt = date(17, 13)
+        accepted.givenFrom = "loopFollow"
+        let declined = EveningWatchAction(kind: .suggestion, trigger: .high, date: date(17, 14), glucose: 12, units: 0.3, scale: 1, state: .declined)
+        board.highWatchState.actions = [accepted, declined]
+
+        let book = InsightJournal.Book(board)
+        XCTAssertEqual(book.givers, [.meal, .parent, .loop, .watch, .parent])
+        XCTAssertEqual(book.units(.parent, date(17, 6), date(17, 16)), 0.8, accuracy: 0.001)
+        XCTAssertEqual(book.units(.watch, date(17, 6), date(17, 16)), 0.3, accuracy: 0.001)
+
+        let days = InsightJournal.days(book, count: 1).joined(separator: "\n")
+        XCTAssertTrue(days.contains("korreksjoner uten mat: egne 10:00 0,50 E, 14:01 0,30 E · høyvakt 13:01 0,30 E · Loop selv i alt 0,05 E"), days)
+        let now = InsightJournal.now(board, board: InsightBoardBuilder.build(board).board, review: nil, highWatch: nil)
+        XCTAssertTrue(now.contains("- Egne korreksjoner (forelder, uten mat, i Loop eller LoopFollow): 10:00 0,50 E, 14:01 0,30 E"), now)
+        XCTAssertTrue(now.contains("- Høyvaktens korreksjoner (foreslått og godtatt, eller gitt av høyvakten selv): 13:01 0,30 E"), now)
+        XCTAssertTrue(now.contains("- Måltidsbolus (forelder, med mat): ingen"), now)
+        XCTAssertTrue(now.contains("- Loop selv (automatiske boluser) i alt: 0,05 E"), now)
+    }
+
+    func testTheReviewBeforeIsInTheJournalSoWhatHoldsStays() {
+        let board = input(weakEvenings(days: 10...17), now: date(18, 12), therapy: therapy(isf: 14))
+        let previous = InsightBoard.Review(id: "review1", createdAt: date(18, 6, 4), model: "claude-opus-5-5", summary: "Høy før midnatt etter middag.", findings: [], rejected: [])
+        let built = InsightBoardBuilder.build(board).board
+        XCTAssertFalse(InsightJournal.review(board, board: built).contains("FORRIGE GJENNOMGANG"))
+        let journal = InsightJournal.review(board, board: built, previous: previous)
+        XCTAssertTrue(journal.contains("FORRIGE GJENNOMGANG (ons 18.11 06:04)"), journal)
+        XCTAssertTrue(journal.contains("Høy før midnatt etter middag."), journal)
+    }
+
+    func testTheReviewStatusTravelsWithTheBoardAndAnOlderBoardStillReads() throws {
+        var board = InsightBoardBuilder.build(input(weakEvenings(days: 10...17), now: date(18, 12), therapy: therapy(isf: 14))).board
+        board.reviewStatus = InsightBoard.ReviewStatus(state: InsightBoard.ReviewStatus.failed, date: date(18, 11), detail: "Nettverket ble borte")
+        let data = try InsightBoard.encoder().encode(board)
+        XCTAssertEqual(try InsightBoard.decoder().decode(InsightBoard.self, from: data).reviewStatus, board.reviewStatus)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object["reviewStatus"] = nil
+        XCTAssertNil(try InsightBoard.decoder().decode(InsightBoard.self, from: JSONSerialization.data(withJSONObject: object)).reviewStatus)
     }
 
     /// 9 December 2026: an answer came back with every text empty and 0 units. The screen fell

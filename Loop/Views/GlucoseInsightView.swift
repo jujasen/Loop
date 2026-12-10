@@ -52,6 +52,11 @@ struct GlucoseInsightView: View {
                         proposalProgress: { manager.chatProgress[$0.id] ?? .idle },
                         changeWatch: { manager.changeWatch($0) },
                         reviewWatch: EveningWatchManager.shared.state.open.map { open in { EveningWatchManager.requestReview(open.id) } },
+                        watchMore: AnyView(NavigationLink {
+                            EveningWatchSettingsList()
+                        } label: {
+                            Text("All the High Watch's Settings", comment: "Insight: opens the high watch's settings screen")
+                        }),
                         reviewAgain: manager.chatAvailable ? { manager.reviewIfDue(manual: true) } : nil,
                         live: live,
                         fetching: manager.isUpdating,
@@ -801,6 +806,7 @@ struct InsightProfileView: View {
     @State private var profile = InsightProfile()
     @State private var loaded = false
     @State private var newNote = ""
+    @FocusState private var noteFocused: Bool
 
     private static let weekdays: [(day: Int, name: String)] = {
         let symbols = Calendar.current.shortWeekdaySymbols
@@ -863,12 +869,19 @@ struct InsightProfileView: View {
                         Image(systemName: note.source == .learned ? "sparkles" : "person.fill").foregroundColor(note.source == .learned ? .purple : .secondary)
                     }
                 }
-                .onDelete { profile.notes.remove(atOffsets: $0) }
+                .onDelete {
+                    profile.notes.remove(atOffsets: $0)
+                    manager.updateProfile(profile)
+                }
                 HStack {
                     TextField(String(localized: "Something it should know", comment: "Insight profile: placeholder for a new fact"), text: $newNote, axis: .vertical)
+                        .focused($noteFocused)
                     Button {
+                        // Kept at once, and the keyboard goes away, so it is plain that it was saved.
                         profile.notes.append(InsightProfile.Note(text: newNote.trimmingCharacters(in: .whitespacesAndNewlines), source: .family, date: Date()))
                         newNote = ""
+                        noteFocused = false
+                        manager.updateProfile(profile)
                     } label: {
                         Image(systemName: "plus.circle.fill")
                     }
@@ -882,6 +895,16 @@ struct InsightProfileView: View {
             }
         }
         .insetGroupedListStyle()
+        .scrollDismissesKeyboard(.interactively)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button(String(localized: "Done", comment: "Insight profile: closes the keyboard")) {
+                    noteFocused = false
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                }
+            }
+        }
         .navigationTitle(part == .kindergarten
                          ? Text("Kindergarten Days", comment: "Insight profile: title when only kindergarten days and meals are shown")
                          : Text("About Him", comment: "Insight: header of what the family has told the insight"))

@@ -362,6 +362,69 @@ final class CareAlertTests: XCTestCase {
         XCTAssertEqual(change?.rules.first?.delay, 45)
     }
 
+    /// What LoopFollow can change besides the rules: the switch for everyone, how the Loop phone
+    /// itself wants each kind, and the Loop phone's mute.
+    func testSettingsForTheLoopPhoneFromLoopFollow() throws {
+        let now = minutes(0)
+        let change = try XCTUnwrap(CareAlertNightscout.settings(from: [
+            "_id": "t3", "eventType": "Alert Settings", "created_at": CareAlertNightscout.dateString(now), "by": "Julia",
+            "enabled": true,
+            "loopPhone": ["night": ["start": 1260, "end": 390], "delivery": ["high": ["day": "off", "night": "off"], "low": ["day": "sound", "night": "silent"], "mystery": ["day": "sound", "night": "sound"]]],
+            "loopPhoneMute": ["on": true, "until": CareAlertNightscout.dateString(minutes(180))],
+        ], now: now))
+        XCTAssertTrue(change.rules.isEmpty)
+        XCTAssertEqual(change.enabled, true)
+        XCTAssertEqual(change.night, CareAlertNight(start: 1260, end: 390))
+        XCTAssertEqual(change.choices, [.high: CareAlertChoice(.off), .low: CareAlertChoice(day: .sound, night: .silent)])
+        XCTAssertEqual(change.mute, .on(until: CareAlertNightscout.date(CareAlertNightscout.dateString(minutes(180)))))
+
+        func mute(_ value: [String: Any]) -> CareAlertNightscout.SettingsChange.Mute? {
+            CareAlertNightscout.settings(from: ["_id": "t4", "created_at": CareAlertNightscout.dateString(now), "loopPhoneMute": value], now: now)?.mute
+        }
+        XCTAssertEqual(mute(["on": true]), .on(until: nil))
+        XCTAssertEqual(mute(["on": false]), .off)
+        // An end that has passed or can't be read mutes nothing, never for ever.
+        XCTAssertNil(mute(["on": true, "until": CareAlertNightscout.dateString(minutes(-5))]))
+        XCTAssertNil(mute(["on": true, "until": "kl. fem"]))
+        // Nothing to change, or rules that are no list: no change, and no crash.
+        XCTAssertNil(CareAlertNightscout.settings(from: ["_id": "t5", "eventType": "Alert Settings", "by": "Julia"], now: now))
+        XCTAssertNil(CareAlertNightscout.settings(from: ["_id": "t6", "rules": "alle"], now: now))
+        XCTAssertNil(CareAlertNightscout.settings(from: ["_id": "t7", "loopPhone": ["night": ["start": 2000, "end": 30]]], now: now))
+    }
+
+    func testAMutedLoopPhoneGetsNothingButALowNobodyElseHears() {
+        let now = minutes(0)
+        let muted = CareAlertMute(since: minutes(-10), until: minutes(60), by: "Julia")
+        func level(_ kind: CareAlertKind, _ chosen: CareAlertLevel, mute: CareAlertMute?, followers: [CareAlertLevel], at date: Date? = nil) -> CareAlertLevel {
+            CareAlertMute.loopPhoneLevel(kind, chosen: chosen, mute: mute, followers: followers, at: date ?? now)
+        }
+        XCTAssertEqual(level(.high, .sound, mute: nil, followers: [.sound]), .sound)
+        XCTAssertEqual(level(.high, .sound, mute: muted, followers: [.sound]), .off)
+        XCTAssertEqual(level(.low, .critical, mute: muted, followers: [.critical]), .off)
+        // A high may be missed by everyone; a low may not.
+        XCTAssertEqual(level(.high, .sound, mute: muted, followers: []), .off)
+        XCTAssertEqual(level(.low, .critical, mute: muted, followers: []), .critical)
+        XCTAssertEqual(level(.urgentLow, .critical, mute: muted, followers: [.silent, .off]), .critical)
+        // Over when its time has come; without an end it lasts until turned on.
+        XCTAssertEqual(level(.high, .sound, mute: muted, followers: [.sound], at: minutes(61)), .sound)
+        XCTAssertTrue(CareAlertMute(since: now, until: nil, by: nil).isActive(at: minutes(60 * 24 * 30)))
+    }
+
+    func testStateDocumentSaysWhatCanBeChangedFromLoopFollowAndTheMute() throws {
+        let muted = CareAlertMute(since: minutes(0), until: minutes(60), by: "Julia")
+        var document = try CareAlertNightscout.stateDocument(enabled: true, rules: rules, loopPhone: .loopPhoneStandard, mute: muted, state: CareAlertState(), subscribers: [], now: minutes(2))
+        XCTAssertEqual(document["remote"] as? [String], ["rules", "enabled", "loopPhone", "mute"])
+        let mute = try XCTUnwrap(document["loopPhoneMute"] as? [String: Any])
+        XCTAssertEqual(mute["until"] as? String, CareAlertNightscout.dateString(minutes(60)))
+        XCTAssertEqual(mute["by"] as? String, "Julia")
+        XCTAssertNoThrow(try JSONSerialization.data(withJSONObject: document))
+        // Not muted, or the mute is over: null.
+        document = try CareAlertNightscout.stateDocument(enabled: true, rules: rules, loopPhone: .loopPhoneStandard, mute: muted, state: CareAlertState(), subscribers: [], now: minutes(61))
+        XCTAssertTrue(document["loopPhoneMute"] is NSNull)
+        document = try CareAlertNightscout.stateDocument(enabled: true, rules: rules, loopPhone: .loopPhoneStandard, state: CareAlertState(), subscribers: [], now: minutes(2))
+        XCTAssertTrue(document["loopPhoneMute"] is NSNull)
+    }
+
     func testStateDocument() throws {
         var state = CareAlertState()
         (state, _) = CareAlerts.tick(state, input: input(at: minutes(0), mgdl: 65), rules: rules, now: minutes(0))

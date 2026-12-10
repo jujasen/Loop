@@ -29,6 +29,28 @@ struct CareAlertSettingsList: View {
                 Text("Loop decides for everyone: this phone and every LoopFollow that has turned on «Alerts from Loop». An alert repeats until someone taps it and comes into the app, then stays quiet for a while unless it gets worse.", comment: "Care alerts: footer under the switch")
             }
 
+            if manager.isEnabled {
+                Section {
+                    if let mute = manager.mute, mute.isActive(at: Date()) {
+                        Label(muteText(mute), systemImage: "bell.slash.fill")
+                            .foregroundColor(.orange)
+                        Button(String(localized: "Turn On Again", comment: "Care alerts: end the mute of this phone")) {
+                            manager.endMute()
+                        }
+                    } else {
+                        Menu {
+                            Button(String(localized: "For 1 Hour", comment: "Care alerts: mute this phone for an hour")) { manager.setMute(until: Date().addingTimeInterval(.hours(1)), by: manager.loopPhone.person) }
+                            Button(String(localized: "For 3 Hours", comment: "Care alerts: mute this phone for three hours")) { manager.setMute(until: Date().addingTimeInterval(.hours(3)), by: manager.loopPhone.person) }
+                            Button(String(localized: "Until Turned On Again", comment: "Care alerts: mute this phone until someone turns it on")) { manager.setMute(until: nil, by: manager.loopPhone.person) }
+                        } label: {
+                            Label(String(localized: "Mute This Phone", comment: "Care alerts: menu that mutes this phone's alerts"), systemImage: "bell.slash")
+                        }
+                    }
+                } footer: {
+                    Text("Muted, this phone shows no alerts; every LoopFollow still gets them. It can also be muted and turned on from LoopFollow. A low still comes here when no LoopFollow can be reached with a sound.", comment: "Care alerts: footer under the mute of this phone")
+                }
+            }
+
             if !open.isEmpty {
                 Section {
                     ForEach(open) { episode in
@@ -139,6 +161,16 @@ struct CareAlertSettingsList: View {
 
     private var open: [CareAlertEpisode] {
         manager.state.episodes.filter(\.isOpen)
+    }
+
+    private func muteText(_ mute: CareAlertMute) -> String {
+        let who = mute.by.flatMap { $0.isEmpty ? nil : $0 }
+        guard let until = mute.until else {
+            return who.map { String(format: String(localized: "Muted on this phone by %@, until someone turns it on again.", comment: "Care alerts: this phone is muted with no end (1: who)"), $0) }
+                ?? String(localized: "Muted on this phone until someone turns it on again.", comment: "Care alerts: this phone is muted with no end")
+        }
+        return who.map { String(format: String(localized: "Muted on this phone by %1$@ until %2$@.", comment: "Care alerts: this phone is muted (1: who)(2: time)"), $0, CareAlertText.clock(until)) }
+            ?? String(format: String(localized: "Muted on this phone until %@.", comment: "Care alerts: this phone is muted (1: time)"), CareAlertText.clock(until))
     }
 
     private var usesCritical: Bool {

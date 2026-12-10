@@ -515,6 +515,38 @@ final class EveningWatchTests: XCTestCase {
         XCTAssertNil(state.stop)
     }
 
+    /// What LoopFollow sends to change the watch: only the keys that change, clamped as from the
+    /// settings screen, and what can't be read is skipped.
+    func testSettingsChangedFromLoopFollow() {
+        var settings = EveningWatchSettings()
+        settings.mode = .suggest
+        let change = settings.applying("mode:automatic, allDay:on,followsAI:off,start:1080,end:120,lateFrom:1350,risingFrom:9.5,highFrom:12,startUnits:0.35,maximumIOB:1.2,maximumPerEvening:1,dosesPerEvening:3,minutesBetween:60")
+        XCTAssertFalse(change.resetLearned)
+        XCTAssertEqual(change.settings.mode, .automatic)
+        XCTAssertTrue(change.settings.allDay)
+        XCTAssertFalse(change.settings.followsAI)
+        XCTAssertEqual(change.settings.start, 1080)
+        XCTAssertEqual(change.settings.end, 120)
+        XCTAssertEqual(change.settings.lateFrom, 1350)
+        XCTAssertEqual(change.settings.risingFrom, 9.5)
+        XCTAssertEqual(change.settings.highFrom, 12)
+        XCTAssertEqual(change.settings.startUnits, 0.35)
+        XCTAssertEqual(change.settings.maximumIOB, 1.2)
+        XCTAssertEqual(change.settings.maximumPerEvening, 1)
+        XCTAssertEqual(change.settings.dosesPerEvening, 3)
+        XCTAssertEqual(change.settings.minutesBetween, 60)
+
+        // Out of range is clamped; nonsense, an unknown key and a number that is none change nothing.
+        let wild = settings.applying("startUnits:5,maximumIOB:nan,highFrom:abc,minutesBetween:5,mode:turbo,volume:11,resetLearned:on")
+        XCTAssertTrue(wild.resetLearned)
+        XCTAssertEqual(wild.settings.startUnits, EveningWatchSettings.startUnitsRange.upperBound)
+        XCTAssertEqual(wild.settings.maximumIOB, settings.maximumIOB)
+        XCTAssertEqual(wild.settings.highFrom, settings.highFrom)
+        XCTAssertEqual(wild.settings.minutesBetween, EveningWatchSettings.minutesBetweenRange.lowerBound)
+        XCTAssertEqual(wild.settings.mode, .suggest)
+        XCTAssertEqual(settings.applying("").settings, settings.clamped)
+    }
+
     // MARK: - Helpers
 
     private func action(at date: Date, units: Double, state: EveningWatchAction.State, kind: EveningWatchAction.Kind = .automatic) -> EveningWatchAction {

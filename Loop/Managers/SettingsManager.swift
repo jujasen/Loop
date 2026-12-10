@@ -369,6 +369,7 @@ enum LoopAppSettings {
             "dosesPerEvening": settings.dosesPerEvening,
             "minutesBetween": settings.minutesBetween,
             "followsAI": settings.followsAI,
+            "remote": EveningWatchSettings.remoteVersion,
             "maximumUnits": EveningWatch.Rule.maximumUnits
         ]
         if let learned = state.learnedUnits {

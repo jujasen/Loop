@@ -24,6 +24,8 @@ final class CareAlertManager: ObservableObject {
     @Published private(set) var isEnabled: Bool
     @Published private(set) var rules: [CareAlertKind: CareAlertRule]
     @Published private(set) var loopPhone: CareAlertDelivery
+    /// This phone's own alerts are off for a while; LoopFollow still gets them.
+    @Published private(set) var mute: CareAlertMute?
     @Published private(set) var state: CareAlertState
     @Published private(set) var subscribers: [CareAlertSubscriber] = []
     @Published private(set) var statuses: [String: CareAlertSubscriberStatus]
@@ -51,6 +53,7 @@ final class CareAlertManager: ObservableObject {
         isEnabled = defaults.careAlertsEnabled
         rules = defaults.careAlertRules
         loopPhone = defaults.careAlertLoopPhone
+        mute = defaults.careAlertMute
         state = defaults.careAlertState
         statuses = defaults.careAlertStatuses
     }
@@ -70,7 +73,12 @@ final class CareAlertManager: ObservableObject {
     // MARK: - Settings
 
     func setEnabled(_ enabled: Bool) {
-        guard enabled != isEnabled else { return }
+        guard applyEnabled(enabled) else { return }
+        Task { await check(force: true) }
+    }
+
+    private func applyEnabled(_ enabled: Bool) -> Bool {
+        guard enabled != isEnabled else { return false }
         isEnabled = enabled
         defaults.careAlertsEnabled = enabled
         defaults.careAlertsHandlePumpFailure = enabled && (rules[.pumpFailure]?.isOn ?? true)
@@ -85,7 +93,36 @@ final class CareAlertManager: ObservableObject {
             removeAllLocal()
         }
         lastUploaded = nil
+        return true
+    }
+
+    /// Mutes this phone's own alerts until `until` (nil: until turned on again), or turns them on.
+    func setMute(until: Date?, by person: String? = nil, now: Date = Date()) {
+        applyMute(CareAlertMute(since: now, until: until, by: person))
         Task { await check(force: true) }
+    }
+
+    func endMute() {
+        guard mute != nil else { return }
+        applyMute(nil)
+        Task { await check(force: true) }
+    }
+
+    private func applyMute(_ mute: CareAlertMute?) {
+        self.mute = mute
+        defaults.careAlertMute = mute
+        if mute != nil { removeAllLocal() }
+    }
+
+    var isMuted: Bool { mute?.isActive(at: Date()) ?? false }
+
+    /// This phone's level for a kind now: its own choice, or nothing while it is muted (a low that
+    /// no LoopFollow gets with a sound still comes through).
+    private func levelHere(_ kind: CareAlertKind, at now: Date) -> CareAlertLevel {
+        CareAlertMute.loopPhoneLevel(
+            kind, chosen: loopPhone.level(kind, at: now), mute: mute,
+            followers: subscribers.filter { $0.address != nil }.map { $0.delivery.level(kind, at: now) }, at: now
+        )
     }
 
     func update(_ rule: CareAlertRule) {
@@ -127,15 +164,8 @@ final class CareAlertManager: ObservableObject {
 
         if force || lastInboxAt.map({ now.timeIntervalSince($0) >= Self.inboxInterval }) ?? true {
             lastInboxAt = now
-            if let change = await CareAlertNightscout.takeSettings(now: now) {
-                var rules = self.rules
-                for rule in change.rules { rules[rule.kind] = rule.clamped() }
-                if rules != self.rules {
-                    log.default("Care alert rules changed from LoopFollow by %{public}@", change.by ?? "?")
-                    self.rules = rules
-                    defaults.careAlertRules = rules
-                    defaults.careAlertsHandlePumpFailure = isEnabled && (rules[.pumpFailure]?.isOn ?? true)
-                }
+            for change in await CareAlertNightscout.takeSettings(now: now) {
+                take(change, now: now)
             }
             if isEnabled {
                 await takeAcks(now: now)
@@ -144,6 +174,10 @@ final class CareAlertManager: ObservableObject {
             // Something is waiting for a confirmation: look before deciding, so a repeat is never
             // sent for what someone has already confirmed in LoopFollow.
             await takeAcks(now: now)
+        }
+
+        if let mute, !mute.isActive(at: now) {
+            applyMute(nil)
         }
 
         if force || lastSubscribersAt.map({ now.timeIntervalSince($0) >= Self.subscribersInterval }) ?? true {
@@ -173,6 +207,35 @@ final class CareAlertManager: ObservableObject {
         }
 
         await share(now: now, force: force)
+    }
+
+    /// One change from LoopFollow: the shared rules, the switch for everyone, how this phone wants
+    /// each kind, and this phone's mute. Each part only when the message has it.
+    private func take(_ change: CareAlertNightscout.SettingsChange, now: Date) {
+        log.default("Care alert settings changed from LoopFollow by %{public}@", change.by ?? "?")
+        var rules = self.rules
+        for rule in change.rules { rules[rule.kind] = rule.clamped() }
+        if rules != self.rules {
+            self.rules = rules
+            defaults.careAlertRules = rules
+            defaults.careAlertsHandlePumpFailure = isEnabled && (rules[.pumpFailure]?.isOn ?? true)
+        }
+        if let enabled = change.enabled {
+            _ = applyEnabled(enabled)
+        }
+        var delivery = loopPhone
+        if let night = change.night { delivery.night = night }
+        for (kind, choice) in change.choices { delivery.choices[kind] = choice }
+        if delivery != loopPhone {
+            loopPhone = delivery
+            defaults.careAlertLoopPhone = delivery
+        }
+        switch change.mute {
+        case let .on(until)?: applyMute(CareAlertMute(since: now, until: until, by: change.by))
+        case .off?: applyMute(nil)
+        case nil: break
+        }
+        lastUploaded = nil
     }
 
     // MARK: - Confirming
@@ -211,7 +274,7 @@ final class CareAlertManager: ObservableObject {
             let title = CareAlertText.title(episode, reason: reason, unit: unit, arrow: arrow)
             let body = CareAlertText.body(episode, reason: reason, rule: rule, unit: unit)
             log.default("Care alert %{public}@ (%{public}@): %{public}@", episode.id, reason.rawValue, title)
-            let here = loopPhone.level(episode.kind, at: now)
+            let here = levelHere(episode.kind, at: now)
             if here != .off {
                 postLocal(episode, state: "firing", title: title, body: body, level: here)
             }
@@ -227,7 +290,7 @@ final class CareAlertManager: ObservableObject {
                 // Confirmed here: say so, in place of the alert, also as a banner while Loop is open.
                 postLocal(episode, state: "acknowledged", title: CareAlertText.confirmedHereTitle(episode, unit: unit),
                           body: CareAlertText.confirmedHereBody(episode, notified: subscribers.filter { $0.delivery.receives(episode.kind) }.map(\.delivery.person)), level: nil, visible: true)
-            } else if loopPhone.receives(episode.kind) {
+            } else if loopPhone.receives(episode.kind), !(mute?.isActive(at: now) ?? false) {
                 postLocal(episode, state: "acknowledged", title: title, body: body, level: nil)
             }
             await push(to: { $0.delivery.receives(episode.kind) && $0.delivery.person != episode.ackBy }) { _ in
@@ -242,7 +305,7 @@ final class CareAlertManager: ObservableObject {
             }
             let title = CareAlertText.endedTitle(episode)
             let body = CareAlertText.endedBody(episode, unit: unit)
-            if loopPhone.receives(episode.kind) {
+            if loopPhone.receives(episode.kind), !(mute?.isActive(at: now) ?? false) {
                 postLocal(episode, state: "ended", title: title, body: body, level: nil)
             }
             await push(to: { $0.delivery.receives(episode.kind) }) { _ in
@@ -297,7 +360,7 @@ final class CareAlertManager: ObservableObject {
 
     private func share(now: Date, force: Bool) async {
         let statusList = subscribers.compactMap { statuses[$0.id] }
-        guard let document = try? CareAlertNightscout.stateDocument(enabled: isEnabled, rules: rules, loopPhone: loopPhone, state: state, subscribers: statusList, now: now) else { return }
+        guard let document = try? CareAlertNightscout.stateDocument(enabled: isEnabled, rules: rules, loopPhone: loopPhone, mute: mute, state: state, subscribers: statusList, now: now) else { return }
         var comparable = document
         comparable["updatedAt"] = nil
         let changed = lastUploaded.map { !NSDictionary(dictionary: $0).isEqual(to: comparable) } ?? true
@@ -339,6 +402,7 @@ extension UserDefaults {
         case pumpFailure = "com.loopkit.Loop.careAlertsHandlePumpFailure"
         case rules = "com.loopkit.Loop.careAlertRules"
         case loopPhone = "com.loopkit.Loop.careAlertLoopPhone"
+        case mute = "com.loopkit.Loop.careAlertMute"
         case state = "com.loopkit.Loop.careAlertState"
         case statuses = "com.loopkit.Loop.careAlertStatuses"
     }
@@ -374,6 +438,17 @@ extension UserDefaults {
             return saved
         }
         set { set(try? JSONEncoder().encode(newValue), forKey: CareAlertKey.loopPhone.rawValue) }
+    }
+
+    var careAlertMute: CareAlertMute? {
+        get { data(forKey: CareAlertKey.mute.rawValue).flatMap { try? JSONDecoder().decode(CareAlertMute.self, from: $0) } }
+        set {
+            if let newValue {
+                set(try? JSONEncoder().encode(newValue), forKey: CareAlertKey.mute.rawValue)
+            } else {
+                removeObject(forKey: CareAlertKey.mute.rawValue)
+            }
+        }
     }
 
     var careAlertState: CareAlertState {

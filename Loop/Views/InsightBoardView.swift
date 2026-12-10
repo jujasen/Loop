@@ -72,6 +72,8 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
     var changeWatch: ((String) -> Void)?
     /// Opens the high watch's open suggestion.
     var reviewWatch: (() -> Void)?
+    /// Each app's way to the rest of the high watch's settings, as a row under its switches.
+    var watchMore: AnyView?
     /// Has the settings gone through again now; nil where this app can't ask.
     var reviewAgain: (() -> Void)?
     /// The newest reading in this app, shown in place of the board's when it is newer.
@@ -93,6 +95,7 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
         proposalProgress: @escaping (InsightChatProposal) -> InsightBoardChangeProgress = { _ in .idle },
         changeWatch: ((String) -> Void)? = nil,
         reviewWatch: (() -> Void)? = nil,
+        watchMore: AnyView? = nil,
         reviewAgain: (() -> Void)? = nil,
         live: InsightBoardLiveGlucose? = nil,
         fetching: Bool = false,
@@ -108,6 +111,7 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
         self.proposalProgress = proposalProgress
         self.changeWatch = changeWatch
         self.reviewWatch = reviewWatch
+        self.watchMore = watchMore
         self.reviewAgain = reviewAgain
         self.live = live
         self.fetching = fetching
@@ -495,29 +499,68 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
         }
     }
 
-    /// When the settings were last gone through, whether a new review is on its way, and the
-    /// button that asks for one.
+    /// When the settings were last gone through, whether a new review is on its way, why the
+    /// latest try gave none, and the button that asks for one.
     private func reviewedRow(_ review: InsightBoard.Review?) -> some View {
-        let reviewing = board.reviewingSince.map { Date().timeIntervalSince($0) < 10 * 60 } ?? false
-        return HStack(spacing: 6) {
-            if reviewing {
-                ProgressView()
-                    .controlSize(.mini)
-                Text(Self.text("Going through the settings…"))
-            } else if let review {
-                Image(systemName: "stethoscope")
-                Text(Calendar.current.isDateInToday(review.createdAt)
-                     ? String(format: Self.text("Reviewed today %@"), Self.clock(review.createdAt))
-                     : String(format: Self.text("Reviewed %@"), review.createdAt.formatted(.dateTime.day().month(.abbreviated).hour().minute())))
+        let status = board.reviewStatus
+        // Loop says when it started. A thorough answer takes up to a quarter of an hour when Loop
+        // runs in the background; after two hours it is not coming.
+        let since = board.reviewingSince ?? (status?.state == InsightBoard.ReviewStatus.working ? status?.date : nil)
+        let reviewing = since.map { Date().timeIntervalSince($0) < 2 * 3600 } ?? false
+        let asked = !reviewing && status?.state == InsightBoard.ReviewStatus.asked
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                if reviewing || asked {
+                    ProgressView()
+                        .controlSize(.mini)
+                    Text(reviewing ? Self.text("Going through the settings…") : Self.text("Sent to Loop…"))
+                } else if let review {
+                    Image(systemName: "stethoscope")
+                    Text(Calendar.current.isDateInToday(review.createdAt)
+                         ? String(format: Self.text("Reviewed today %@"), Self.clock(review.createdAt))
+                         : String(format: Self.text("Reviewed %@"), review.createdAt.formatted(.dateTime.day().month(.abbreviated).hour().minute())))
+                }
+                Spacer(minLength: 4)
+                if !reviewing, !asked, let reviewAgain {
+                    Button(review == nil ? Self.text("Review the Settings") : Self.text("Review Again"), action: reviewAgain)
+                        .buttonStyle(.borderless)
+                }
             }
-            Spacer(minLength: 4)
-            if !reviewing, let reviewAgain {
-                Button(review == nil ? Self.text("Review the Settings") : Self.text("Review Again"), action: reviewAgain)
-                    .buttonStyle(.borderless)
+            if reviewing, let since {
+                Text(String(format: Self.text("Started at %@. The answer usually comes within a quarter of an hour; you don't have to wait here."), Self.clock(since)))
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if asked {
+                Text(Self.text("Loop picks it up at its next run, within about 5 minutes."))
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if let status, let problem = Self.reviewProblem(status, review: review) {
+                Label(problem, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .font(.caption)
         .foregroundStyle(.secondary)
+    }
+
+    /// Why there is no newer review than the one shown, in a sentence; nil when there is nothing to say.
+    static func reviewProblem(_ status: InsightBoard.ReviewStatus, review: InsightBoard.Review?) -> String? {
+        guard status.date > (review?.createdAt ?? .distantPast) else { return nil }
+        let time = clock(status.date)
+        switch status.state {
+        case InsightBoard.ReviewStatus.failed:
+            if let detail = status.detail, !detail.isEmpty {
+                return String(format: text("The review at %1$@ failed: %2$@ Loop tries again by itself."), time, detail.hasSuffix(".") ? detail : detail + ".")
+            }
+            return String(format: text("The review at %@ failed. Loop tries again by itself."), time)
+        case InsightBoard.ReviewStatus.limit:
+            return text("No more reviews by hand today. Loop still goes through the settings by itself, four times a day.")
+        case InsightBoard.ReviewStatus.noAnswer:
+            return String(format: text("Loop has not answered what was sent at %@. It may be without network, or need the newest version."), time)
+        case InsightBoard.ReviewStatus.working:
+            return String(format: text("The review that started at %@ never came back. Try again."), time)
+        default:
+            return nil
+        }
     }
 
     @ViewBuilder
@@ -861,6 +904,9 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
                 Label(Self.text("Use the AI's assessment"), systemImage: "sparkles")
             }
             .disabled(changeWatch == nil)
+            if let watchMore {
+                watchMore
+            }
         } header: {
             Text(Self.text("📈 High Watch"))
         } footer: {

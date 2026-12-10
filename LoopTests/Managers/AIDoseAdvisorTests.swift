@@ -307,6 +307,45 @@ final class AIDoseAdvisorTests: XCTestCase {
         XCTAssertNotNil(format["schema"])
     }
 
+    /// A question handed in (Message Batches): what is sent, and how the answer is read.
+    func testAQuestionHandedInAndItsAnswer() throws {
+        let params = AIChat.claudeRequest(from: ["model": "claude-opus-5-5", "reasoning_effort": "high", "messages": [["role": "system", "content": "Du er lege."], ["role": "user", "content": "Journal"]]])
+        let payload = AIChat.batchPayload(params: params, customID: "review1796900000")
+        let request = try XCTUnwrap((payload["requests"] as? [[String: Any]])?.first)
+        XCTAssertEqual(request["custom_id"] as? String, "review1796900000")
+        let sent = try XCTUnwrap(request["params"] as? [String: Any])
+        XCTAssertEqual(sent["model"] as? String, "claude-opus-5-5")
+        XCTAssertEqual(sent["max_tokens"] as? Int, 16000)
+        // A batch can't have these.
+        XCTAssertNil(sent["fallbacks"])
+        XCTAssertNil(sent["stream"])
+        XCTAssertNoThrow(try JSONSerialization.data(withJSONObject: payload))
+
+        let working = Data(#"{"id":"msgbatch_01abc","type":"message_batch","processing_status":"in_progress","request_counts":{"processing":1,"succeeded":0,"errored":0,"canceled":0,"expired":0},"ended_at":null,"results_url":null}"#.utf8)
+        XCTAssertEqual(AIChat.batchStatus(from: working)?.id, "msgbatch_01abc")
+        XCTAssertEqual(AIChat.batchStatus(from: working)?.ended, false)
+        let ended = Data(#"{"id":"msgbatch_01abc","processing_status":"ended","results_url":"https://api.anthropic.com/v1/messages/batches/msgbatch_01abc/results"}"#.utf8)
+        XCTAssertEqual(AIChat.batchStatus(from: ended)?.ended, true)
+        XCTAssertNil(AIChat.batchStatus(from: Data(#"{"type":"error","error":{"type":"not_found_error","message":"Not found"}}"#.utf8)))
+
+        let results = Data("""
+            {"custom_id":"other","result":{"type":"succeeded","message":{"content":[{"type":"text","text":"feil"}],"stop_reason":"end_turn"}}}
+            {"custom_id":"review1796900000","result":{"type":"succeeded","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5","content":[{"type":"thinking","thinking":""},{"type":"text","text":"{\\"summary\\":\\"Rolig\\"}"}],"stop_reason":"end_turn","usage":{"input_tokens":1000,"output_tokens":200}}}}
+
+            """.utf8)
+        guard case .done(let completion) = AIChat.batchOutcome(fromResults: results, customID: "review1796900000") else { return XCTFail("no answer read") }
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: completion) as? [String: Any])
+        let message = try XCTUnwrap(((object["choices"] as? [[String: Any]])?.first)?["message"] as? [String: Any])
+        XCTAssertEqual(message["content"] as? String, "{\"summary\":\"Rolig\"}")
+        XCTAssertEqual(AIChat.usage(from: completion, tier: .analysis).outputTokens, 200)
+
+        let errored = Data(#"{"custom_id":"review1796900000","result":{"type":"errored","error":{"type":"error","error":{"type":"invalid_request_error","message":"output_config: unknown field"}}}}"#.utf8)
+        XCTAssertEqual(AIChat.batchOutcome(fromResults: errored, customID: "review1796900000"), .failed("output_config: unknown field"))
+        let expired = Data(#"{"custom_id":"review1796900000","result":{"type":"expired"}}"#.utf8)
+        XCTAssertEqual(AIChat.batchOutcome(fromResults: expired, customID: "review1796900000"), .failed("expired"))
+        XCTAssertEqual(AIChat.batchOutcome(fromResults: Data(), customID: "review1796900000"), .failed("No answer in the batch."))
+    }
+
     func testClaudesAnswerIsReadAsACompletion() throws {
         let answer: [String: Any] = [
             "content": [["type": "thinking", "thinking": ""], ["type": "text", "text": "{\"carbs\":"], ["type": "text", "text": "20}"]],

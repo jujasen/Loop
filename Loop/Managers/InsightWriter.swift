@@ -512,6 +512,7 @@ struct InsightAIAssessor {
         - Tenk i tid: hva skjer trolig den neste timen, og hva kommer senere? Mye insulin mot mat som tas sakte opp gir ofte lavt først og en stigning flere timer senere. En høy kveld etter middag varer ofte til etter midnatt.
         - Bruk det som har skjedd før med ham når det finnes (LIGNENDE MAT FØR, STORE MÅLTIDER FØR, NETTENE), ellers det som er vanlig for slik mat. Er måltidet omtrent som vanlig, er det ikke spesielt.
         - Si bare det som er nyttig å vite nå. Er alt vanlig, si det kort, og la special være tom.
+        - Insulinet de siste timene står delt i fire: måltidsbolus, foreldrenes egne korreksjoner (gitt uten mat, i Loop eller LoopFollow), høyvaktens korreksjoner (foreslått og godtatt, eller gitt av høyvakten selv) og det Loop har gitt selv. Har en forelder eller høyvakten nettopp korrigert, er det allerede gjort noe: si det, og foreslå ikke samme korreksjon en gang til før den har fått virke.
         - Snakk om Walter, maten og insulinet, ikke om Loop. Skriv aldri at Loop bommer eller tar feil.
         - Vær enig med legens gjennomgang av innstillingene; foreslå ingen innstillingsendringer her.
 
@@ -557,8 +558,8 @@ struct InsightReviewer {
         }
     }
 
-    func review(journal: String, now: Date) async throws -> Answer {
-        let body: [String: Any] = [
+    static func body(journal: String) -> [String: Any] {
+        [
             "reasoning_effort": "high",
             "messages": [
                 ["role": "system", "content": Self.prompt],
@@ -569,6 +570,11 @@ struct InsightReviewer {
                 "json_schema": ["name": "insight_review", "strict": true, "schema": Self.schema] as [String: Any],
             ] as [String: Any],
         ]
+    }
+
+    /// Asks and waits for the answer: minutes. For when Loop is open in front of someone.
+    func review(journal: String, now: Date) async throws -> Answer {
+        let body = Self.body(journal: journal)
         let data = try await chat.send(body, timeout: 420, tier: .analysis)
         do {
             return try Self.parse(data, model: chat.models(for: .analysis).first ?? "claude-opus-5-5")
@@ -576,6 +582,12 @@ struct InsightReviewer {
             let again = try await chat.send(body, timeout: 420, tier: .deep)
             return try Self.parse(again, model: chat.models(for: .deep).first ?? "claude-sonnet-5-5")
         }
+    }
+
+    /// Hands the question in and returns at once; the answer is fetched on a later loop
+    /// (`AIChat.checkBatch`, then `parse`). For when Loop runs in the background.
+    func submit(journal: String, id: String) async throws -> AIChat.Batch {
+        try await chat.submitBatch(Self.body(journal: journal), tier: .analysis, customID: id)
     }
 
     static func parse(_ data: Data, model: String) throws -> Answer {
@@ -730,6 +742,9 @@ struct InsightReviewer {
         - En innstilling som nylig er endret (se ENDRINGER I INNSTILLINGENE), trenger noen dager før den vurderes på nytt. Dagene før endringen viser den gamle verdien.
         - Ta det familien sier som fakta om ham. Sier de at noe er feil, har de som regel rett; finn ut hva tallene da egentlig viser. Foreslå ikke igjen noe de har sagt er feil eller unyttig.
         - Foreldrenes egne valg er data: gir de større doser enn foreslått og det går bra, var forslaget for lite.
+        - Hold de fire slagene insulin fra hverandre (se HVEM SOM GA INSULINET). Loops egne boluser er følgen av innstillingene. Egne korreksjoner er foreldre som så noe Loop ikke tok: går de igjen på samme tid av døgnet og det går bra etterpå, gir innstillingene for lite der. Ender de lavt, var de for store eller unødvendige, og da er det ikke innstillingen som er feil. Høyvaktens doser vurderes mot høyvaktens egne grenser og dose. En natt eller ettermiddag som bare gikk bra fordi en forelder korrigerte, viser ikke at innstillingene holder.
+        - Du går gjennom flere ganger i døgnet: om morgenen, før lunsj, om ettermiddagen og om kvelden. Dagen i dag står sist i DAGENE, merket «så langt». Se om den følger mønstrene fra dagene før eller bryter med dem, og si fra når noe nytt viser seg utover dagen. Én dag alene er sjelden nok til å endre en innstilling.
+        - FORRIGE GJENNOMGANG står i journalen når det finnes en. Behold funn og forslag som fortsatt stemmer, med samme innhold, så de ikke kommer og går fra gang til gang. Legg til, endre eller fjern bare når dagene gir grunn til det.
         - Han er liten og følsom: lave tas like alvorlig som høye.
         - Heller ett godt forslag enn tre svake. Ingen forslag er et godt svar når ingenting er tydelig.
 

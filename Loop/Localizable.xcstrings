@@ -51792,6 +51792,138 @@
           }
         }
       }
+    },
+    "Turn On Again" : {
+      "comment" : "Care alerts: end the mute of this phone",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slå på igjen"
+          }
+        }
+      }
+    },
+    "For 1 Hour" : {
+      "comment" : "Care alerts: mute this phone for an hour",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I 1 time"
+          }
+        }
+      }
+    },
+    "For 3 Hours" : {
+      "comment" : "Care alerts: mute this phone for three hours",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I 3 timer"
+          }
+        }
+      }
+    },
+    "Until Turned On Again" : {
+      "comment" : "Care alerts: mute this phone until someone turns it on",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Til noen slår dem på igjen"
+          }
+        }
+      }
+    },
+    "Mute This Phone" : {
+      "comment" : "Care alerts: menu that mutes this phone's alerts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demp denne telefonen"
+          }
+        }
+      }
+    },
+    "Muted, this phone shows no alerts; every LoopFollow still gets them. It can also be muted and turned on from LoopFollow. A low still comes here when no LoopFollow can be reached with a sound." : {
+      "comment" : "Care alerts: footer under the mute of this phone",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Når den er dempet, viser denne telefonen ingen varsler. Alle LoopFollow får dem fortsatt. Den kan også dempes og slås på igjen fra LoopFollow. Lavt blodsukker varsles likevel her når ingen LoopFollow kan nås med lyd."
+          }
+        }
+      }
+    },
+    "Muted on this phone by %@, until someone turns it on again." : {
+      "comment" : "Care alerts: this phone is muted with no end (1: who)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dempet på denne telefonen av %@, til noen slår dem på igjen."
+          }
+        }
+      }
+    },
+    "Muted on this phone until someone turns it on again." : {
+      "comment" : "Care alerts: this phone is muted with no end",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dempet på denne telefonen til noen slår dem på igjen."
+          }
+        }
+      }
+    },
+    "Muted on this phone by %1$@ until %2$@." : {
+      "comment" : "Care alerts: this phone is muted (1: who)(2: time)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dempet på denne telefonen av %1$@ til kl. %2$@."
+          }
+        }
+      }
+    },
+    "Muted on this phone until %@." : {
+      "comment" : "Care alerts: this phone is muted (1: time)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dempet på denne telefonen til kl. %@."
+          }
+        }
+      }
+    },
+    "All the High Watch's Settings" : {
+      "comment" : "Insight: opens the high watch's settings screen",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle høyvaktens innstillinger"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

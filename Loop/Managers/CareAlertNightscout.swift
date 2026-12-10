@@ -97,12 +97,28 @@ enum CareAlertNightscout {
         var by: String
     }
 
+    /// What LoopFollow asks Loop to change, each part only when it is there: the shared rules, the
+    /// switch for everyone, how the Loop phone itself wants each kind, and the Loop phone's mute.
     struct SettingsChange: Equatable {
+        enum Mute: Equatable {
+            case on(until: Date?)
+            case off
+        }
+
         var treatmentID: String
         var date: Date
         var by: String?
-        var rules: [CareAlertRule]
+        var rules: [CareAlertRule] = []
+        var enabled: Bool?
+        var night: CareAlertNight?
+        var choices: [CareAlertKind: CareAlertChoice] = [:]
+        var mute: Mute?
+
+        var isEmpty: Bool { rules.isEmpty && enabled == nil && night == nil && choices.isEmpty && mute == nil }
     }
+
+    /// What this Loop takes in «Alert Settings», for LoopFollow to know which controls to show.
+    static let remoteParts = ["rules", "enabled", "loopPhone", "mute"]
 
     enum NightscoutError: Error, Equatable {
         case noNightscout
@@ -144,17 +160,39 @@ enum CareAlertNightscout {
         return Ack(treatmentID: id, alertID: alertID, by: by)
     }
 
-    static func settings(from treatment: [String: Any]) -> SettingsChange? {
-        guard let id = treatment["_id"] as? String,
-              let raw = treatment["rules"],
-              let data = try? JSONSerialization.data(withJSONObject: raw)
-        else { return nil }
-        let rules = CareAlertRule.decodeList(data)
-        guard !rules.isEmpty else { return nil }
-        return SettingsChange(treatmentID: id, date: date(treatment["created_at"] as? String) ?? .distantPast, by: treatment["by"] as? String, rules: rules)
+    static func settings(from treatment: [String: Any], now: Date = Date()) -> SettingsChange? {
+        guard let id = treatment["_id"] as? String else { return nil }
+        let by = (treatment["by"] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(40)) }
+        var change = SettingsChange(treatmentID: id, date: date(treatment["created_at"] as? String) ?? .distantPast, by: by)
+        if let raw = treatment["rules"], JSONSerialization.isValidJSONObject(raw), let data = try? JSONSerialization.data(withJSONObject: raw) {
+            change.rules = CareAlertRule.decodeList(data)
+        }
+        change.enabled = treatment["enabled"] as? Bool
+        if let phone = treatment["loopPhone"] as? [String: Any] {
+            if let night = phone["night"] as? [String: Any],
+               let start = (night["start"] as? NSNumber)?.intValue, let end = (night["end"] as? NSNumber)?.intValue,
+               (0..<1440).contains(start), (0..<1440).contains(end) {
+                change.night = CareAlertNight(start: start, end: end)
+            }
+            for (key, raw) in (phone["delivery"] as? [String: Any]) ?? [:] {
+                guard let kind = CareAlertKind(rawValue: key), let choice = CareAlertChoice.decode(raw, kind: kind) else { continue }
+                change.choices[kind] = choice
+            }
+        }
+        if let mute = treatment["loopPhoneMute"] as? [String: Any], let on = mute["on"] as? Bool {
+            if !on {
+                change.mute = .off
+            } else if let text = mute["until"] as? String {
+                // An end that can't be read, or has passed, mutes nothing: never longer than asked for.
+                if let until = date(text), until > now { change.mute = .on(until: until) }
+            } else {
+                change.mute = .on(until: nil)
+            }
+        }
+        return change.isEmpty ? nil : change
     }
 
-    static func stateDocument(enabled: Bool, rules: [CareAlertKind: CareAlertRule], loopPhone: CareAlertDelivery, state: CareAlertState, subscribers: [CareAlertSubscriberStatus], now: Date) throws -> [String: Any] {
+    static func stateDocument(enabled: Bool, rules: [CareAlertKind: CareAlertRule], loopPhone: CareAlertDelivery, mute: CareAlertMute? = nil, state: CareAlertState, subscribers: [CareAlertSubscriberStatus], now: Date) throws -> [String: Any] {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .custom { date, encoder in
             var container = encoder.singleValueContainer()
@@ -180,6 +218,10 @@ enum CareAlertNightscout {
             item["quietUntil"] = episode.quietUntil.map(dateString) ?? NSNull()
             episodes.append(item)
         }
+        var muted: Any = NSNull()
+        if let mute, mute.isActive(at: now) {
+            muted = ["since": dateString(mute.since), "until": mute.until.map(dateString) ?? NSNull(), "by": mute.by ?? NSNull()] as [String: Any]
+        }
         return [
             "_id": stateID,
             "type": stateType,
@@ -189,6 +231,8 @@ enum CareAlertNightscout {
             "enabled": enabled,
             "rules": try json(CareAlertKind.allCases.map { (rules[$0] ?? .standard($0)).clamped() }),
             "loopPhone": try json(loopPhone),
+            "loopPhoneMute": muted,
+            "remote": remoteParts,
             "episodes": episodes,
             "subscribers": try json(subscribers),
         ]
@@ -253,11 +297,11 @@ enum CareAlertNightscout {
         return treatments.reversed().compactMap(ack(from:))
     }
 
-    /// The newest change of the shared rules from the last hour; all of them are removed.
-    static func takeSettings(now: Date) async -> SettingsChange? {
-        guard let treatments = try? await treatments(settingsEventType, since: now.addingTimeInterval(-.hours(1))), !treatments.isEmpty else { return nil }
+    /// The changes LoopFollow sent in the last hour, oldest first; all of them are removed.
+    static func takeSettings(now: Date) async -> [SettingsChange] {
+        guard let treatments = try? await treatments(settingsEventType, since: now.addingTimeInterval(-.hours(1))), !treatments.isEmpty else { return [] }
         await delete(treatments)
-        return treatments.compactMap(settings(from:)).max { $0.date < $1.date }
+        return treatments.compactMap { settings(from: $0, now: now) }.sorted { $0.date < $1.date }
     }
 
     static func putState(_ document: [String: Any]) async throws {

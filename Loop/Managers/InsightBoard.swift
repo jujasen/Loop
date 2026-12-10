@@ -47,6 +47,11 @@ struct InsightBoard: Codable, Equatable {
     var review: Review?
     /// When Loop started on a new review, while it waits for the answer.
     var reviewingSince: Date?
+    /// How the latest try at a review stands when there is more to say than the review itself:
+    /// under way, failed, or refused because the day's reviews are used up. So neither app waits
+    /// for an answer that is not coming (Julia, 10 December 2026: "det endeløst loader … men
+    /// kommer aldri et svar").
+    var reviewStatus: ReviewStatus?
     /// The meal he is in, against what he usually eats and gets at that time of day.
     var mealNow: MealNow?
 
@@ -492,6 +497,23 @@ extension InsightBoard {
         }
 
         var proposals: [InsightChatProposal] { findings.compactMap(\.proposal) }
+    }
+
+    struct ReviewStatus: Codable, Equatable {
+        /// Loop is at it since `date`.
+        static let working = "working"
+        /// The try at `date` failed; `detail` says why, in Loop's words.
+        static let failed = "failed"
+        /// Asked for by hand at `date`, and the day's reviews by hand are used up.
+        static let limit = "limit"
+        /// Only in LoopFollow, never from Loop: sent to Loop at `date`, not picked up yet.
+        static let asked = "asked"
+        /// Only in LoopFollow: Loop has not reacted to what was sent at `date`.
+        static let noAnswer = "noAnswer"
+
+        var state: String
+        var date: Date
+        var detail: String?
     }
 
     struct Finding: Codable, Equatable, Identifiable {

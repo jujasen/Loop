@@ -281,6 +281,28 @@ struct CareAlertNight: Codable, Equatable {
     }
 }
 
+/// The Loop phone's own alerts switched off for a while, here or from LoopFollow: a parent at home
+/// takes them while the phone is in kindergarten (Julia, 10 December 2026). Every LoopFollow still
+/// gets them, and a low still reaches this phone when no LoopFollow can be reached with a sound.
+struct CareAlertMute: Codable, Equatable {
+    var since: Date
+    /// nil: until someone turns them on again.
+    var until: Date?
+    var by: String?
+
+    func isActive(at date: Date) -> Bool {
+        until.map { date < $0 } ?? true
+    }
+
+    /// The Loop phone's level for a kind now. `followers`: the level of every LoopFollow Loop has a
+    /// push address for. Muted, the phone gets nothing; but a low nobody else hears keeps its level.
+    static func loopPhoneLevel(_ kind: CareAlertKind, chosen: CareAlertLevel, mute: CareAlertMute?, followers: [CareAlertLevel], at date: Date) -> CareAlertLevel {
+        guard let mute, mute.isActive(at: date) else { return chosen }
+        if kind.isLow, !followers.contains(where: \.makesSound) { return chosen }
+        return .off
+    }
+}
+
 /// What one phone wants: per kind, how by day and how by night.
 struct CareAlertDelivery: Codable, Equatable {
     var person: String

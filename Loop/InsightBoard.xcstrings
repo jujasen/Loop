@@ -4763,6 +4763,138 @@
           }
         }
       }
+    },
+    "Sent to Loop…" : {
+      "comment" : "Insight review: the request has been sent from LoopFollow and Loop has not picked it up yet",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sendt til Loop …"
+          }
+        }
+      }
+    },
+    "Started at %@. The answer usually comes within a quarter of an hour; you don't have to wait here." : {
+      "comment" : "Insight review: under way (1: time)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startet kl. %@. Svaret kommer vanligvis innen et kvarter. Du trenger ikke vente her."
+          }
+        }
+      }
+    },
+    "Loop picks it up at its next run, within about 5 minutes." : {
+      "comment" : "Insight review: sent, waiting for Loop",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop tar den ved neste runde, innen ca. 5 minutter."
+          }
+        }
+      }
+    },
+    "The review at %1$@ failed: %2$@ Loop tries again by itself." : {
+      "comment" : "Insight review: the latest try failed (1: time)(2: why)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gjennomgangen kl. %1$@ feilet: %2$@ Loop prøver igjen av seg selv."
+          }
+        }
+      }
+    },
+    "The review at %@ failed. Loop tries again by itself." : {
+      "comment" : "Insight review: the latest try failed (1: time)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gjennomgangen kl. %@ feilet. Loop prøver igjen av seg selv."
+          }
+        }
+      }
+    },
+    "No more reviews by hand today. Loop still goes through the settings by itself, four times a day." : {
+      "comment" : "Insight review: the day's manual reviews are used up",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikke flere gjennomganger for hånd i dag. Loop går fortsatt gjennom innstillingene selv, fire ganger om dagen."
+          }
+        }
+      }
+    },
+    "Loop has not answered what was sent at %@. It may be without network, or need the newest version." : {
+      "comment" : "Insight review: Loop never reacted (1: time)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop har ikke svart på det som ble sendt kl. %@. Den kan være uten nett, eller trenge nyeste versjon."
+          }
+        }
+      }
+    },
+    "The review that started at %@ never came back. Try again." : {
+      "comment" : "Insight review: started long ago, no answer (1: time)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gjennomgangen som startet kl. %@, kom aldri tilbake. Prøv igjen."
+          }
+        }
+      }
+    },
+    "Loop has not read the history yet. Try again in a few minutes." : {
+      "comment" : "Insight review: nothing to go through yet",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop har ikke lest historikken ennå. Prøv igjen om noen minutter."
+          }
+        }
+      }
+    },
+    "The AI did not answer within an hour and a half." : {
+      "comment" : "Insight review: the answer never came",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI-en svarte ikke innen halvannen time."
+          }
+        }
+      }
+    },
+    "The AI's answer could not be read." : {
+      "comment" : "Insight review: unreadable answer",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svaret fra AI-en kunne ikke leses."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

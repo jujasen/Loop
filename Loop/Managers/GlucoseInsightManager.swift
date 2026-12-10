@@ -94,6 +94,8 @@ final class GlucoseInsightManager: ObservableObject {
                 self?.shareIfSettingsChanged()
                 await self?.updateAssessment()
                 await self?.checkRefreshRequest()
+                // Also when the assessment had nothing to go by: an answer handed in is fetched.
+                await self?.checkReviewJob()
             }
         }
     }
@@ -413,6 +415,7 @@ final class GlucoseInsightManager: ObservableObject {
             // instead of at the next two-hourly text.
             _ = hadSpan
             assessIfDue()
+            await checkReviewJob()
             reviewIfDue()
             return
         }
@@ -502,7 +505,8 @@ final class GlucoseInsightManager: ObservableObject {
             }
         }
         board.review = review
-        board.reviewingSince = reviewingSince
+        board.reviewingSince = reviewUnderWaySince
+        board.reviewStatus = reviewStatus()
         if var ai = latestAssessment {
             // The changes ready to turn on are the review's: one place they come from.
             ai.proposals = review?.proposals ?? []
@@ -527,21 +531,14 @@ final class GlucoseInsightManager: ObservableObject {
         )
     }
 
-    /// Changes the high watch from the insight in either app: "mode:suggest", "followsAI:on",
-    /// "allDay:off", comma-separated.
+    /// Changes the high watch from the insight in either app, and from LoopFollow's own screen for
+    /// the watch: "mode:suggest", "highFrom:11.5", comma-separated (`EveningWatchSettings.applying`).
     func changeWatch(_ text: String) {
-        var settings = EveningWatchManager.shared.settings
-        for part in text.split(separator: ",") {
-            let pair = part.split(separator: ":").map { String($0).trimmingCharacters(in: .whitespaces) }
-            guard pair.count == 2 else { continue }
-            switch pair[0] {
-            case "mode": settings.mode = EveningWatchSettings.Mode(rawValue: pair[1]) ?? settings.mode
-            case "followsAI": settings.followsAI = pair[1] == "on"
-            case "allDay": settings.allDay = pair[1] == "on"
-            default: break
-            }
+        let change = EveningWatchManager.shared.settings.applying(text)
+        if change.resetLearned {
+            EveningWatchManager.shared.forgetLearnedDose()
         }
-        EveningWatchManager.shared.update(settings)
+        EveningWatchManager.shared.update(change.settings)
         shareDayProfiles()
     }
 
@@ -634,73 +631,249 @@ final class GlucoseInsightManager: ObservableObject {
 
     private static let reviewKey = "com.loopkit.Loop.insightReview"
     private static let reviewCountKey = "com.loopkit.Loop.insightReviewCount"
-    /// The morning's own, and a few asked for by hand.
-    static let maximumReviewsPerDay = 4
+    private static let reviewJobKey = "com.loopkit.Loop.insightReviewJob"
+    private static let reviewProblemKey = "com.loopkit.Loop.insightReviewProblem"
+    /// Tries a day that Loop starts by itself, the failed ones included: four reviews and a few
+    /// tries again.
+    static let maximumReviewAttemptsPerDay = 10
+    /// Reviews a day asked for by hand, from either app.
+    static let maximumManualReviewsPerDay = 6
+    /// A review handed in is given up after this long without an answer.
+    static let reviewJobPatience: TimeInterval = .minutes(90)
+    /// An answer this old is not used.
+    static let reviewJobStale: TimeInterval = .hours(6)
+
     /// The latest review of the settings, kept across launches.
     private(set) var latestReview: InsightBoard.Review? {
         get { defaults.data(forKey: Self.reviewKey).flatMap { try? InsightBoard.decoder().decode(InsightBoard.Review.self, from: $0) } }
         set { defaults.set(newValue.flatMap { try? InsightBoard.encoder().encode($0) }, forKey: Self.reviewKey) }
     }
 
+    /// A review handed in to the AI, waiting to be fetched; kept across launches.
+    struct ReviewJob: Codable, Equatable {
+        var batch: AIChat.Batch
+        var startedAt: Date
+        var manual: Bool
+    }
+
+    private var reviewJob: ReviewJob? {
+        get { defaults.data(forKey: Self.reviewJobKey).flatMap { try? JSONDecoder().decode(ReviewJob.self, from: $0) } }
+        set { defaults.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.reviewJobKey) }
+    }
+
+    /// Why the latest try gave no review: it failed, or the day's reviews are used up. Shared, so
+    /// neither app waits for an answer that is not coming.
+    private var reviewProblem: InsightBoard.ReviewStatus? {
+        get { defaults.data(forKey: Self.reviewProblemKey).flatMap { try? InsightBoard.decoder().decode(InsightBoard.ReviewStatus.self, from: $0) } }
+        set { defaults.set(newValue.flatMap { try? InsightBoard.encoder().encode($0) }, forKey: Self.reviewProblemKey) }
+    }
+
+    private static let reviewHandInFailedKey = "com.loopkit.Loop.insightReviewHandInFailed"
+    /// When a review handed in last came back as failed: for half a day after, Loop asks and
+    /// waits first instead, as before, so one way failing does not stop the reviews.
+    private var reviewHandInFailedAt: Date? {
+        get { defaults.object(forKey: Self.reviewHandInFailedKey) as? Date }
+        set { defaults.set(newValue, forKey: Self.reviewHandInFailedKey) }
+    }
+
     private var reviewing = false
     @Published private(set) var reviewingSince: Date?
     private var lastReviewAttempt: Date?
+    private var lastReviewJobCheck: Date?
+    private var checkingReviewJob = false
 
-    /// Goes through the settings from the journal, once a day after the night is over, or now
-    /// when asked for (`manual`, from either app). The settings are not judged again every half
-    /// hour: a pattern does not change that fast, and a suggestion that comes and goes is noise.
+    /// When Loop started on the review under way: asking now, or handed in and not answered yet.
+    private var reviewUnderWaySince: Date? { reviewingSince ?? reviewJob?.startedAt }
+
+    /// What both apps show about the review besides the review itself.
+    private func reviewStatus(now: Date = Date()) -> InsightBoard.ReviewStatus? {
+        if let since = reviewUnderWaySince {
+            return InsightBoard.ReviewStatus(state: InsightBoard.ReviewStatus.working, date: since, detail: nil)
+        }
+        guard let problem = reviewProblem, problem.date > (latestReview?.createdAt ?? .distantPast), now.timeIntervalSince(problem.date) < .hours(24) else { return nil }
+        return problem
+    }
+
+    private func reviewEnded(_ state: String, detail: String?) {
+        log.error("Insight review %{public}@: %{public}@", state, detail ?? "")
+        reviewProblem = InsightBoard.ReviewStatus(state: state, date: Date(), detail: detail.map { String($0.prefix(160)) })
+        publish(status)
+    }
+
+    /// A little time to finish after Loop leaves the screen or a loop is done: enough to hand a
+    /// question in or fetch an answer. Ended when iOS says the time is up, as it requires.
+    private static func backgroundTime(_ name: String) -> () -> Void {
+        var identifier = UIBackgroundTaskIdentifier.invalid
+        let end = {
+            guard identifier != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(identifier)
+            identifier = .invalid
+        }
+        identifier = UIApplication.shared.beginBackgroundTask(withName: name, expirationHandler: end)
+        return end
+    }
+
+    /// Takes one of the day's tries; false when they are used up.
+    private func takeReviewTry(manual: Bool, now: Date) -> Bool {
+        let day = String(Int(Calendar.current.startOfDay(for: now).timeIntervalSince1970))
+        let key = day + (manual ? "-manual" : "-auto")
+        var counts = ((defaults.dictionary(forKey: Self.reviewCountKey) as? [String: Int]) ?? [:]).filter { $0.key.hasPrefix(day + "-") }
+        guard (counts[key] ?? 0) < (manual ? Self.maximumManualReviewsPerDay : Self.maximumReviewAttemptsPerDay) else { return false }
+        counts[key] = (counts[key] ?? 0) + 1
+        defaults.set(counts, forKey: Self.reviewCountKey)
+        return true
+    }
+
+    /// Goes through the settings from the journal a few times a day (`GlucoseInsightSchedule.reviewTimes`),
+    /// or now when asked for (`manual`, from either app). A request by hand always gets an answer
+    /// both apps can show: the review, that one is under way, or why there is none.
+    ///
+    /// With Loop open in front, it asks and waits. In the background iOS puts Loop to sleep long
+    /// before a thorough answer is back (the reviews of 10 December 2026 all failed that way, and
+    /// LoopFollow waited for ever): there the question is handed in, and the answer fetched on a
+    /// later loop (`checkReviewJob`).
     func reviewIfDue(manual: Bool = false, now: Date = Date()) {
-        guard let chat = AIChat.shared, !reviewing, let board = board(status.board), let input = lastBoardInput else { return }
+        // One under way is the answer to a new request too.
+        if reviewUnderWaySince != nil {
+            if manual { publish(status) }
+            return
+        }
+        guard let chat = AIChat.shared else { return }
+        guard let board = board(status.board), let input = lastBoardInput else {
+            if manual { reviewEnded(InsightBoard.ReviewStatus.failed, detail: InsightBoardBuilder.text("Loop has not read the history yet. Try again in a few minutes.", "Insight review: nothing to go through yet")) }
+            return
+        }
         guard manual || GlucoseInsightSchedule.reviewIsDue(latest: latestReview?.createdAt, now: now) else { return }
-        guard now.timeIntervalSince(lastReviewAttempt ?? .distantPast) >= (manual ? .minutes(5) : .minutes(45)) else { return }
-        let key = String(Int(Calendar.current.startOfDay(for: now).timeIntervalSince1970))
-        let count = (defaults.dictionary(forKey: Self.reviewCountKey) as? [String: Int])?[key] ?? 0
-        guard count < Self.maximumReviewsPerDay else { return }
-        defaults.set([key: count + 1], forKey: Self.reviewCountKey)
+        guard manual || now.timeIntervalSince(lastReviewAttempt ?? .distantPast) >= .minutes(30) else { return }
+        guard takeReviewTry(manual: manual, now: now) else {
+            if manual { reviewEnded(InsightBoard.ReviewStatus.limit, detail: nil) }
+            return
+        }
 
         reviewing = true
         reviewingSince = now
         lastReviewAttempt = now
         publish(status)
+        let previous = latestReview
+        let inFront = UIApplication.shared.applicationState == .active
+        let waitsFirst = inFront || (reviewHandInFailedAt.map { now.timeIntervalSince($0) < .hours(12) } ?? false)
+        let endBackground = Self.backgroundTime("InsightReview")
         Task {
-            defer {
-                self.reviewing = false
-                self.reviewingSince = nil
-            }
-            do {
-                let journal = await Task.detached(priority: .utility) { InsightJournal.review(input, board: board) }.value
-                let answer = try await InsightReviewer(chat: chat).review(journal: journal, now: now)
-                let book = await Task.detached(priority: .utility) { InsightJournal.Book(input) }.value
-                var findings: [InsightBoard.Finding] = []
-                for draft in answer.findings {
-                    var finding = draft.finding
-                    finding.picture = InsightJournal.picture(draft.evidence, book: book)
-                    // Only what Loop can carry out as the settings are now; the finding stays.
-                    if let proposal = finding.proposal, (try? await applyProposal(proposal, dryRun: true)) == nil {
-                        log.default("Review proposal dropped, not possible as the settings are: %{public}@", proposal.id)
-                        finding.proposal = nil
-                        finding.expect = nil
-                        finding.watchFor = nil
+            defer { endBackground() }
+            let journal = await Task.detached(priority: .utility) { InsightJournal.review(input, board: board, previous: previous) }.value
+            let reviewer = InsightReviewer(chat: chat)
+            var problem: String?
+            for waits in (waitsFirst ? [true, false] : [false, true]) {
+                do {
+                    if waits {
+                        let answer = try await reviewer.review(journal: journal, now: now)
+                        await self.finishReview(answer)
+                    } else {
+                        let batch = try await reviewer.submit(journal: journal, id: "review\(Int(now.timeIntervalSince1970))")
+                        self.reviewJob = ReviewJob(batch: batch, startedAt: now, manual: manual)
+                        self.log.default("Insight review handed in: %{public}@", batch.id)
                     }
-                    findings.append(finding)
+                    problem = nil
+                    break
+                } catch {
+                    problem = error.localizedDescription
+                    self.log.error("Insight review (%{public}@) failed: %{public}@", waits ? "waiting" : "handed in", String(describing: error))
+                    // In the background a request that waits is lost anyway; it is only worth trying
+                    // when handing in was refused, not when there is no network.
+                    if !waits, !waitsFirst, case AIChat.ChatError.network = error { break }
                 }
-                let review = InsightBoard.Review(
-                    id: "review\(Int(now.timeIntervalSince1970))",
-                    createdAt: now,
-                    model: answer.model,
-                    summary: answer.summary,
-                    findings: findings,
-                    rejected: answer.rejected.map { InsightBoard.Rejected(rule: $0.rule, why: $0.why, picture: InsightJournal.picture($0.evidence, book: book)) }
-                )
-                latestReview = review
-                log.default("Insight review: %d findings, %d proposals, %d rules rejected", findings.count, review.proposals.count, review.rejected.count)
-            } catch {
-                log.error("Insight review failed: %{public}@", String(describing: error))
             }
             self.reviewing = false
             self.reviewingSince = nil
-            publish(self.status)
+            if let problem {
+                self.reviewEnded(InsightBoard.ReviewStatus.failed, detail: problem)
+            } else {
+                self.publish(self.status)
+            }
         }
+    }
+
+    /// Fetches the answer to a review handed in, when it has come. Asked at most once a minute.
+    func checkReviewJob(now: Date = Date()) async {
+        // The pictures are drawn from the history: after a launch, wait until the board is built.
+        guard let job = reviewJob, !checkingReviewJob, lastBoardInput != nil, let chat = AIChat.shared else { return }
+        guard now.timeIntervalSince(lastReviewJobCheck ?? .distantPast) >= 60 else { return }
+        // Left for hours (the phone was off, or Loop not running): its answer is about a day that
+        // has moved on. Dropped without a word, so a new review is made from how things are now.
+        if now.timeIntervalSince(job.startedAt) > Self.reviewJobStale {
+            reviewJob = nil
+            await chat.cancelBatch(job.batch)
+            publish(status)
+            return
+        }
+        checkingReviewJob = true
+        lastReviewJobCheck = now
+        let endBackground = Self.backgroundTime("InsightReviewFetch")
+        defer {
+            checkingReviewJob = false
+            endBackground()
+        }
+        let tooOld = now.timeIntervalSince(job.startedAt) > Self.reviewJobPatience
+        do {
+            switch try await chat.checkBatch(job.batch) {
+            case .working:
+                guard tooOld else { return }
+                await chat.cancelBatch(job.batch)
+                reviewJob = nil
+                reviewEnded(InsightBoard.ReviewStatus.failed, detail: InsightBoardBuilder.text("The AI did not answer within an hour and a half.", "Insight review: the answer never came"))
+            case .done(let data):
+                reviewJob = nil
+                do {
+                    await finishReview(try InsightReviewer.parse(data, model: job.batch.model))
+                    publish(status)
+                } catch {
+                    reviewHandInFailedAt = now
+                    reviewEnded(InsightBoard.ReviewStatus.failed, detail: InsightBoardBuilder.text("The AI's answer could not be read.", "Insight review: unreadable answer"))
+                }
+            case .failed(let message):
+                reviewJob = nil
+                reviewHandInFailedAt = now
+                reviewEnded(InsightBoard.ReviewStatus.failed, detail: message)
+            }
+        } catch {
+            // No network now: the next loop asks again, until it has waited long enough.
+            log.error("Fetching the insight review failed: %{public}@", String(describing: error))
+            if tooOld {
+                reviewJob = nil
+                reviewEnded(InsightBoard.ReviewStatus.failed, detail: error.localizedDescription)
+            }
+        }
+    }
+
+    /// Checks the proposals against the settings as they are, draws the pictures and keeps the review.
+    private func finishReview(_ answer: InsightReviewer.Answer) async {
+        guard let input = lastBoardInput else { return }
+        let now = Date()
+        let book = await Task.detached(priority: .utility) { InsightJournal.Book(input) }.value
+        var findings: [InsightBoard.Finding] = []
+        for draft in answer.findings {
+            var finding = draft.finding
+            finding.picture = InsightJournal.picture(draft.evidence, book: book)
+            // Only what Loop can carry out as the settings are now; the finding stays.
+            if let proposal = finding.proposal, (try? await applyProposal(proposal, dryRun: true)) == nil {
+                log.default("Review proposal dropped, not possible as the settings are: %{public}@", proposal.id)
+                finding.proposal = nil
+                finding.expect = nil
+                finding.watchFor = nil
+            }
+            findings.append(finding)
+        }
+        let review = InsightBoard.Review(
+            id: "review\(Int(now.timeIntervalSince1970))",
+            createdAt: now,
+            model: answer.model,
+            summary: answer.summary,
+            findings: findings,
+            rejected: answer.rejected.map { InsightBoard.Rejected(rule: $0.rule, why: $0.why, picture: InsightJournal.picture($0.evidence, book: book)) }
+        )
+        latestReview = review
+        reviewProblem = nil
+        log.default("Insight review: %d findings, %d proposals, %d rules rejected", findings.count, review.proposals.count, review.rejected.count)
     }
 
     // MARK: The AI chat
@@ -1309,15 +1482,27 @@ enum GlucoseInsightSchedule {
     static let maximumFastCallsPerDay = 12
     /// After a failed call, the next try waits this long.
     static let retryInterval: TimeInterval = .minutes(30)
-    /// The night is over and counted from this hour, so the morning's review of the settings has it.
-    static let reviewHour = 6
+    /// When the settings are gone through, in minutes after midnight: when the night is over and
+    /// counted, before lunch, in the afternoon and in the evening. A pattern that shows through
+    /// the day is seen the same day (Julia, 10 December 2026: "bør kjøre flere ganger per dag, og
+    /// analysere mønstre utover dagen").
+    static let reviewTimes = [6 * 60, 10 * 60 + 30, 15 * 60, 19 * 60 + 30]
 
-    /// Whether a new review of the settings is due: none yet, or the latest is from before this
-    /// morning (yesterday morning, until the hour has come).
+    /// The latest of the review times that has come.
+    static func latestReviewTime(before now: Date, calendar: Calendar = .current) -> Date? {
+        let midnight = calendar.startOfDay(for: now)
+        func times(_ day: Date) -> [Date] {
+            reviewTimes.compactMap { calendar.date(bySettingHour: $0 / 60, minute: $0 % 60, second: 0, of: day) }
+        }
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: midnight) ?? midnight
+        return (times(yesterday) + times(midnight)).filter { $0 <= now }.max()
+    }
+
+    /// Whether a new review of the settings is due: none yet, or the latest is from before the
+    /// review time that has last come.
     static func reviewIsDue(latest: Date?, now: Date, calendar: Calendar = .current) -> Bool {
         guard let latest else { return true }
-        guard let morning = calendar.date(bySettingHour: reviewHour, minute: 0, second: 0, of: now) else { return false }
-        let due = now >= morning ? morning : (calendar.date(byAdding: .day, value: -1, to: morning) ?? morning)
+        guard let due = latestReviewTime(before: now, calendar: calendar) else { return false }
         return latest < due
     }
 

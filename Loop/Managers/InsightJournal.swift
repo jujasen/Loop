@@ -42,6 +42,9 @@ enum InsightJournal {
         var carbs: [NightscoutTreatment]
         var boluses: [NightscoutTreatment]
 
+        /// Who is behind each bolus, in step with `boluses`.
+        var givers: [Giver]
+
         var now: Date { input.now }
         var calendar: Calendar { input.calendar }
 
@@ -51,6 +54,16 @@ enum InsightJournal {
             let sorted = input.history.treatments.sorted { $0.date < $1.date }
             carbs = sorted.filter { ($0.carbs ?? 0) >= 1 }
             boluses = sorted.filter { ($0.insulin ?? 0) > 0 }
+            givers = InsightJournal.givers(of: boluses, carbs: carbs, watch: input.highWatchState.actions)
+        }
+
+        /// The boluses of one kind in a stretch of time, oldest first.
+        func doses(_ giver: Giver, _ start: Date, _ end: Date) -> [NightscoutTreatment] {
+            zip(boluses, givers).filter { $0.1 == giver && $0.0.date >= start && $0.0.date < end }.map(\.0)
+        }
+
+        func units(_ giver: Giver, _ start: Date, _ end: Date) -> Double {
+            doses(giver, start, end).compactMap(\.insulin).reduce(0, +)
         }
 
         func at(_ date: Date) -> Double? { glucose.mmol(at: date) }
@@ -97,6 +110,57 @@ enum InsightJournal {
         }
     }
 
+    // MARK: - Who gave the insulin
+
+    /// Nightscout only tells Loop's automatic boluses from the rest. The rest are three different
+    /// things, and a review that lumps them together reads a parent's choice as Loop's doing
+    /// (Julia, 10 December 2026: "skjønne hvilke korreksjoner jeg selv gir … hvilke som er gitt
+    /// eller foreslått og da akseptert … og loops egne korreksjoner").
+    enum Giver: Equatable {
+        /// Loop itself, every loop, from its forecast.
+        case loop
+        /// Given by a parent with food (within `mealBolusWindow` of it).
+        case meal
+        /// Given by a parent without food, in Loop or from LoopFollow: their own call.
+        case parent
+        /// A correction the high watch suggested and a parent accepted, in Loop or LoopFollow, or
+        /// that the watch gave itself.
+        case watch
+    }
+
+    static let mealBolusWindow: TimeInterval = .minutes(20)
+
+    static func givers(of boluses: [NightscoutTreatment], carbs: [NightscoutTreatment], watch: [EveningWatchAction]) -> [Giver] {
+        // The watch's doses, by when they were given: the pump's own start is seconds to a few
+        // minutes later.
+        var given = watch.filter { $0.state == .given }.map { (date: $0.closedAt ?? $0.date, units: $0.givenUnits ?? $0.units) }
+        let carbDates = carbs.map(\.date)
+        return boluses.map { bolus in
+            if bolus.isAutomatic { return .loop }
+            let units = bolus.insulin ?? 0
+            if let index = given.firstIndex(where: { abs($0.units - units) < 0.03 && bolus.date.timeIntervalSince($0.date) > -90 && bolus.date.timeIntervalSince($0.date) < 300 }) {
+                given.remove(at: index)
+                return .watch
+            }
+            if carbDates.contains(where: { abs($0.timeIntervalSince(bolus.date)) <= mealBolusWindow }) { return .meal }
+            return .parent
+        }
+    }
+
+    static let giverLegend = [
+        "HVEM SOM GA INSULINET (journalen holder fire slag fra hverandre):",
+        "- Måltidsbolus: gitt for hånd av en forelder sammen med mat (innen 20 minutter fra maten).",
+        "- Egen korreksjon: gitt for hånd av en forelder uten mat, i Loop eller fra LoopFollow. Det er foreldrenes eget valg: de så noe Loop ikke tok.",
+        "- Høyvakt: en korreksjon høyvakten foreslo og en forelder godtok (i Loop eller LoopFollow), eller som høyvakten ga selv. Hver enkelt står i HØYVAKTENS DOSER OG FORSLAG.",
+        "- Loop selv: de små automatiske bolusene Loop gir hver runde ut fra prognosen og innstillingene. Ingen har valgt dem.",
+    ]
+
+    /// "09:46 0,5 E, 11:02 0,3 E", or "ingen".
+    static func doseList(_ doses: [NightscoutTreatment], _ calendar: Calendar) -> String {
+        let shown = doses.filter { ($0.insulin ?? 0) >= 0.05 }
+        return shown.isEmpty ? "ingen" : shown.map { "\(clock($0.date, calendar)) \(n($0.insulin ?? 0, 2)) E" }.joined(separator: ", ")
+    }
+
     // MARK: - Words
 
     static func n(_ value: Double?, _ digits: Int = 1) -> String {
@@ -131,7 +195,10 @@ enum InsightJournal {
     /// One line per night: glucose every hour from 21 to 06, the insulin, the food before it.
     static func nights(_ book: Book, count: Int = nightsShown) -> [String] {
         let calendar = book.calendar
-        var lines = ["NETTENE (siste \(count)): blodsukker hver hele time kl. 21, 22, 23, 00, 01, 02, 03, 04, 05 og 06 · bolus kl. 21–01 (automatisk + for hånd) og kl. 01–06 · aktivt insulin kl. 00:30 · mat etter kl. 18 · laveste kl. 00–06. «Natt til tir 8.12» er natten som ender tirsdag morgen."]
+        var lines = ["NETTENE (siste \(count)): blodsukker hver hele time kl. 21, 22, 23, 00, 01, 02, 03, 04, 05 og 06 · bolus kl. 21–01 og kl. 01–06, hver delt i Loop selv + egne korreksjoner + høyvakt + måltid · aktivt insulin kl. 00:30 · mat etter kl. 18 · laveste kl. 00–06. «Natt til tir 8.12» er natten som ender tirsdag morgen."]
+        func split(_ start: Date, _ end: Date) -> String {
+            "Loop \(n(book.units(.loop, start, end), 2)) + egne \(n(book.units(.parent, start, end), 2)) + høyvakt \(n(book.units(.watch, start, end), 2)) + måltid \(n(book.units(.meal, start, end), 2)) E"
+        }
         for back in 0..<count {
             let midnight = book.day(back)
             guard midnight.addingTimeInterval(.hours(6)) <= book.now else { continue }
@@ -143,7 +210,7 @@ enum InsightJournal {
             let one = midnight.addingTimeInterval(.hours(1))
             let six = midnight.addingTimeInterval(.hours(6))
             let food = book.meals(midnight.addingTimeInterval(-.hours(6)), six).map { "\(clock($0.start, calendar)) \(n($0.carbs, 0)) g \(foods($0))" }
-            lines.append("- natt til \(weekdayLabel(midnight, calendar)): \(hourly) · bolus 21–01: \(n(book.automatic(evening, one), 2)) + \(n(book.hand(evening, one), 2)) E, 01–06: \(n(book.automatic(one, six) + book.hand(one, six), 2)) E · aktivt 00:30: \(n(book.onBoard(midnight.addingTimeInterval(.minutes(30))), 2)) E · mat: \(food.isEmpty ? "ingen" : food.joined(separator: "; ")) · laveste \(n(book.values(midnight, six).min()))")
+            lines.append("- natt til \(weekdayLabel(midnight, calendar)): \(hourly) · bolus 21–01: \(split(evening, one)), 01–06: \(split(one, six)) · aktivt 00:30: \(n(book.onBoard(midnight.addingTimeInterval(.minutes(30))), 2)) E · mat: \(food.isEmpty ? "ingen" : food.joined(separator: "; ")) · laveste \(n(book.values(midnight, six).min()))")
         }
         return lines
     }
@@ -167,7 +234,7 @@ enum InsightJournal {
     /// One block per day: time in range, and every meal with what was eaten, given and followed.
     static func days(_ book: Book, count: Int = daysShown) -> [String] {
         let calendar = book.calendar
-        var lines = ["DAGENE (siste \(count)): hvert måltid med mat, karbo, bolus for hånd ved måltidet (±20 min), automatisk insulin de neste 3 t, og blodsukker før → høyest → etter 2 t → etter 3 t (laveste innen 4 t). Mat lagt inn med under 40 min mellomrom er ett måltid."]
+        var lines = ["DAGENE (siste \(count)): hvert måltid med mat, karbo, bolus for hånd ved måltidet (±20 min), automatisk insulin de neste 3 t, og blodsukker før → høyest → etter 2 t → etter 3 t (laveste innen 4 t). Mat lagt inn med under 40 min mellomrom er ett måltid. Under måltidene står dagens korreksjoner uten mat kl. 06–24: foreldrenes egne, høyvaktens, og hvor mye Loop ga selv."]
         for back in stride(from: count - 1, through: 0, by: -1) {
             let midnight = book.day(back)
             let end = min(book.now, midnight.addingTimeInterval(.hours(24)))
@@ -180,6 +247,8 @@ enum InsightJournal {
             for meal in book.meals(midnight.addingTimeInterval(.hours(5)), end) {
                 lines.append("  " + mealLine(meal, book))
             }
+            let morning = midnight.addingTimeInterval(.hours(6))
+            lines.append("  korreksjoner uten mat: egne \(doseList(book.doses(.parent, morning, end), calendar)) · høyvakt \(doseList(book.doses(.watch, morning, end), calendar)) · Loop selv i alt \(n(book.units(.loop, morning, end), 2)) E")
         }
         return lines
     }
@@ -301,18 +370,28 @@ enum InsightJournal {
 
     // MARK: - The whole journal, for the settings review
 
-    static func review(_ input: InsightBoardInput, board: InsightBoard) -> String {
+    /// `previous`: the review before this one, so what still holds stays as it was.
+    static func review(_ input: InsightBoardInput, board: InsightBoard, previous: InsightBoard.Review? = nil) -> String {
         let book = Book(input)
+        var before: [String] = []
+        if let previous {
+            before = [
+                "FORRIGE GJENNOMGANG (\(weekdayLabel(previous.createdAt, book.calendar)) \(clock(previous.createdAt, book.calendar))). Behold det som fortsatt stemmer; endre bare når dagene gir grunn til det:",
+                InsightChat.reviewText(previous),
+            ]
+        }
         let sections: [[String]] = [
             [timeLine(book)],
             InsightBoardBuilder.settingsText(input),
             settingsChanges(book),
             ["BLODSUKKER 14 DAGER:"] + InsightBoardBuilder.glucoseStatsText(input, glucose: book.glucose, days: [14]),
+            giverLegend,
             nights(book),
             days(book),
             watchDoses(book),
             podChanges(book),
             family(book),
+            before,
             rules(board),
         ]
         return sections.filter { !$0.isEmpty }.map { $0.joined(separator: "\n") }.joined(separator: "\n\n")
@@ -437,8 +516,11 @@ enum InsightJournal {
         hours.append("- Blodsukker hvert kvarter: " + points.joined(separator: ", "))
         let food = book.carbs.filter { $0.date >= from && $0.date <= now }.map { "\(clock($0.date, calendar)) \(n($0.carbs ?? 0, 0)) g \($0.foodType ?? "mat")" }
         hours.append("- Mat: " + (food.isEmpty ? "ingen" : food.joined(separator: "; ")))
-        let byHand = book.boluses.filter { !$0.isAutomatic && $0.date >= from && $0.date <= now && ($0.insulin ?? 0) >= 0.05 }.map { "\(clock($0.date, calendar)) \(n($0.insulin ?? 0, 2)) E" }
-        hours.append("- Bolus for hånd: " + (byHand.isEmpty ? "ingen" : byHand.joined(separator: "; ")) + " · automatisk i alt \(n(book.automatic(from, now.addingTimeInterval(1)), 2)) E")
+        let until = now.addingTimeInterval(1)
+        hours.append("- Måltidsbolus (forelder, med mat): " + doseList(book.doses(.meal, from, until), calendar))
+        hours.append("- Egne korreksjoner (forelder, uten mat, i Loop eller LoopFollow): " + doseList(book.doses(.parent, from, until), calendar))
+        hours.append("- Høyvaktens korreksjoner (foreslått og godtatt, eller gitt av høyvakten selv): " + doseList(book.doses(.watch, from, until), calendar))
+        hours.append("- Loop selv (automatiske boluser) i alt: \(n(book.units(.loop, from, until), 2)) E")
         if let loop = input.loop {
             var parts: [String] = []
             if let value = loop.glucoseMmol { parts.append("BS \(n(value))") }

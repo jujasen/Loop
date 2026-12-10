@@ -103,6 +103,44 @@ struct EveningWatchSettings: Codable, Equatable {
         min(max(value, range.lowerBound), range.upperBound)
     }
 
+    /// What LoopFollow and the insight send to change the watch: "key:value" pairs with commas
+    /// between, only the keys that change. Times are minutes after midnight, glucose mmol/L,
+    /// insulin units, decimals with a point. What can't be read is skipped, and the result is
+    /// clamped to the ranges, as from the settings screen. `resetLearned`: forget the learned dose.
+    func applying(_ text: String) -> (settings: EveningWatchSettings, resetLearned: Bool) {
+        var settings = self
+        var resetLearned = false
+        for part in text.split(separator: ",") {
+            let pair = part.split(separator: ":").map { String($0).trimmingCharacters(in: .whitespaces) }
+            guard pair.count == 2 else { continue }
+            let value = pair[1]
+            let isOn = value == "on"
+            let whole = Int(value)
+            let number = Double(value).flatMap { $0.isFinite ? $0 : nil }
+            switch pair[0] {
+            case "mode": settings.mode = Mode(rawValue: value) ?? settings.mode
+            case "followsAI": settings.followsAI = isOn
+            case "allDay": settings.allDay = isOn
+            case "start": settings.start = whole ?? settings.start
+            case "end": settings.end = whole ?? settings.end
+            case "lateFrom": settings.lateFrom = whole ?? settings.lateFrom
+            case "risingFrom": settings.risingFrom = number ?? settings.risingFrom
+            case "highFrom": settings.highFrom = number ?? settings.highFrom
+            case "startUnits": settings.startUnits = number ?? settings.startUnits
+            case "maximumIOB": settings.maximumIOB = number ?? settings.maximumIOB
+            case "maximumPerEvening": settings.maximumPerEvening = number ?? settings.maximumPerEvening
+            case "dosesPerEvening": settings.dosesPerEvening = whole ?? settings.dosesPerEvening
+            case "minutesBetween": settings.minutesBetween = whole ?? settings.minutesBetween
+            case "resetLearned": resetLearned = resetLearned || isOn
+            default: break
+            }
+        }
+        return (settings.clamped, resetLearned)
+    }
+
+    /// The version of `applying` this Loop understands, for LoopFollow: 2 = every setting.
+    static let remoteVersion = 2
+
     // Missing keys keep their defaults, so settings stored by an older build still load.
     private enum CodingKeys: String, CodingKey {
         case mode, allDay, start, end, risingFrom, highFrom, lateFrom, startUnits, maximumIOB, maximumPerEvening, dosesPerEvening, minutesBetween, followsAI
