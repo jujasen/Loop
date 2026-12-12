@@ -197,7 +197,7 @@ enum CareAlertNightscout {
         return change.isEmpty ? nil : change
     }
 
-    static func stateDocument(enabled: Bool, rules: [CareAlertKind: CareAlertRule], loopPhone: CareAlertDelivery, mute: CareAlertMute? = nil, pod: [String: Any]? = nil, state: CareAlertState, subscribers: [CareAlertSubscriberStatus], now: Date) throws -> [String: Any] {
+    static func stateDocument(enabled: Bool, rules: [CareAlertKind: CareAlertRule], loopPhone: CareAlertDelivery, mute: CareAlertMute? = nil, pod: [String: Any]? = nil, timeInRange: [String: Any]? = nil, state: CareAlertState, subscribers: [CareAlertSubscriberStatus], now: Date) throws -> [String: Any] {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .custom { date, encoder in
             var container = encoder.singleValueContainer()
@@ -239,6 +239,8 @@ enum CareAlertNightscout {
             "loopPhoneMute": muted,
             // An expired pod that still delivers, and its beeping: see PodExpiry.
             "pod": pod ?? NSNull(),
+            // The range time in range is counted in, set in Loop, for every LoopFollow (mg/dL).
+            "timeInRange": timeInRange ?? NSNull(),
             "remote": remoteParts,
             "episodes": episodes,
             "subscribers": try json(subscribers),

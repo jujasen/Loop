@@ -57,8 +57,8 @@ final class AddEditFavoriteFoodViewModel: ObservableObject {
     /// Folder the food is filed under, `nil` for unfiled.
     @Published var folderID: String? = nil
 
-    /// Folders offered in the folder picker. Empty when the caller has no folders to offer.
-    let folders: [FavoriteFoodFolder]
+    /// Folders offered in the folder picker; a new one can be made from the picker.
+    @Published private(set) var folders: [FavoriteFoodFolder]
 
     @Published var absorptionTime: TimeInterval
     let minAbsorptionTime = LoopConstants.minCarbAbsorptionTime
@@ -102,6 +102,24 @@ final class AddEditFavoriteFoodViewModel: ObservableObject {
         self.foodType = foodType
         self.absorptionTime = absorptionTime
         self.portions = [FavoriteFoodPortionDraft(carbsQuantity: carbsQuantity)]
+    }
+
+    /// Makes a folder and files the food in it (Julia, 12 December 2026: a new favorite should
+    /// offer to change the carbs, the name, the emoji and the folder). Saved at once, so the list
+    /// has it even if this food is not saved; the favorites screens pick it up.
+    func addFolder(named name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if let existing = UserDefaults.standard.favoriteFoodFolders.first(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+            if !folders.contains(existing) { folders.append(existing) }
+            folderID = existing.id
+            return
+        }
+        let folder = FavoriteFoodFolder(name: trimmed)
+        UserDefaults.standard.favoriteFoodFolders.append(folder)
+        folders.append(folder)
+        folderID = folder.id
+        NotificationCenter.default.post(name: .favoriteFoodsChangedBySync, object: nil)
     }
 
     var folderName: String? {

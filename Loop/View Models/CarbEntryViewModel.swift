@@ -313,6 +313,32 @@ final class CarbEntryViewModel: ObservableObject {
         }
     }
 
+    /// Takes the favorites as stored, after they were edited from the list of all favorites. The
+    /// selection follows its food, not its place in the list.
+    func reloadFavoriteFoods() {
+        let selectedID = selectedFavoriteFood?.id
+        let stored = UserDefaults.standard.favoriteFoods
+        // A food equals another by its id alone, so the content is compared.
+        if stored.map(\.id) != favoriteFoods.map(\.id)
+            || zip(stored, favoriteFoods).contains(where: { !$0.hasSameContent(as: $1) })
+        {
+            favoriteFoods = stored
+            // The chips keep their order; an edited food shows as it is now, a deleted one goes.
+            quickPickFavorites = quickPickFavorites.compactMap { chip in stored.first { $0.id == chip.id } }
+        }
+        let folders = UserDefaults.standard.favoriteFoodFolders
+        if folders != favoriteFoodFolders {
+            favoriteFoodFolders = folders
+        }
+        guard let selectedID else { return }
+        if let index = favoriteFoods.firstIndex(where: { $0.id == selectedID }) {
+            selectedFavoriteFoodIndex = index
+        } else {
+            selectedFavoriteFoodIndex = -1
+            selectedPortionID = nil
+        }
+    }
+
     var selectedFavoriteFood: StoredFavoriteFood? {
         guard favoriteFoods.indices.contains(selectedFavoriteFoodIndex) else { return nil }
         return favoriteFoods[selectedFavoriteFoodIndex]

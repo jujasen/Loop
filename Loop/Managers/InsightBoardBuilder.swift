@@ -42,6 +42,8 @@ struct InsightBoardInput {
     /// What the family has said about what the insight has shown, newest last.
     var feedback: [InsightFeedbackNote] = []
     var calendar: Calendar = .current
+    /// The range time in range is counted in, as set in Loop (mmol/L).
+    var rangeMmol: ClosedRange<Double> = 3.9...10
 }
 
 struct InsightBoardResult {
@@ -269,6 +271,8 @@ enum InsightBoardBuilder {
         board.context = context(input, board: board, glucose: glucose)
         board.mealNow = InsightJournal.mealNow(InsightJournal.Book(input, glucose: glucose))?.meal
         board.dayRange = dayRange(input, glucose: glucose)
+        board.rangeLow = input.rangeMmol.lowerBound
+        board.rangeHigh = input.rangeMmol.upperBound
         return InsightBoardResult(
             board: board,
             suggestions: suggestions.map { suggestion in
@@ -752,7 +756,7 @@ enum InsightBoardBuilder {
         let lows = loopLows(input, glucose: glucose)
         let lowDays = Set(lows.map { calendar.startOfDay(for: $0) }).count
         let readings = glucose.between(now.addingTimeInterval(-.hours(24 * Double(days))), now)
-        let inRange = readings.isEmpty ? nil : Int((Double(readings.filter { $0.mgdl >= 3.9 * mgdlPerMmol && $0.mgdl <= 10 * mgdlPerMmol }.count) / Double(readings.count) * 100).rounded())
+        let inRange = readings.isEmpty ? nil : Int((Double(readings.filter { isInRange($0.mgdl, input) }.count) / Double(readings.count) * 100).rounded())
 
         // Correction range.
         if let ranges = input.therapy.correctionRange, !ranges.isEmpty {
@@ -1752,6 +1756,9 @@ enum InsightBoardBuilder {
         if let value = t.insulinModel { lines.append("- Insulinmodell: \(modelName(value))") }
         if let value = t.dosingStrategy { lines.append("- Dosering: \(value == "automaticBolus" ? "automatisk bolus" : "bare midlertidig basal")") }
         if let value = t.closedLoop { lines.append("- Lukket loop: \(value ? "på" : "av")") }
+        // Said either way, so no AI ever guesses (12 December 2026: the chat proposed a change for
+        // kindergarten days while Loop had one set).
+        lines.append("SETT: " + InsightChat.setsRule(split: input.daySets != nil))
         if let daySets = input.daySets {
             lines.append("To sett: barnehage og hjemme. 06–17 kan være ulike, 17–06 er felles i begge. Loop bruker settet for i dag.")
             for (set, name) in [(InsightDayKind.kindergarten, "barnehage"), (.home, "hjemme")] {
@@ -1961,7 +1968,7 @@ enum InsightBoardBuilder {
         let inRange: [InsightBoard.Cell] = dates.map { day in
             let readings = glucose.between(day, min(now, day.addingTimeInterval(.hours(24))))
             guard readings.count >= 36 else { return InsightBoard.Cell(miss: nil, percent: nil, tone: .neutral) }
-            let percent = Int((Double(readings.filter { $0.mgdl >= 3.9 * mgdlPerMmol && $0.mgdl <= 10 * mgdlPerMmol }.count) / Double(readings.count) * 100).rounded())
+            let percent = Int((Double(readings.filter { isInRange($0.mgdl, input) }.count) / Double(readings.count) * 100).rounded())
             return InsightBoard.Cell(miss: nil, percent: percent, tone: percent >= 70 ? .good : percent >= 50 ? .watch : .bad)
         }
         rows.append(InsightBoard.Row(id: "in-range", title: text("In range", "Insight board: row for time in range"), cells: inRange))
@@ -2081,9 +2088,14 @@ enum InsightBoardBuilder {
             guard let start = calendar.date(byAdding: .day, value: -back, to: today), let end = calendar.date(byAdding: .day, value: 1, to: start) else { return nil }
             let readings = glucose.between(start, min(end, input.now))
             guard readings.count >= 24 else { return nil }
-            let inRange = readings.filter { $0.mgdl >= 3.9 * mgdlPerMmol && $0.mgdl <= 10 * mgdlPerMmol }.count
+            let inRange = readings.filter { isInRange($0.mgdl, input) }.count
             return Int((Double(inRange) / Double(readings.count) * 100).rounded())
         }
+    }
+
+    /// In the range time in range is counted in, as set in Loop.
+    static func isInRange(_ mgdl: Double, _ input: InsightBoardInput) -> Bool {
+        mgdl >= input.rangeMmol.lowerBound * mgdlPerMmol - 0.5 && mgdl <= input.rangeMmol.upperBound * mgdlPerMmol + 0.5
     }
 
     static func meal(for episode: InsightMealEpisode, input: InsightBoardInput, glucose: Glucose, carbGroups: [MealGroup]) -> InsightBoard.Meal {

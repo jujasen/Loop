@@ -35,8 +35,11 @@ struct InsightBoard: Codable, Equatable {
     var ai: AIAssessment?
     /// The high watch's main settings, so either app can show and change them.
     var highWatch: HighWatch?
-    /// Time in range 3.9–10 for each of the last 14 days, oldest first; nil without readings.
+    /// Time in range for each of the last 14 days, oldest first; nil without readings.
     var dayRange: [Int?]?
+    /// The range it is counted in, as set in Loop (mmol/L); nil on older boards, which counted 3.9–10.
+    var rangeLow: Double?
+    var rangeHigh: Double?
     /// When Loop started asking the AI for a new assessment, while it waits for the answer, so
     /// both apps can say a new one is on its way (Julia, 7 December 2026: "Må stå i øverste
     /// seksjon når siste oppdatering var og om en ny holder på å bli hentet").
@@ -553,6 +556,9 @@ extension InsightBoard {
         var findings: [Finding]
         /// The app's own rule suggestions it looked at and disagreed with, and why.
         var rejected: [Rejected]
+        /// Every main setting with the doctor's word on it: fine, keep an eye on, or change (Julia,
+        /// 12 December 2026: "ingen action items eller instillinger å vurdere"). Nil on older reviews.
+        var settings: [SettingVerdict]? = nil
 
         /// Shown while younger than this: one is made every morning.
         static let freshFor: TimeInterval = 36 * 3600
@@ -562,6 +568,27 @@ extension InsightBoard {
         }
 
         var proposals: [InsightChatProposal] { findings.compactMap(\.proposal) }
+    }
+
+    /// One setting as the review sees it.
+    struct SettingVerdict: Codable, Equatable, Identifiable, Hashable {
+        enum Verdict: String, Codable {
+            /// Fits: leave it.
+            case ok
+            /// Not clear yet: keep an eye on it, don't change it now.
+            case watch
+            /// Should change; a finding carries the proposal when Loop can carry it out.
+            case change
+        }
+
+        var id: String { name + value }
+        /// "Carb ratio lunch 11–14".
+        var name: String
+        /// "20 g/U".
+        var value: String
+        var verdict: Verdict
+        /// "Lunch ends high 5 of 7 days".
+        var note: String
     }
 
     struct ReviewStatus: Codable, Equatable {
@@ -602,6 +629,9 @@ extension InsightBoard {
         /// What should be seen afterwards, and what would show it was wrong.
         var expect: String?
         var watchFor: String?
+        /// The one thing to do about it, in everyday words, with or without a change to the
+        /// settings: "Give dinner's insulin 15 minutes before he eats" (since 12 December 2026).
+        var todo: String? = nil
     }
 
     struct Rejected: Codable, Equatable, Identifiable {
@@ -735,6 +765,16 @@ struct InsightChatProposal: Codable, Equatable, Hashable, Identifiable {
     /// What it is about, without the values, for holding it back.
     var topic: String { "chat|\(setting.rawValue)|\(set)|\(startHour)-\(endHour)" }
 
+    /// With one set in Loop there is nothing to tell apart: a change for kindergarten days or
+    /// home days is a change for every day (12 December 2026: the chat proposed a change "for
+    /// kindergarten days only" while Loop had one set).
+    func forSets(split: Bool) -> InsightChatProposal {
+        guard !split, set != "both" else { return self }
+        var proposal = self
+        proposal.set = "both"
+        return proposal
+    }
+
     /// As a board change, so it can be held back or rejected the same way.
     var asChange: InsightBoard.Change {
         InsightBoard.Change(id: id, label: label, reason: why, state: .open, activatedAt: nil, canUndo: false, decision: decision)
@@ -808,26 +848,39 @@ enum InsightChat {
     /// What the model is told: who it talks to, the rules, and everything Loop shares.
     static func system(board: InsightBoard, now: Date) -> String {
         var decisions: [String] = []
-        for check in board.settings {
-            guard let change = check.change, let decision = change.decision, decision.isActive(at: now) else { continue }
+        func note(_ label: String, _ decision: InsightBoard.Decision) {
             let kind: String
             switch decision.kind {
             case .held: kind = "holdt inne til \(decision.until.map { $0.formatted(.dateTime.day().month()) } ?? "senere")"
             case .notUseful: kind = "markert som ikke nyttig"
             case .wrong: kind = "markert som feil vurdering"
             }
-            decisions.append("- \(check.title) \(change.label): \(kind)\(decision.comment.map { ", fordi: «\($0)»" } ?? "")")
+            decisions.append("- \(label): \(kind)\(decision.comment.map { ", fordi: «\($0)»" } ?? "")")
+        }
+        for check in board.settings {
+            guard let change = check.change, let decision = change.decision, decision.isActive(at: now) else { continue }
+            note("\(check.title) \(change.label)", decision)
+        }
+        // The review's own proposals can be held back or rejected too, and those are the ones the
+        // screen shows.
+        for proposal in board.review?.proposals ?? [] {
+            guard let decision = proposal.decision, decision.isActive(at: now) else { continue }
+            note(proposal.label, decision)
         }
         let age = Int(now.timeIntervalSince(board.computedAt) / 60)
+        let sets = setsRule(split: board.splitByDayKind)
         return """
             Du er AI-en i innsikten til Walter, under to år, med type 1-diabetes og Loop (automatisk insulin, Omnipod DASH, Dexcom G7). Foreldrene skriver til deg på telefonen om situasjonen nå, om mønstre eller med spørsmål. Svar som en erfaren barnediabeteslege som kjenner dataene hans godt: praktisk og menneskelig. Snakk om Walter, maten og insulinen, ikke om at Loop bommer. Appens nåværende vurdering står under; vær enig med den med mindre du har en god grunn, og si da hvorfor.
 
             Regler:
             - Svar konkret og kort: maks 60 ord, korte setninger, gjerne 2–4 linjer som starter med «• ». Aldri en vegg av tekst. Bruk tall fra dataene under. Nøytralt bokmål (for eksempel «listen», ikke «lista»). Ingen innledning, ingen forbehold, ingen generelle diabetesråd og ingen «snakk med diabetesteamet».
             - Se på helheten: de siste timene, dagene og ukene, ikke bare akkurat nå. Har han ligget høyt i flere timer uten å gå ned, si hvorfor det kan være (insulinen virker svakt, poden, maten, Loop gir lite) og hva som bør gjøres.
-            - Når innstillinger vurderes, vurder ALLE: karbofaktor, ISF, basal natt og dag, korreksjonsområde, før måltid-mål, sikkerhetsgrense, maks basal, maks bolus, insulinmodell, de to settene (barnehage og hjemme) og høyvaktens innstillinger (grenser, dose, tak og tidsrom). Si hvilke som er viktigst å endre, og hvorfor.
+            - Når innstillinger vurderes, vurder ALLE: karbofaktor, ISF, basal natt og dag, korreksjonsområde, før måltid-mål, sikkerhetsgrense, maks basal, maks bolus, insulinmodell, settene (se SETT) og høyvaktens innstillinger (grenser, dose, tak og tidsrom). Si hvilke som er viktigst å endre, og hvorfor.
             - Når familien sier hva de ønsker (for eksempel «nærmere 6 enn 8–9»), finn hvilke innstillinger som får ham dit, og si hva det koster i flere lave. Et lite barn er svært følsomt for insulin; ta lave like alvorlig som høye.
-            - proposals: høyst 3 endringer, ett forsiktig steg om gangen: karbofaktor og ISF maks 20 %, basal maks 20 % eller 0,1 E/t, korreksjonsområdet og sikkerhetsgrensen maks 0,5, høyvaktens grenser maks 1, dose maks 0,2 E. from skal være nøyaktig verdien som gjelder nå for de timene og det settet. set er "kindergarten", "home" eller "both" ("both" for 17–06, og når Loop har ett sett). start_hour og end_hour (0–24) er timene for karbofaktor, ISF og basal; ellers 0 og 24. ISF i mmol/L per E. correction_range: from og to er nedre grense, from_high og to_high øvre; ellers er from_high og to_high 0. high_watch_all_day: 0 er av, 1 er på. why maks 10 ord. explain: \(InsightChat.explainRule) Foreslå bare endringer dataene støtter. Tom liste når svaret ikke handler om endringer.
+            - SETT: \(sets)
+            - Du og legens gjennomgang under er samme lege. Står det et forslag i gjennomgangen, er det forslaget du står bak: foreslå nøyaktig den samme endringen (samme innstilling, timer og verdier) når samtalen handler om det, og ikke en annen variant. Er du uenig med gjennomgangen, si hvorfor.
+            - Når familien spør hva de bør gjøre, svar med konkrete ting å gjøre (tidspunkt, mengde, hva de ser etter), ikke bare en beskrivelse.
+            - proposals: høyst 3 endringer, ett forsiktig steg om gangen: karbofaktor og ISF maks 20 %, basal maks 20 % eller 0,1 E/t, korreksjonsområdet og sikkerhetsgrensen maks 0,5, høyvaktens grenser maks 1, dose maks 0,2 E. from skal være nøyaktig verdien som gjelder nå for de timene og det settet (se INNSTILLINGER I LOOP NÅ). start_hour og end_hour (0–24) er timene for karbofaktor, ISF og basal; ellers 0 og 24. ISF i mmol/L per E. correction_range: from og to er nedre grense, from_high og to_high øvre; ellers er from_high og to_high 0. high_watch_all_day: 0 er av, 1 er på. why maks 10 ord. explain: \(InsightChat.explainRule) Foreslå bare endringer dataene støtter. Tom liste når svaret ikke handler om endringer.
             - Ikke foreslå noe som er holdt inne eller avvist (se BESLUTNINGER) med mindre familien spør om nettopp det.
             - Råd om akkurat nå (korreksjon eller karbo) bare når det spørres om. Gå ut fra appens vurdering og Loops anbefaling, og vær forsiktig med insulin.
             - remember: varige ønsker eller fakta familien forteller som bør huskes neste gang, skrevet som et faktum (for eksempel «Familien ønsker at han ligger nærmere 6 enn 8–9 på dagtid.»). Tom liste ellers.
@@ -845,13 +898,36 @@ enum InsightChat {
             """
     }
 
+    /// What every model is told about the sets: with one set, a change is for every day.
+    static func setsRule(split: Bool) -> String {
+        if split {
+            return "Loop har TO sett: barnehage og hjemme. 06–17 kan være ulike, 17–06 er felles. set er \"kindergarten\", \"home\" eller \"both\" (\"both\" for 17–06)."
+        }
+        return "Loop har ETT sett: de samme innstillingene gjelder hver dag, også barnehagedager. Barnehage og hjemme i dataene er bare for å se forskjell. En endring gjelder alle dager: set er alltid \"both\", og si aldri at en endring gjelder bare barnehagedager eller bare hjemmedager. Vil familien ha ulike innstillinger for barnehage og hjemme, må de først slå på to sett i Loop."
+    }
+
     /// The review as a few lines, for the chat.
     static func reviewText(_ review: InsightBoard.Review?) -> String {
         guard let review else { return "Ingen ennå." }
         var lines = [review.summary]
-        lines += review.findings.map { "- \($0.title): \($0.pattern) Årsak: \($0.cause)\($0.proposal.map { " Forslag: \($0.label)." } ?? "")" }
+        lines += review.findings.map { finding in
+            var line = "- \(finding.title): \(finding.pattern) Årsak: \(finding.cause)"
+            if let todo = finding.todo { line += " Gjør: \(todo)" }
+            if let proposal = finding.proposal {
+                line += " Forslag: \(proposal.label) [setting \(proposal.setting.rawValue), set \(proposal.set), timer \(proposal.startHour)–\(proposal.endHour), fra \(number(proposal.from)) til \(number(proposal.to))]."
+            }
+            return line
+        }
+        if let settings = review.settings, !settings.isEmpty {
+            lines.append("Innstillingene én for én:")
+            lines += settings.map { "- \($0.name) \($0.value): \($0.verdict == .ok ? "passer" : $0.verdict == .watch ? "følg med" : "bør endres"). \($0.note)" }
+        }
         lines += review.rejected.map { "- Forkastet «\($0.rule)»: \($0.why)" }
         return lines.joined(separator: "\n")
+    }
+
+    private static func number(_ value: Double) -> String {
+        String(format: "%g", value)
     }
 
     /// The conversation as chat turns, oldest first: what the AI proposed goes with its answer,
@@ -948,14 +1024,15 @@ enum InsightChat {
         }
     }
 
-    /// The model's JSON answer as a message; nil when it can't be read.
-    static func message(fromJSON text: String, now: Date) -> InsightChatMessage? {
+    /// The model's JSON answer as a message; nil when it can't be read. With one set in Loop,
+    /// every proposal is for every day.
+    static func message(fromJSON text: String, now: Date, splitByDayKind: Bool = true) -> InsightChatMessage? {
         struct Answer: Decodable {
             var answer: String
             var remember: [String]?
         }
         guard let data = json(in: text), let answer = try? JSONDecoder().decode(Answer.self, from: data) else { return nil }
         let remember = (answer.remember ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.prefix(2)
-        return InsightChatMessage(role: .assistant, text: answer.answer.trimmingCharacters(in: .whitespacesAndNewlines), proposals: proposals(fromJSON: text), remember: Array(remember), date: now)
+        return InsightChatMessage(role: .assistant, text: answer.answer.trimmingCharacters(in: .whitespacesAndNewlines), proposals: proposals(fromJSON: text).map { $0.forSets(split: splitByDayKind) }, remember: Array(remember), date: now)
     }
 }

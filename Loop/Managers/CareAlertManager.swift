@@ -244,6 +244,11 @@ final class CareAlertManager: ObservableObject {
     }
 
     /// A try at stopping the pod's beeping has ended: LoopFollow reads the outcome in the state.
+    /// The time-in-range range changed: LoopFollow gets it at once.
+    func timeInRangeChanged() {
+        Task { await share(now: Date(), force: false) }
+    }
+
     func podChanged() {
         Task { await share(now: Date(), force: false) }
     }
@@ -370,7 +375,7 @@ final class CareAlertManager: ObservableObject {
 
     private func share(now: Date, force: Bool) async {
         let statusList = subscribers.compactMap { statuses[$0.id] }
-        guard let document = try? CareAlertNightscout.stateDocument(enabled: isEnabled, rules: rules, loopPhone: loopPhone, mute: mute, pod: PodExpiryManager.shared.document(now: now), state: state, subscribers: statusList, now: now) else { return }
+        guard let document = try? CareAlertNightscout.stateDocument(enabled: isEnabled, rules: rules, loopPhone: loopPhone, mute: mute, pod: PodExpiryManager.shared.document(now: now), timeInRange: TimeInRangeSetting.document, state: state, subscribers: statusList, now: now) else { return }
         var comparable = document
         comparable["updatedAt"] = nil
         let changed = lastUploaded.map { !NSDictionary(dictionary: $0).isEqual(to: comparable) } ?? true

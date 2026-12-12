@@ -17,13 +17,18 @@ struct AddEditFavoriteFoodView: View {
     
     @State private var expandedRow: Row?
     @State private var showHowAbsorptionTimeWorks = false
+    @State private var showsNewFolder = false
+    @State private var newFolderName = ""
     
     private var isNewEntry = true
+    /// Editing on its own sheet: "Cancel" is there from the start, as there is no way back.
+    private var isCancellable = false
         
     /// Initializer for adding a new favorite food or editing a `StoredFavoriteFood`
-    init(originalFavoriteFood: StoredFavoriteFood? = nil, folders: [FavoriteFoodFolder] = [], initialFolderID: String? = nil, onSave: @escaping (NewFavoriteFood) -> Void, onDelete: ((StoredFavoriteFood) -> Void)? = nil) {
+    init(originalFavoriteFood: StoredFavoriteFood? = nil, folders: [FavoriteFoodFolder] = [], initialFolderID: String? = nil, isCancellable: Bool = false, onSave: @escaping (NewFavoriteFood) -> Void, onDelete: ((StoredFavoriteFood) -> Void)? = nil) {
         self._viewModel = StateObject(wrappedValue: AddEditFavoriteFoodViewModel(originalFavoriteFood: originalFavoriteFood, folders: folders, initialFolderID: initialFolderID, onSave: onSave, onDelete: onDelete))
         self.isNewEntry = originalFavoriteFood == nil
+        self.isCancellable = isCancellable
     }
     
     /// Initializer for presenting the `AddEditFavoriteFoodView` prepopulated from the `CarbEntryView`
@@ -54,7 +59,7 @@ struct AddEditFavoriteFoodView: View {
             content
                 .toolbar {
                     ToolbarItem(placement: .navigationBarLeading) {
-                        if viewModel.updatedFavoriteFood != nil {
+                        if viewModel.updatedFavoriteFood != nil || isCancellable {
                             dismissButton
                         }
                     }
@@ -117,11 +122,10 @@ struct AddEditFavoriteFoodView: View {
             AbsorptionTimePickerRow(absorptionTime: $viewModel.absorptionTime, isFocused: absorptionTimeFocused, validDurationRange: viewModel.absorptionRimesRange, showHowAbsorptionTimeWorks: $showHowAbsorptionTimeWorks)
                 .padding(.bottom, 2)
 
-            if !viewModel.folders.isEmpty {
-                CardSectionDivider()
+            // Always, so the first folder can be made from here too.
+            CardSectionDivider()
 
-                folderRow
-            }
+            folderRow
         }
         .padding(.vertical, 12)
         .padding(.horizontal)
@@ -229,6 +233,15 @@ struct AddEditFavoriteFoodView: View {
                         }
                     }
                 }
+
+                Divider()
+
+                Button(action: {
+                    newFolderName = ""
+                    showsNewFolder = true
+                }) {
+                    Label(String(localized: "New Folder…", comment: "Folder picker option on the favorite food screen that makes a new folder"), systemImage: "folder.badge.plus")
+                }
             } label: {
                 HStack(spacing: 4) {
                     Text(viewModel.folderName ?? noFolderTitle)
@@ -239,6 +252,15 @@ struct AddEditFavoriteFoodView: View {
             }
         }
         .accessibilityElement(children: .combine)
+        .alert(String(localized: "New Folder", comment: "Title of the alert that names a new favorite food folder"), isPresented: $showsNewFolder) {
+            TextField(String(localized: "Name", comment: "Placeholder for a new favorite food folder's name"), text: $newFolderName)
+            Button(String(localized: "Make", comment: "Button that makes the new favorite food folder")) {
+                viewModel.addFolder(named: newFolderName)
+            }
+            Button(String(localized: "Cancel", comment: "Button label for cancel"), role: .cancel) {}
+        } message: {
+            Text("The food is filed in it when you save.", comment: "Message in the alert that names a new favorite food folder")
+        }
     }
 
     private var noFolderTitle: String {

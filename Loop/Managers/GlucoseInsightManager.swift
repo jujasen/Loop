@@ -63,7 +63,9 @@ final class GlucoseInsightManager: ObservableObject {
     /// How each change the AI chat proposed is going, by id.
     @Published private(set) var chatProgress: [String: InsightBoardChangeProgress] = [:]
     /// The conversation with the AI in the insight (Julia, 6 December 2026).
-    private(set) lazy var chat = InsightChatModel(storageKey: "com.loopkit.Loop.insightChat") { system, turns in
+    private(set) lazy var chat = InsightChatModel(storageKey: "com.loopkit.Loop.insightChat", check: { [weak self] proposal in
+        await self?.checkedProposal(proposal)
+    }) { system, turns in
         try await Self.askChat(system: system, turns: turns)
     }
 
@@ -455,7 +457,11 @@ final class GlucoseInsightManager: ObservableObject {
             highWatch: EveningWatchManager.shared.settings,
             highWatchState: EveningWatchManager.shared.state,
             moments: moments,
-            feedback: defaults.insightFeedback
+            feedback: defaults.insightFeedback,
+            rangeMmol: {
+                let range = TimeInRangeSetting.mmol
+                return range.low...max(range.low + 0.1, range.high)
+            }()
         )
         lastBoardInput = input
         let result = await Task.detached(priority: .utility) { InsightBoardBuilder.build(input) }.value
@@ -878,12 +884,17 @@ final class GlucoseInsightManager: ObservableObject {
         for draft in answer.findings {
             var finding = draft.finding
             finding.picture = InsightJournal.picture(draft.evidence, book: book)
-            // Only what Loop can carry out as the settings are now; the finding stays.
-            if let proposal = finding.proposal, (try? await applyProposal(proposal, dryRun: true)) == nil {
-                log.default("Review proposal dropped, not possible as the settings are: %{public}@", proposal.id)
-                finding.proposal = nil
-                finding.expect = nil
-                finding.watchFor = nil
+            // Only what Loop can carry out as the settings are now, moved onto the value in use
+            // when the AI read it wrong; the finding stays either way.
+            if let proposal = finding.proposal {
+                if let checked = await checkedProposal(proposal) {
+                    finding.proposal = checked
+                } else {
+                    log.default("Review proposal dropped, not possible as the settings are: %{public}@", proposal.id)
+                    finding.proposal = nil
+                    finding.expect = nil
+                    finding.watchFor = nil
+                }
             }
             findings.append(finding)
         }
@@ -893,7 +904,8 @@ final class GlucoseInsightManager: ObservableObject {
             model: answer.model,
             summary: answer.summary,
             findings: findings,
-            rejected: answer.rejected.map { InsightBoard.Rejected(rule: $0.rule, why: $0.why, picture: InsightJournal.picture($0.evidence, book: book)) }
+            rejected: answer.rejected.map { InsightBoard.Rejected(rule: $0.rule, why: $0.why, picture: InsightJournal.picture($0.evidence, book: book)) },
+            settings: answer.settings.isEmpty ? nil : answer.settings
         )
         latestReview = review
         reviewProblem = nil
@@ -928,6 +940,93 @@ final class GlucoseInsightManager: ObservableObject {
             throw AIDoseAdvisor.AdviceError.unreadableResponse
         }
         return content
+    }
+
+    /// The proposal as Loop can carry it out now: for every day when Loop has one set, and moved
+    /// onto the value in use when the AI read the setting wrong. Nil when it can't be carried out.
+    /// (12 December 2026: the review's proposals were dropped without a word when `from` was off
+    /// by a little, so the screen showed patterns and nothing to do.)
+    func checkedProposal(_ written: InsightChatProposal) async -> InsightChatProposal? {
+        let proposal = written.forSets(split: DayProfileManager.shared.isEnabled)
+        if (try? await applyProposal(proposal, dryRun: true)) != nil { return proposal }
+        guard let repaired = repairedProposal(proposal), (try? await applyProposal(repaired, dryRun: true)) != nil else { return nil }
+        log.default("Proposal %{public}@ moved onto the value in use: %{public}@", proposal.id, repaired.id)
+        return repaired
+    }
+
+    /// The AI's change moved onto the value in use: the same direction and share, within one step.
+    private func repairedProposal(_ proposal: InsightChatProposal) -> InsightChatProposal? {
+        var repaired = proposal
+        func shifted(_ current: Double, limit: Double, round: Double) -> Double? {
+            let wanted = proposal.from > 0 ? current * proposal.to / proposal.from : current + proposal.to - proposal.from
+            let delta = max(-limit, min(limit, wanted - current))
+            let value = InsightBoardBuilder.roundTo(current + delta, round)
+            return abs(value - current) < round / 2 ? nil : value
+        }
+        switch proposal.setting {
+        case .carbRatio, .insulinSensitivity, .basalRate:
+            let setting: GlucoseInsightSuggestion.Setting = proposal.setting == .carbRatio ? .carbRatio : proposal.setting == .insulinSensitivity ? .insulinSensitivity : .basalRate
+            let kinds: [InsightDayKind?]
+            if DayProfileManager.shared.isEnabled {
+                switch proposal.set {
+                case "kindergarten": kinds = [.kindergarten]
+                case "home": kinds = [.home]
+                default: kinds = [.kindergarten, .home]
+                }
+            } else {
+                kinds = [nil]
+            }
+            let middle = TimeInterval((proposal.startHour + proposal.endHour) * 1800)
+            let currents = kinds.compactMap { kind -> Double? in
+                guard let items = scheduleItems(for: setting, set: kind)?.sorted(by: { $0.startTime < $1.startTime }), let first = items.first else { return nil }
+                return items.last { $0.startTime <= middle }?.value ?? first.value
+            }
+            // Both sets must have the same value for one proposal to move from it.
+            guard currents.count == kinds.count, let current = currents.first, currents.allSatisfy({ abs($0 - current) < 0.001 }), current > 0 else { return nil }
+            let limit = setting == .basalRate ? max(0.1, current * 0.2) : current * 0.2
+            let round = setting == .basalRate ? 0.05 : setting == .carbRatio ? 0.5 : 0.1
+            guard let to = shifted(current, limit: limit, round: round) else { return nil }
+            repaired.from = current
+            repaired.to = to
+        case .correctionRange:
+            let mgdl = InsightBoardBuilder.mgdlPerMmol
+            guard let ranges = settings().map({ TherapySnapshot($0) })?.correctionRange, !ranges.isEmpty else { return nil }
+            let bottom = InsightBoardBuilder.roundTo((ranges.map(\.min).min() ?? 0) / mgdl, 0.1)
+            let top = InsightBoardBuilder.roundTo((ranges.map(\.max).max() ?? 0) / mgdl, 0.1)
+            let lowShift = max(-0.5, min(0.5, proposal.to - proposal.from))
+            let highShift = proposal.fromHigh > 0 && proposal.toHigh > 0 ? max(-0.5, min(0.5, proposal.toHigh - proposal.fromHigh)) : lowShift
+            repaired.from = bottom
+            repaired.to = InsightBoardBuilder.roundTo(bottom + lowShift, 0.1)
+            repaired.fromHigh = top
+            repaired.toHigh = InsightBoardBuilder.roundTo(top + highShift, 0.1)
+        case .suspendThreshold:
+            guard let limit = settings().map({ TherapySnapshot($0) })?.suspendThreshold else { return nil }
+            let current = InsightBoardBuilder.roundTo(limit / InsightBoardBuilder.mgdlPerMmol, 0.1)
+            repaired.from = current
+            repaired.to = max(3.9, min(6, InsightBoardBuilder.roundTo(current + max(-0.5, min(0.5, proposal.to - proposal.from)), 0.1)))
+        case .highWatchHigh, .highWatchRising, .highWatchDose, .highWatchMaximumIOB, .highWatchMaximumPerEvening:
+            let watch = EveningWatchManager.shared
+            let current: Double
+            let limit: Double
+            let round: Double
+            switch proposal.setting {
+            case .highWatchHigh: (current, limit, round) = (watch.settings.highFrom, 1.0, 0.1)
+            case .highWatchRising: (current, limit, round) = (watch.settings.risingFrom, 1.0, 0.1)
+            case .highWatchDose: (current, limit, round) = (watch.state.learnedUnits ?? watch.settings.startUnits, 0.2, 0.05)
+            case .highWatchMaximumIOB: (current, limit, round) = (watch.settings.maximumIOB, 0.5, 0.05)
+            default: (current, limit, round) = (watch.settings.maximumPerEvening, 0.5, 0.05)
+            }
+            let delta = max(-limit, min(limit, proposal.to - proposal.from))
+            let to = InsightBoardBuilder.roundTo(current + delta, round)
+            guard abs(to - current) >= round / 2 else { return nil }
+            repaired.from = current
+            repaired.to = to
+        case .highWatchAllDay:
+            let current: Double = EveningWatchManager.shared.settings.allDay ? 1 : 0
+            guard (proposal.to >= 0.5 ? 1 : 0) != current else { return nil }
+            repaired.from = current
+        }
+        return repaired == proposal ? nil : repaired
     }
 
     /// Turns on a change the chat proposed, here in Loop.

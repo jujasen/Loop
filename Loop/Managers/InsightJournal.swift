@@ -234,7 +234,7 @@ enum InsightJournal {
     /// One block per day: time in range, and every meal with what was eaten, given and followed.
     static func days(_ book: Book, count: Int = daysShown) -> [String] {
         let calendar = book.calendar
-        var lines = ["DAGENE (siste \(count)): hvert måltid med mat, karbo, bolus for hånd ved måltidet (±20 min), automatisk insulin de neste 3 t, og blodsukker før → høyest → etter 2 t → etter 3 t (laveste innen 4 t). Mat lagt inn med under 40 min mellomrom er ett måltid. Under måltidene står dagens korreksjoner uten mat kl. 06–24: foreldrenes egne, høyvaktens, og hvor mye Loop ga selv."]
+        var lines = ["DAGENE (siste \(count)): hvert måltid med mat, karbo, bolus for hånd ved måltidet (±20 min), automatisk insulin de neste 3 t, og blodsukker før → høyest → etter 2 t → etter 3 t (laveste innen 4 t). Mat lagt inn med under 40 min mellomrom er ett måltid. Under måltidene står dagens korreksjoner uten mat kl. 06–24: foreldrenes egne, høyvaktens, og hvor mye Loop ga selv. «I mål» er målområdet familien har valgt i Loop: \(InsightBoardBuilder.mmol(book.input.rangeMmol.lowerBound))–\(InsightBoardBuilder.mmol(book.input.rangeMmol.upperBound)) mmol/L."]
         for back in stride(from: count - 1, through: 0, by: -1) {
             let midnight = book.day(back)
             let end = min(book.now, midnight.addingTimeInterval(.hours(24)))
@@ -243,7 +243,7 @@ enum InsightJournal {
             let total = Double(readings.count)
             func share(_ test: (Double) -> Bool) -> String { "\(Int((Double(readings.filter(test).count) / total * 100).rounded())) %" }
             let kind = InsightBoardBuilder.dayKind(of: midnight.addingTimeInterval(.hours(12)), book.input) == .kindergarten ? "barnehage" : "hjemme"
-            lines.append("\(weekdayLabel(midnight, calendar)) (\(kind)\(back == 0 ? ", så langt" : "")): i mål \(share { $0 >= 3.9 && $0 <= 10 }), over 13 \(share { $0 > 13 }), under 3,9 \(share { $0 < 3.9 })")
+            lines.append("\(weekdayLabel(midnight, calendar)) (\(kind)\(back == 0 ? ", så langt" : "")): i mål \(share { $0 >= book.input.rangeMmol.lowerBound - 0.03 && $0 <= book.input.rangeMmol.upperBound + 0.03 }), over 13 \(share { $0 > 13 }), under 3,9 \(share { $0 < 3.9 })")
             for meal in book.meals(midnight.addingTimeInterval(.hours(5)), end) {
                 lines.append("  " + mealLine(meal, book))
             }

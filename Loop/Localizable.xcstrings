@@ -52116,6 +52116,182 @@
           }
         }
       }
+    },
+    "Standard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard"
+          }
+        }
+      }
+    },
+    "The usual range for type 1 diabetes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det vanlige målområdet ved type 1-diabetes"
+          }
+        }
+      }
+    },
+    "Tight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stramt"
+          }
+        }
+      }
+    },
+    "Closer to a child without diabetes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nærmere et barn uten diabetes"
+          }
+        }
+      }
+    },
+    "Bottom of the range" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nedre grense"
+          }
+        }
+      }
+    },
+    "Top of the range" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Øvre grense"
+          }
+        }
+      }
+    },
+    "Own Range" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eget område"
+          }
+        }
+      }
+    },
+    "Time in Range" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tid i mål"
+          }
+        }
+      }
+    },
+    "Counted in %@ mmol/L" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regnes i %@ mmol/L"
+          }
+        }
+      }
+    },
+    "Time in range on the status screen, the chart's green band and the insight are all counted in this range. It is not the correction range Loop doses toward." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tid i mål på statusskjermen, det grønne feltet i grafen og innsikten regnes i dette området. Det er ikke korreksjonsområdet Loop doserer mot."
+          }
+        }
+      }
+    },
+    "Shared through Nightscout: every LoopFollow counts time in range the same way, unless someone turns that off there." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deles gjennom Nightscout: alle LoopFollow regner tid i mål på samme måte, med mindre noen slår det av der."
+          }
+        }
+      }
+    },
+    "New Folder…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ny mappe …"
+          }
+        }
+      }
+    },
+    "Make" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lag"
+          }
+        }
+      }
+    },
+    "The food is filed in it when you save." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matretten legges i den når du lagrer."
+          }
+        }
+      }
+    },
+    "Folders, Order and New Foods" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mapper, rekkefølge og nye matretter"
+          }
+        }
+      }
+    },
+    "Tap a food to change its name, carbs, emoji or folder." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trykk på en matrett for å endre navn, karbo, emoji eller mappe."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

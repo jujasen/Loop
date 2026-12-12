@@ -34,6 +34,7 @@
 		FA0060010000000000000005 /* NightscoutHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0060010000000000000006 /* NightscoutHistoryStore.swift */; };
 		FB0080010000000000000301 /* EveningWatchViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0080010000000000000302 /* EveningWatchViews.swift */; };
 		FB00C0010000000000000301 /* LowWatchViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000302 /* LowWatchViews.swift */; };
+		FB00C0010000000000000823 /* TimeInRangeSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000824 /* TimeInRangeSettingsView.swift */; };
 		FB00C0010000000000000641 /* CareAlertViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000642 /* CareAlertViews.swift */; };
 		FB00C0012811000000000501 /* WatchesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0012811000000000502 /* WatchesView.swift */; };
 		FB00C0012911000000000201 /* DayProfilesSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0012911000000000202 /* DayProfilesSection.swift */; };
@@ -61,6 +62,7 @@
 		FB0080010000000000000201 /* EveningWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0080010000000000000202 /* EveningWatch.swift */; };
 		FB00C0010000000000000101 /* LowWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000102 /* LowWatch.swift */; };
 		FB00C0010000000000000801 /* PodExpiry.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000802 /* PodExpiry.swift */; };
+		FB00C0010000000000000821 /* TimeInRangeSetting.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000822 /* TimeInRangeSetting.swift */; };
 		FB00C0010000000000000631 /* CareAlertManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000632 /* CareAlertManager.swift */; };
 		FB00C0010000000000000621 /* CareAlertNightscout.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000622 /* CareAlertNightscout.swift */; };
 		FB00C0010000000000000611 /* CareAlertText.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000612 /* CareAlertText.swift */; };
@@ -874,6 +876,7 @@
 		FA0060010000000000000006 /* NightscoutHistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightscoutHistoryStore.swift; sourceTree = "<group>"; };
 		FB0080010000000000000302 /* EveningWatchViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EveningWatchViews.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000302 /* LowWatchViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LowWatchViews.swift; sourceTree = "<group>"; };
+		FB00C0010000000000000824 /* TimeInRangeSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeInRangeSettingsView.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000642 /* CareAlertViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CareAlertViews.swift; sourceTree = "<group>"; };
 		FB00C0012811000000000502 /* WatchesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchesView.swift; sourceTree = "<group>"; };
 		FB00C0012911000000000202 /* DayProfilesSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayProfilesSection.swift; sourceTree = "<group>"; };
@@ -901,6 +904,7 @@
 		FB0080010000000000000202 /* EveningWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EveningWatch.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000102 /* LowWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LowWatch.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000802 /* PodExpiry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PodExpiry.swift; sourceTree = "<group>"; };
+		FB00C0010000000000000822 /* TimeInRangeSetting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeInRangeSetting.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000632 /* CareAlertManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CareAlertManager.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000622 /* CareAlertNightscout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CareAlertNightscout.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000612 /* CareAlertText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CareAlertText.swift; sourceTree = "<group>"; };
@@ -2177,6 +2181,7 @@
 				FA0050010000000000000008 /* AIDoseAdviceViews.swift */,
 				FB0080010000000000000302 /* EveningWatchViews.swift */,
 				FB00C0010000000000000302 /* LowWatchViews.swift */,
+				FB00C0010000000000000824 /* TimeInRangeSettingsView.swift */,
 				FB00C0010000000000000642 /* CareAlertViews.swift */,
 				FB00C0010000000000000724 /* SettingsHistoryView.swift */,
 				FB00C0012811000000000502 /* WatchesView.swift */,
@@ -2246,6 +2251,7 @@
 				FB0080010000000000000202 /* EveningWatch.swift */,
 				FB00C0010000000000000102 /* LowWatch.swift */,
 				FB00C0010000000000000802 /* PodExpiry.swift */,
+				FB00C0010000000000000822 /* TimeInRangeSetting.swift */,
 				FB00C0010000000000000632 /* CareAlertManager.swift */,
 				FB00C0010000000000000622 /* CareAlertNightscout.swift */,
 				FB00C0010000000000000702 /* CareAlertCritical.swift */,
@@ -3720,6 +3726,7 @@
 				FA0050010000000000000007 /* AIDoseAdviceViews.swift in Sources */,
 				FB0080010000000000000301 /* EveningWatchViews.swift in Sources */,
 				FB00C0010000000000000301 /* LowWatchViews.swift in Sources */,
+				FB00C0010000000000000823 /* TimeInRangeSettingsView.swift in Sources */,
 				FB00C0010000000000000641 /* CareAlertViews.swift in Sources */,
 				FB00C0010000000000000723 /* SettingsHistoryView.swift in Sources */,
 				FB00C0012811000000000501 /* WatchesView.swift in Sources */,
@@ -3747,6 +3754,7 @@
 				FB0080010000000000000201 /* EveningWatch.swift in Sources */,
 				FB00C0010000000000000101 /* LowWatch.swift in Sources */,
 				FB00C0010000000000000801 /* PodExpiry.swift in Sources */,
+				FB00C0010000000000000821 /* TimeInRangeSetting.swift in Sources */,
 				FB00C0010000000000000631 /* CareAlertManager.swift in Sources */,
 				FB00C0010000000000000621 /* CareAlertNightscout.swift in Sources */,
 				FB00C0010000000000000701 /* CareAlertCritical.swift in Sources */,

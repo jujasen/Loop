@@ -173,7 +173,7 @@ struct InsightWriter {
         return Input(
             localTime: GlucoseInsightWriter.localTime(now),
             todayIs: analysis.todayKind == .kindergarten ? "barnehagedag" : "hjemmedag",
-            settingsSets: daySetInUse.map { "To sett i Loop: barnehage og hjemme. 06–17 kan være ulike, 17–06 er like i begge. I bruk nå: \($0 == .kindergarten ? "barnehage" : "hjemme")." },
+            settingsSets: daySetInUse.map { "To sett i Loop: barnehage og hjemme. 06–17 kan være ulike, 17–06 er like i begge. I bruk nå: \($0 == .kindergarten ? "barnehage" : "hjemme")." } ?? InsightChat.setsRule(split: false),
             profile: Input.Profile(
                 kindergartenDays: profile.kindergartenWeekdays.sorted { ($0 + 5) % 7 < ($1 + 5) % 7 }.compactMap { (1...7).contains($0) ? weekdayNames[$0] : nil },
                 kindergartenMeals: profile.sortedMeals.map { "\($0.name) \(InsightAnalysis.clock($0.minuteOfDay))" },
@@ -318,7 +318,7 @@ struct InsightWriter {
         - nights: netter uten mat (00:30 til 05:30).
         - bolus_timing: hvor mange matføringer som fikk bolus idet maten ble lagt inn, og måltider med sen bolus.
         - recommendations: innstillingsendringer appen selv har funnet støtte for i dagene over. for_set sier hvilket sett endringen gjelder. Endringer du nevner, skal finnes her eller i appens kontroll i board_context; finn ikke på andre.
-        - settings_sets: når Loop har ett sett innstillinger for barnehagedager og ett for hjemmedager. Da kan dagtiden være ulik, så et mønster på barnehagedager og et motsatt på hjemmedager er ikke lenger en konflikt.
+        - settings_sets: om Loop har ett sett for alle dager eller to (barnehage og hjemme). Med to sett kan dagtiden være ulik, så et mønster på barnehagedager og et motsatt på hjemmedager er ikke en konflikt. Med ett sett gjelder enhver endring alle dager; foreslå aldri en endring bare for barnehagedager eller hjemmedager.
         - today, today_meals, recent_days (14 dager) og weeks (4 uker).
         - now_assessment: det appen viser om situasjonen akkurat nå.
         - last_hours: de siste timene som helhet når de skiller seg ut, for eksempel høy i flere timer uten å gå ned, eller lav flere ganger. Regnet ut i appen.
@@ -551,9 +551,11 @@ struct InsightReviewer {
         var summary: String
         var findings: [Draft]
         var rejected: [(rule: String, why: String, evidence: InsightJournal.Evidence)]
+        /// Every main setting with the doctor's word on it.
+        var settings: [InsightBoard.SettingVerdict] = []
 
         static func == (lhs: Answer, rhs: Answer) -> Bool {
-            lhs.model == rhs.model && lhs.summary == rhs.summary && lhs.findings == rhs.findings
+            lhs.model == rhs.model && lhs.summary == rhs.summary && lhs.findings == rhs.findings && lhs.settings == rhs.settings
                 && lhs.rejected.map(\.rule) == rhs.rejected.map(\.rule) && lhs.rejected.map(\.why) == rhs.rejected.map(\.why)
         }
     }
@@ -618,6 +620,13 @@ struct InsightReviewer {
                 var proposals: [InsightChat.RawProposal]
                 var expect: String
                 var watch_for: String
+                var todo: String?
+            }
+            struct Setting: Decodable {
+                var name: String
+                var value: String
+                var verdict: String
+                var note: String
             }
             struct Rejected: Decodable {
                 var rule: String
@@ -628,6 +637,7 @@ struct InsightReviewer {
             var summary: String
             var findings: [Finding]
             var rejected: [Rejected]
+            var settings: [Setting]?
         }
         guard let content = (try? JSONDecoder().decode(Completion.self, from: data))?.choices.first?.message.content,
               let json = InsightChat.json(in: content),
@@ -658,7 +668,8 @@ struct InsightReviewer {
                     picture: nil,
                     proposal: proposal,
                     expect: clean(finding.expect).map { short($0, 18) },
-                    watchFor: clean(finding.watch_for).map { short($0, 16) }
+                    watchFor: clean(finding.watch_for).map { short($0, 16) },
+                    todo: finding.todo.flatMap(clean).map { short($0, 18) }
                 ),
                 evidence: finding.evidence.evidence
             )
@@ -672,6 +683,10 @@ struct InsightReviewer {
             rejected: raw.rejected.prefix(3).compactMap { rejected in
                 guard let rule = clean(rejected.rule), let why = clean(rejected.why) else { return nil }
                 return (short(rule, 12), short(why, 22), rejected.evidence.evidence)
+            },
+            settings: (raw.settings ?? []).prefix(12).compactMap { setting in
+                guard let name = clean(setting.name), let verdict = InsightBoard.SettingVerdict.Verdict(rawValue: setting.verdict) else { return nil }
+                return InsightBoard.SettingVerdict(name: short(name, 6), value: clean(setting.value) ?? "", verdict: verdict, note: short(setting.note, 12))
             }
         )
     }
@@ -692,15 +707,29 @@ struct InsightReviewer {
         return [
             "type": "object",
             "additionalProperties": false,
-            "required": ["summary", "findings", "rejected"],
+            "required": ["summary", "findings", "settings", "rejected"],
             "properties": [
                 "summary": ["type": "string"],
+                "settings": [
+                    "type": "array",
+                    "items": [
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["name", "value", "verdict", "note"],
+                        "properties": [
+                            "name": ["type": "string"],
+                            "value": ["type": "string"],
+                            "verdict": ["type": "string", "enum": ["ok", "watch", "change"]] as [String: Any],
+                            "note": ["type": "string"],
+                        ] as [String: Any],
+                    ] as [String: Any],
+                ] as [String: Any],
                 "findings": [
                     "type": "array",
                     "items": [
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["title", "pattern", "cause", "confidence", "evidence", "proposals", "expect", "watch_for"],
+                        "required": ["title", "pattern", "cause", "confidence", "evidence", "proposals", "expect", "watch_for", "todo"],
                         "properties": [
                             "title": ["type": "string"],
                             "pattern": ["type": "string"],
@@ -710,6 +739,7 @@ struct InsightReviewer {
                             "proposals": chat["proposals"] ?? [:],
                             "expect": ["type": "string"],
                             "watch_for": ["type": "string"],
+                            "todo": ["type": "string"],
                         ] as [String: Any],
                     ] as [String: Any],
                 ] as [String: Any],
@@ -746,13 +776,16 @@ struct InsightReviewer {
         - Du går gjennom flere ganger i døgnet: om morgenen, før lunsj, om ettermiddagen og om kvelden. Dagen i dag står sist i DAGENE, merket «så langt». Se om den følger mønstrene fra dagene før eller bryter med dem, og si fra når noe nytt viser seg utover dagen. Én dag alene er sjelden nok til å endre en innstilling.
         - FORRIGE GJENNOMGANG står i journalen når det finnes en. Behold funn og forslag som fortsatt stemmer, med samme innhold, så de ikke kommer og går fra gang til gang. Legg til, endre eller fjern bare når dagene gir grunn til det.
         - Han er liten og følsom: lave tas like alvorlig som høye.
-        - Heller ett godt forslag enn tre svake. Ingen forslag er et godt svar når ingenting er tydelig.
+        - Heller ett godt forslag enn tre svake. Men foreldrene skal alltid gå fra gjennomgangen med noe å gjøre: hvert funn ender i en konkret handling (todo), også når ingen innstilling bør endres.
+        - Når du mener en innstilling bør endres (verdict change), skal et funn ha forslaget. Står det i journalen at Loop har ETT sett, gjelder alle forslag alle dager (set "both"), og du skal aldri foreslå en endring bare for barnehagedager eller hjemmedager.
 
         Svar:
         - summary: én setning, maks 16 ord: det viktigste mønsteret akkurat nå.
         - findings: 1–3 funn, det viktigste først. title maks 6 ord. pattern maks 20 ord: hva som skjer, når, og hvor mange av hvor mange dager eller netter. cause maks 16 ord: den mest sannsynlige årsaken, på hverdagsspråk. confidence: sure, likely eller unsure.
         - evidence: dagene som viser mønsteret, så appen kan tegne dem. kind nights: netter og kvelder, from_hour og to_hour er klokketimer (for eksempel 21 og 6, eller 21 og 2), og dates er datoen natten ender, skrevet som i NETTENE («8.12»). kind days: timer på dagtid (for eksempel 13 og 17), dates er dagen. kind doses: høyvaktens doser (appen tegner foreslått mot gitt). kind none: ingenting å tegne. Ta med alle datoene mønsteret viser seg på, ikke bare noen.
         - proposals: tom liste, eller nøyaktig én endring som funnet fører til. Ett forsiktig steg: karbofaktor og ISF maks 20 %, basal maks 20 % eller 0,1 E/t, korreksjonsområde og sikkerhetsgrense maks 0,5, høyvaktens grenser maks 1, høyvaktens dose maks 0,2 E. from er nøyaktig verdien som gjelder nå for de timene og det settet. set er "kindergarten", "home" eller "both" ("both" for 17–06 og når det bare er ett sett). start_hour og end_hour (0–24) for karbofaktor, ISF og basal, ellers 0 og 24. ISF i mmol/L per E. correction_range: from og to er nedre grense, from_high og to_high øvre; ellers er from_high og to_high 0. high_watch_all_day: 0 av, 1 på. high_watch_start_units: from er dosen i bruk nå (den lærte når den finnes, ellers startdosen); endringen setter ny dose og nullstiller det lærte. why maks 10 ord, med antall dager. explain: \(InsightChat.explainRule)
+        - todo: maks 16 ord, det dere gjør nå eller de neste dagene, på hverdagsspråk og konkret (når, hvor mye, hva dere ser etter). Med forslag: «Slå på endringen, og se om …». Uten forslag for eksempel «Gi middagsinsulinet 15 minutter før maten» eller «Følg med på kveldene denne uka; ikke endre ennå».
+        - settings: gå gjennom innstillingene én for én, slik en lege ville gjort på en kontroll: karbofaktor for hvert måltid, ISF dag og natt, basal natt og dag, korreksjonsområdet, sikkerhetsgrensen og høyvaktens grenser og dose. 5–10 rader. name maks 5 ord med tidsrom (for eksempel «Karbofaktor lunsj 11–14»), value slik den står nå med enhet, verdict ok (passer), watch (følg med, ikke endre ennå) eller change (bør endres, og da har et funn forslaget), note maks 10 ord med det som viser det.
         - expect: maks 14 ord om hva dere bør se de neste dagene hvis endringen er riktig. watch_for: maks 12 ord om hva som ville vist at den var feil. Tomme strenger uten forslag.
         - rejected: 0–3 av appens grove regler med «Forslag:» som du er uenig i. rule: innstillingen og endringen slik den står (for eksempel «Basal natt 0,15 → 0,1»). why: maks 16 ord, på hverdagsspråk. evidence som over, med dagene som viser hvorfor regelen tar feil.
         Nøytralt bokmål (for eksempel «listen», ikke «lista»). Ingen innledning, ingen forbehold, ingen «snakk med diabetesteamet».

@@ -125,6 +125,7 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
     @State private var wrongReason = ""
     @State private var showsHeld = false
     @State private var showsRejected = false
+    @State private var showsFineSettings = false
     @State private var dayIndex = 0
     @State private var expandedMeal: String?
     @State private var showsWhy = false
@@ -450,6 +451,9 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
             ForEach(shown) { finding in
                 findingCard(finding)
             }
+            if let settings = review.settings, !settings.isEmpty {
+                settingVerdicts(settings)
+            }
             if !held.isEmpty {
                 DisclosureGroup(isExpanded: $showsHeld) {
                     ForEach(held) { item in
@@ -515,6 +519,16 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if let todo = finding.todo, !todo.isEmpty {
+                Label {
+                    Text(todo)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(Color.accentColor)
+                }
+                .font(.footnote.weight(.semibold))
+            }
             if let proposal = finding.proposal {
                 readyRow(Ready(change: proposal.asChange, proposal: proposal, title: proposal.labelWithoutSet, set: InsightBoardSetTag(proposal: proposal, board: board)), finding: finding)
                     .padding(10)
@@ -522,6 +536,69 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
             }
         }
         .padding(.vertical, 4)
+    }
+
+    /// Every main setting with the doctor's word on it: what to change and what to watch first,
+    /// what fits folded under them.
+    @ViewBuilder
+    private func settingVerdicts(_ settings: [InsightBoard.SettingVerdict]) -> some View {
+        let order: [InsightBoard.SettingVerdict.Verdict] = [.change, .watch]
+        let open = settings.filter { $0.verdict != .ok }.sorted { (order.firstIndex(of: $0.verdict) ?? 2) < (order.firstIndex(of: $1.verdict) ?? 2) }
+        let fine = settings.filter { $0.verdict == .ok }
+        VStack(alignment: .leading, spacing: 8) {
+            Text(Self.text("The Settings One by One"))
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+            ForEach(open) { setting in
+                settingVerdictRow(setting)
+            }
+            if !fine.isEmpty {
+                DisclosureGroup(isExpanded: $showsFineSettings) {
+                    ForEach(fine) { setting in
+                        settingVerdictRow(setting)
+                    }
+                } label: {
+                    Label(String(format: Self.text("Fits as it is: %d"), fine.count), systemImage: "checkmark.circle")
+                        .font(.footnote)
+                        .foregroundStyle(.green)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func settingVerdictRow(_ setting: InsightBoard.SettingVerdict) -> some View {
+        let (symbol, color, word): (String, Color, String) = {
+            switch setting.verdict {
+            case .change: return ("pencil.circle.fill", .orange, Self.text("Change"))
+            case .watch: return ("eye.circle.fill", .blue, Self.text("Keep an eye on"))
+            case .ok: return ("checkmark.circle.fill", .green, Self.text("Fits"))
+            }
+        }()
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: symbol)
+                .foregroundStyle(color)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(setting.name)
+                        .font(.footnote.weight(.semibold))
+                    Text(setting.value)
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 4)
+                    Text(word)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(color)
+                }
+                if !setting.note.isEmpty {
+                    Text(setting.note)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     static func confidenceText(_ confidence: InsightBoard.Finding.Confidence) -> String {
@@ -1006,6 +1083,8 @@ struct InsightBoardSections<Setup: View, AfterNow: View>: View {
         } header: {
             HStack {
                 Text(Self.text("14 Days in Range"))
+                Text(verbatim: "\((board.rangeLow ?? 3.9).formatted(.number.precision(.fractionLength(1))))–\((board.rangeHigh ?? 10).formatted(.number.precision(.fractionLength(1))))")
+                    .foregroundStyle(.secondary)
                 Spacer()
                 Text(String(format: Self.text("average %d %%"), average))
             }
@@ -1052,6 +1131,8 @@ enum InsightBoardSetTag: Equatable {
     }
 
     private init?(raw: String, board: InsightBoard) {
+        // With one set there is no set to name: a change is for every day.
+        guard board.splitByDayKind else { return nil }
         switch raw {
         case "kindergarten": self = .kindergarten
         case "home": self = .home
@@ -1863,6 +1944,10 @@ struct InsightBoardFlow: Layout {
 @MainActor
 final class InsightChatModel: ObservableObject {
     typealias Ask = (_ system: String, _ turns: [(role: String, content: String)]) async throws -> String
+    /// Checks a proposal against the settings as they are now, and gives it back (corrected to
+    /// the value in use) or nil when it can't be carried out. Only Loop can; LoopFollow sends
+    /// what the AI wrote, and Loop checks it when it is turned on.
+    typealias Check = (InsightChatProposal) async -> InsightChatProposal?
 
     @Published private(set) var messages: [InsightChatMessage]
     @Published private(set) var isAsking = false
@@ -1871,10 +1956,12 @@ final class InsightChatModel: ObservableObject {
     private let storageKey: String
     private let defaults: UserDefaults
     private let ask: Ask
+    private let check: Check?
 
-    init(storageKey: String = "insightChatMessages", defaults: UserDefaults = .standard, ask: @escaping Ask) {
+    init(storageKey: String = "insightChatMessages", defaults: UserDefaults = .standard, check: Check? = nil, ask: @escaping Ask) {
         self.storageKey = storageKey
         self.defaults = defaults
+        self.check = check
         self.ask = ask
         messages = defaults.data(forKey: storageKey).flatMap { try? JSONDecoder().decode([InsightChatMessage].self, from: $0) } ?? []
     }
@@ -1889,10 +1976,18 @@ final class InsightChatModel: ObservableObject {
         isAsking = true
         let system = InsightChat.system(board: board, now: now)
         let turns = InsightChat.turns(messages)
+        let split = board.splitByDayKind
         Task {
             do {
                 let answer = try await ask(system, turns)
-                if let message = InsightChat.message(fromJSON: answer, now: Date()) {
+                if var message = InsightChat.message(fromJSON: answer, now: Date(), splitByDayKind: split) {
+                    if let check {
+                        var checked: [InsightChatProposal] = []
+                        for proposal in message.proposals {
+                            if let fine = await check(proposal) { checked.append(fine) }
+                        }
+                        message.proposals = checked
+                    }
                     messages.append(message)
                     save()
                 } else {

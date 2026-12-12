@@ -136,6 +136,13 @@ final class StatusTableViewController: LoopChartsTableViewController {
                     self?.reloadData(animated: true)
                 }
             },
+            // A new time-in-range range: the green band and the statistics count again.
+            notificationCenter.addObserver(forName: .timeInRangeChanged, object: nil, queue: nil) { [weak self] _ in
+                DispatchQueue.main.async {
+                    self?.refreshContext.update(with: .glucose)
+                    self?.reloadData(animated: false)
+                }
+            },
             // The chart and statistics rows are sized from the text they hold, so a change
             // to the text size in iOS Settings has to re-measure them.
             notificationCenter.addObserver(forName: UIContentSizeCategory.didChangeNotification, object: nil, queue: nil) { [weak self] _ in

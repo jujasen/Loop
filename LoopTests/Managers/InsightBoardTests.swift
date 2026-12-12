@@ -634,6 +634,8 @@ final class InsightBoardTests: XCTestCase {
 
     func testEveryChangeSaysWhichSettingAndWhichSet() throws {
         var board = InsightBoardBuilder.build(input(weakEvenings(days: 10...17), now: date(18, 12), therapy: therapy(isf: 14))).board
+        // Tags are for a Loop with two sets; with one, no change is marked 🏫 or 🏠 (12 December 2026).
+        board.splitByDayKind = true
         let proposal = InsightChatProposal(setting: .carbRatio, set: "kindergarten", startHour: 13, endHour: 18, from: 20, to: 17, fromHigh: 0, toHigh: 0, why: "")
         XCTAssertFalse(proposal.labelWithoutSet.contains("🏫"))
         XCTAssertTrue(proposal.labelWithoutSet.contains("13–18"))
@@ -725,5 +727,103 @@ final class InsightBoardTests: XCTestCase {
         board.highWatch = watch()
         board.ai = nil
         XCTAssertEqual(board.nowAdvice(at: now), .own)
+    }
+
+    // MARK: - One set (12 December 2026)
+
+    /// Julia had one set turned on, and the chat proposed a change for kindergarten days only.
+    func testWithOneSetEveryProposalIsForEveryDay() throws {
+        let oneSet = InsightBoardBuilder.build(input(weakEvenings(days: 10...17), now: date(18, 12), therapy: therapy(isf: 14))).board
+        XCTAssertFalse(oneSet.splitByDayKind)
+
+        // Every model is told, in the data it gets and in the chat's rules.
+        XCTAssertTrue(oneSet.context?.contains("Loop har ETT sett") ?? false)
+        let system = InsightChat.system(board: oneSet, now: date(18, 12))
+        XCTAssertTrue(system.contains("Loop har ETT sett"), system)
+        XCTAssertFalse(system.contains("de to settene"))
+
+        // What the model writes for kindergarten days becomes a change for every day.
+        let answer = """
+        {"answer":"• Lunsj går høyt.","proposals":[{"setting":"carb_ratio","set":"kindergarten","start_hour":11,"end_hour":14,"from":20,"to":17,"from_high":0,"to_high":0,"why":"Lunsj høyt 5 av 7","explain":"Mer til lunsj."}],"remember":[]}
+        """
+        let message = try XCTUnwrap(InsightChat.message(fromJSON: answer, now: date(18, 12), splitByDayKind: oneSet.splitByDayKind))
+        XCTAssertEqual(message.proposals.map(\.set), ["both"])
+        XCTAssertFalse(message.proposals[0].label.contains("🏫"))
+        // And the screen names no set for it.
+        XCTAssertNil(InsightBoardSetTag(proposal: message.proposals[0], board: oneSet))
+
+        // With two sets it stays a kindergarten change, tagged so.
+        var twoSetsInput = input(weakEvenings(days: 10...17), now: date(18, 12), therapy: therapy(isf: 14))
+        twoSetsInput.daySets = [.kindergarten: therapy(isf: 14), .home: therapy(isf: 14)]
+        let twoSets = InsightBoardBuilder.build(twoSetsInput).board
+        XCTAssertTrue(InsightChat.system(board: twoSets, now: date(18, 12)).contains("Loop har TO sett"))
+        let split = try XCTUnwrap(InsightChat.message(fromJSON: answer, now: date(18, 12), splitByDayKind: true))
+        XCTAssertEqual(split.proposals.map(\.set), ["kindergarten"])
+        XCTAssertEqual(InsightBoardSetTag(proposal: split.proposals[0], board: twoSets), .kindergarten)
+    }
+
+    /// The chat and the review are one doctor: the chat sees the review's proposal with its exact
+    /// values, what to do about each pattern, and a review proposal that has been rejected.
+    func testTheChatStandsBehindTheReview() throws {
+        var board = InsightBoardBuilder.build(input(weakEvenings(days: 10...17), now: date(18, 12), therapy: therapy(isf: 14))).board
+        var proposal = InsightChatProposal(setting: .highWatchDose, set: "both", startHour: 0, endHour: 24, from: 0.34, to: 0.45, fromHigh: 0, toHigh: 0, why: "Dere ga mer 6 ganger")
+        let finding = InsightBoard.Finding(id: "f0", title: "Høyt før midnatt", pattern: "Over 12 kl. 22–02 seks av 14 netter.", cause: "Korreksjonene er for små.", confidence: .likely, picture: nil, proposal: proposal, expect: nil, watchFor: nil, todo: "Slå på endringen, og se om kveldene blir kortere høye.")
+        board.review = InsightBoard.Review(id: "r", createdAt: date(18, 6), model: "m", summary: "Høye kvelder.", findings: [finding], rejected: [], settings: [
+            InsightBoard.SettingVerdict(name: "Karbofaktor lunsj 11–14", value: "20 g/E", verdict: .watch, note: "Høyt etter lunsj 3 av 7 dager"),
+        ])
+        var system = InsightChat.system(board: board, now: date(18, 12))
+        XCTAssertTrue(system.contains("Gjør: Slå på endringen"), system)
+        XCTAssertTrue(system.contains("setting high_watch_start_units, set both, timer 0–24, fra 0.34 til 0.45"), system)
+        XCTAssertTrue(system.contains("Karbofaktor lunsj 11–14 20 g/E: følg med"), system)
+        XCTAssertTrue(system.contains("samme lege"))
+        XCTAssertTrue(system.contains("BESLUTNINGER OM APPENS FORSLAG:\nIngen."))
+
+        // Rejected on the screen: the chat is told, so it does not propose it again.
+        proposal.decision = InsightBoard.Decision(kind: .wrong, date: date(18, 9), until: nil, comment: "Han trenger større korreksjoner")
+        board.review?.findings[0].proposal = proposal
+        system = InsightChat.system(board: board, now: date(18, 12))
+        XCTAssertTrue(system.contains("markert som feil vurdering, fordi: «Han trenger større korreksjoner»"), system)
+
+        // The new parts reach LoopFollow, and an older review without them still reads.
+        XCTAssertEqual(try InsightBoard.decoder().decode(InsightBoard.self, from: InsightBoard.encoder().encode(board)).review, board.review)
+        let old = Data(#"{"id":"f","title":"t","pattern":"p","cause":"c","confidence":"sure"}"#.utf8)
+        XCTAssertNil(try JSONDecoder().decode(InsightBoard.Finding.self, from: old).todo)
+    }
+
+    /// Every finding ends in something to do, and every setting gets a word.
+    func testTheReviewGivesSomethingToDoAndGoesThroughEverySetting() throws {
+        let content = """
+        {"summary":"Høyt etter lunsj.","findings":[{"title":"Høyt etter lunsj","pattern":"Over 10 kl. 13–15 på 5 av 7 dager.","cause":"Lunsjen får for lite insulin.","confidence":"likely","evidence":{"kind":"days","from_hour":11,"to_hour":16,"dates":["17.11"]},"proposals":[],"expect":"","watch_for":"","todo":"Gi lunsjinsulinet 10 minutter før maten denne uka."}],"settings":[{"name":"Karbofaktor lunsj 11–14","value":"20 g/E","verdict":"watch","note":"Høyt etter lunsj 5 av 7"},{"name":"Basal natt 00–06","value":"0,15 E/t","verdict":"ok","note":"Rolige netter er flate"},{"name":"Ukjent","value":"","verdict":"maybe","note":""}],"rejected":[]}
+        """
+        let completion = try JSONSerialization.data(withJSONObject: ["choices": [["message": ["content": content]]]])
+        let answer = try InsightReviewer.parse(completion, model: "claude-opus-5-5")
+        XCTAssertEqual(answer.findings.first?.finding.todo, "Gi lunsjinsulinet 10 minutter før maten denne uka.")
+        XCTAssertEqual(answer.settings.map(\.verdict), [.watch, .ok])
+        XCTAssertEqual(answer.settings.first?.value, "20 g/E")
+
+        // The schema asks for both, so a strict answer always has them.
+        let schema = InsightReviewer.schema
+        XCTAssertEqual(schema["required"] as? [String], ["summary", "findings", "settings", "rejected"])
+        let findingItems = ((schema["properties"] as? [String: Any])?["findings"] as? [String: Any])?["items"] as? [String: Any]
+        XCTAssertTrue((findingItems?["required"] as? [String])?.contains("todo") ?? false)
+        XCTAssertTrue(InsightReviewer.prompt.contains("todo:"))
+    }
+
+    /// Time in range is counted in the range set in Loop, and the AI is told which it is.
+    func testTimeInRangeFollowsTheRangeSetInLoop() {
+        var input = input(NightscoutHistory(), now: date(18, 12), therapy: therapy(isf: 14))
+        let mgdl = { (mmol: Double) in mmol * InsightBoardBuilder.mgdlPerMmol }
+        XCTAssertTrue(InsightBoardBuilder.isInRange(mgdl(9.5), input), "standard 3.9–10")
+        input.rangeMmol = 3.9...7.8
+        XCTAssertFalse(InsightBoardBuilder.isInRange(mgdl(9.5), input), "tight 3.9–7.8")
+        XCTAssertTrue(InsightBoardBuilder.isInRange(mgdl(7.8), input))
+        XCTAssertTrue(InsightBoardBuilder.isInRange(70, input), "70 mg/dL is 3.9 mmol/L")
+
+        // Kept within sensible limits, never narrower than 1.5.
+        let clamped = TimeInRangeSetting.clamped(low: 6, high: 6.5)
+        XCTAssertEqual(clamped.low, 6)
+        XCTAssertEqual(clamped.high, 7.5)
+        XCTAssertEqual(TimeInRangeSetting.clamped(low: 1, high: 30).low, 3)
+        XCTAssertEqual(TimeInRangeSetting.clamped(low: 1, high: 30).high, 14)
     }
 }

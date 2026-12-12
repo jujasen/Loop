@@ -55,6 +55,7 @@ public struct SettingsView: View {
             case aiDoseAdvice
             case eveningWatch
             case lowWatch
+            case timeInRange
         }
     }
     
@@ -136,6 +137,8 @@ public struct SettingsView: View {
                     EveningWatchSettingsView()
                 case .lowWatch:
                     LowWatchSettingsView()
+                case .timeInRange:
+                    TimeInRangeSettingsView()
                 }
             }
         }
@@ -407,6 +410,11 @@ extension SettingsView {
                         imageView: Image(systemName: "chart.line.downtrend.xyaxis").resizable().scaledToFit().frame(width: 30, height: 30).foregroundColor(carbTintColor),
                         label: LowWatchText.name,
                         descriptiveText: String(localized: "Fast carbs before a low", comment: "Descriptive text for the low watch settings row"))
+            LargeButton(action: { sheet = .timeInRange },
+                        includeArrow: true,
+                        imageView: Image(systemName: "target").resizable().scaledToFit().frame(width: 30, height: 30).foregroundColor(.green),
+                        label: String(localized: "Time in Range", comment: "Title of the time in range settings row"),
+                        descriptiveText: String(format: String(localized: "Counted in %@ mmol/L", comment: "Descriptive text for the time in range settings row (1: the range)"), TimeInRangeSetting.rangeText))
             LargeButton(action: { sheet = .pumpDeliveryAlert },
                         includeArrow: true,
                         imageView: Image(systemName: "drop.triangle").resizable().scaledToFit().frame(width: 30, height: 30).foregroundColor(.orange),

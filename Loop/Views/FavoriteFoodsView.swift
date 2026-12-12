@@ -133,6 +133,40 @@ struct FavoriteFoodsView: View {
     }
 }
 
+/// One favorite food's editor on its own sheet, opened from the list of all favorites on the
+/// carb screen (Julia, 12 December 2026: "når man går inn på alle favoritter må man kunne
+/// redigere favorittlisten og enkle favoritter via der"). Saves through the same list model as
+/// the favorites screen, so the change is shared with LoopFollow the same way.
+struct FavoriteFoodQuickEditView: View {
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var list = FavoriteFoodsViewModel()
+
+    let food: StoredFavoriteFood
+
+    var body: some View {
+        NavigationView {
+            // The food as stored now, in case it changed since the list was drawn.
+            let current = list.favoriteFoods.first { $0.id == food.id } ?? food
+            AddEditFavoriteFoodView(
+                originalFavoriteFood: current,
+                folders: list.folders,
+                isCancellable: true,
+                onSave: { edited in
+                    list.selectedFood = current
+                    list.isEditViewActive = true
+                    list.onFoodSave(edited)
+                    dismiss()
+                },
+                onDelete: { deleted in
+                    list.onFoodDelete(deleted)
+                    dismiss()
+                }
+            )
+            .id(current.id)
+        }
+    }
+}
+
 extension FavoriteFoodsView {
     /// This list is shared with the caregiver app through Nightscout, so it is worth saying so —
     /// and worth showing when the two last agreed.

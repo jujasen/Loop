@@ -155,7 +155,7 @@ struct CarbEntryView: View, HorizontalSizeClassOverride {
         .sheet(isPresented: $showAddFavoriteFood, onDismiss: clearExpandedRow) {
             AddEditFavoriteFoodView(name: viewModel.foodName, carbsQuantity: $viewModel.carbsQuantity.wrappedValue, foodType: $viewModel.foodType.wrappedValue, absorptionTime: $viewModel.absorptionTime.wrappedValue, folders: viewModel.favoriteFoodFolders, onSave: onFavoriteFoodSave(_:))
         }
-        .sheet(isPresented: $showFavoriteFoodPicker) {
+        .sheet(isPresented: $showFavoriteFoodPicker, onDismiss: viewModel.reloadFavoriteFoods) {
             FavoriteFoodPickerView(
                 sections: viewModel.favoriteFoodSections,
                 selectedFood: viewModel.selectedFavoriteFood,
@@ -165,7 +165,8 @@ struct CarbEntryView: View, HorizontalSizeClassOverride {
                 onSelect: { food, portion in
                     viewModel.selectFavoriteFood(food, portion: portion)
                     showFavoriteFoodPicker = false
-                }
+                },
+                onEdited: viewModel.reloadFavoriteFoods
             )
         }
         .sheet(isPresented: $showHowAbsorptionTimeWorks) {
@@ -744,18 +745,27 @@ struct FavoriteFoodPickerView: View {
     let carbFormatter: QuantityFormatter
     let absorptionTimeFormatter: DateComponentsFormatter
     let onSelect: (StoredFavoriteFood?, FavoriteFoodPortion?) -> Void
+    /// A food or the list was changed here: the carb screen reads the favorites again.
+    let onEdited: () -> Void
 
     @State private var searchText = ""
     /// Foods with several amounts that are tapped open. The selected one starts open.
     @State private var expandedFoodIDs: Set<String>
+    /// "Edit" is on: a tap opens a food's editor instead of choosing it (Julia, 12 December 2026:
+    /// "når man går inn på alle favoritter må man kunne redigere favorittlisten og enkle
+    /// favoritter via der").
+    @State private var isEditing = false
+    @State private var editingFood: StoredFavoriteFood?
+    @State private var showsWholeList = false
 
-    init(sections: [FavoriteFoodSection], selectedFood: StoredFavoriteFood?, selectedPortionID: String?, carbFormatter: QuantityFormatter, absorptionTimeFormatter: DateComponentsFormatter, onSelect: @escaping (StoredFavoriteFood?, FavoriteFoodPortion?) -> Void) {
+    init(sections: [FavoriteFoodSection], selectedFood: StoredFavoriteFood?, selectedPortionID: String?, carbFormatter: QuantityFormatter, absorptionTimeFormatter: DateComponentsFormatter, onSelect: @escaping (StoredFavoriteFood?, FavoriteFoodPortion?) -> Void, onEdited: @escaping () -> Void = {}) {
         self.sections = sections
         self.selectedFood = selectedFood
         self.selectedPortionID = selectedPortionID
         self.carbFormatter = carbFormatter
         self.absorptionTimeFormatter = absorptionTimeFormatter
         self.onSelect = onSelect
+        self.onEdited = onEdited
         _expandedFoodIDs = State(initialValue: selectedFood.map { $0.hasMultiplePortions ? [$0.id] : [] } ?? [])
     }
 
@@ -770,7 +780,16 @@ struct FavoriteFoodPickerView: View {
     var body: some View {
         NavigationView {
             List {
-                if selectedFood != nil {
+                if isEditing {
+                    Section {
+                        Button(action: { showsWholeList = true }) {
+                            Label(String(localized: "Folders, Order and New Foods", comment: "Button in the list of all favorites, in edit mode, opening the full favorite foods screen"), systemImage: "folder")
+                        }
+                    } footer: {
+                        Text("Tap a food to change its name, carbs, emoji or folder.", comment: "Footer in the list of all favorites in edit mode")
+                    }
+                }
+                else if selectedFood != nil {
                     Section {
                         Button(action: { onSelect(nil, nil) }) {
                             HStack {
@@ -791,10 +810,17 @@ struct FavoriteFoodPickerView: View {
                     ForEach(filteredSections) { section in
                         Section(header: Text(sectionTitle(for: section))) {
                             ForEach(section.foods) { food in
-                                if food.hasMultiplePortions {
+                                if isEditing {
+                                    Button(action: { editingFood = food }) {
+                                        row(for: food)
+                                    }
+                                }
+                                else if food.hasMultiplePortions {
                                     Button(action: { toggleExpanded(food) }) {
                                         foodHeader(for: food)
                                     }
+                                    .swipeActions(edge: .trailing) { editAction(food) }
+                                    .contextMenu { editAction(food) }
 
                                     if expandedFoodIDs.contains(food.id) {
                                         ForEach(food.portions) { portion in
@@ -808,6 +834,8 @@ struct FavoriteFoodPickerView: View {
                                     Button(action: { onSelect(food, nil) }) {
                                         row(for: food)
                                     }
+                                    .swipeActions(edge: .trailing) { editAction(food) }
+                                    .contextMenu { editAction(food) }
                                 }
                             }
                         }
@@ -818,13 +846,39 @@ struct FavoriteFoodPickerView: View {
             .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text("Search foods", comment: "Placeholder for the favorite foods search field"))
             .navigationBarTitle(String(localized: "Favorite Foods", comment: "Title for Favorite Foods view"), displayMode: .inline)
             .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button(action: { withAnimation { isEditing.toggle() } }) {
+                        if isEditing {
+                            Text("Done", comment: "Button that ends editing the list of all favorites")
+                                .fontWeight(.semibold)
+                        } else {
+                            Text("Edit", comment: "Button that lets the list of all favorites be edited")
+                        }
+                    }
+                }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button(action: dismiss.callAsFunction) {
                         Text("Cancel", comment: "Button label for cancel")
                     }
                 }
             }
+            .sheet(item: $editingFood, onDismiss: onEdited) { food in
+                FavoriteFoodQuickEditView(food: food)
+            }
+            .sheet(isPresented: $showsWholeList, onDismiss: onEdited) {
+                // Its "Done" closes only itself, not the carb screen under it.
+                FavoriteFoodsView()
+                    .environment(\.dismissAction, { showsWholeList = false })
+            }
         }
+    }
+
+    /// Opens the food's editor; on a swipe or a long press, also outside "Edit".
+    private func editAction(_ food: StoredFavoriteFood) -> some View {
+        Button(action: { editingFood = food }) {
+            Label(String(localized: "Edit", comment: "Swipe action on a food in the list of all favorites that opens its editor"), systemImage: "pencil")
+        }
+        .tint(.accentColor)
     }
 
     private func row(for food: StoredFavoriteFood) -> some View {
@@ -849,7 +903,12 @@ struct FavoriteFoodPickerView: View {
 
             Spacer(minLength: 8)
 
-            if selectedFood == food {
+            if isEditing {
+                Image(systemName: "pencil")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundColor(.accentColor)
+            }
+            else if selectedFood == food {
                 Image(systemName: "checkmark")
                     .font(.footnote.weight(.bold))
                     .foregroundColor(.accentColor)
