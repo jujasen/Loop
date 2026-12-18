@@ -107,8 +107,13 @@ final class GlucoseInsightManager: ObservableObject {
         await store.history()
     }
 
+    /// Since 18 December 2026 the AI is asked from one place, Kompass, and only when someone
+    /// opens that page. The texts, assessments and reviews this manager used to ask for on a
+    /// schedule are off; what it counts from Nightscout is still used by the dose advice.
+    static let scheduledAI = false
+
     private var aiEnabled: Bool {
-        defaults.aiDoseAdviceSettings.isEnabled && AIChat.shared != nil
+        Self.scheduledAI && defaults.aiDoseAdviceSettings.isEnabled && AIChat.shared != nil
     }
 
     // MARK: Updating
@@ -226,6 +231,7 @@ final class GlucoseInsightManager: ObservableObject {
         let now = Date()
         guard now.timeIntervalSince(lastRequestCheck ?? .distantPast) >= .minutes(2) else { return }
         lastRequestCheck = now
+        KompassLoop.syncMemoryIfDue(now: now)
         for message in await feedbackInbox.pending(now: now) {
             log.default("Insight feedback from LoopFollow: %{public}@", message.action.rawValue)
             apply(message)
@@ -571,30 +577,28 @@ final class GlucoseInsightManager: ObservableObject {
     @Published private(set) var assessingSince: Date?
     private var lastAssessmentAttempt: Date?
     /// The latest try that gave no assessment: the high watch then stops waiting for one.
-    private(set) var assessmentFailedAt: Date?
+    var assessmentFailedAt: Date? { KompassLoop.failedAt }
 
     /// Whether an assessment can be asked for at all.
     var canAssess: Bool { AIChat.shared != nil }
 
     /// The high watch would correct and has no fresh assessment: it asks for one now. False
     /// when none is on its way, so the watch does not wait for an answer that is not coming.
+    /// Since 18 December 2026 it asks Kompass, so the watch and the page speak with one voice.
     func assessForHighWatch(now: Date = Date()) -> Bool {
-        if !assessing { assessIfDue(forWatch: true, now: now) }
-        if !assessing { assessmentFailedAt = now }
-        return assessing
+        KompassLoop.assessForHighWatch(now: now)
     }
 
-    /// What the high watch goes by: the fresh assessment's correction.
+    /// What the high watch goes by: the correction in the fresh Kompass assessment.
     var highWatchAdvice: EveningWatch.AIAdvice? {
-        // An empty answer is no advice: the watch then goes by its own rules.
-        guard let ai = latestAssessment, ai.hasText, Date().timeIntervalSince(ai.createdAt) <= EveningWatch.Rule.aiFresh else { return nil }
-        return EveningWatch.AIAdvice(id: ai.id, date: ai.createdAt, units: ai.correctionUnits, reason: ai.action)
+        KompassLoop.highWatchAdvice()
     }
 
     /// Asks for a fresh assessment when something has happened or it is getting old: every half
     /// hour by day, every 90 minutes at night, and at once (after ten minutes) for new food or a
     /// dose, a low on its way, or a pull to refresh. At most 48 a day.
     func assessIfDue(manual: Bool = false, forWatch: Bool = false, now: Date = Date()) {
+        guard Self.scheduledAI else { return }
         guard let chat = AIChat.shared, !assessing, let board = board(status.board), board.now != nil else { return }
         let last = latestAssessment
         let age = now.timeIntervalSince(last?.createdAt ?? .distantPast)
@@ -649,7 +653,6 @@ final class GlucoseInsightManager: ObservableObject {
             } catch {
                 log.error("Insight assessment failed: %{public}@", String(describing: error))
                 self.assessingSince = nil
-                self.assessmentFailedAt = Date()
                 publish(self.status)
                 // A high watch waiting for this one goes on by its own rules.
                 Task { await EveningWatchManager.shared.check() }
@@ -763,6 +766,7 @@ final class GlucoseInsightManager: ObservableObject {
     /// LoopFollow waited for ever): there the question is handed in, and the answer fetched on a
     /// later loop (`checkReviewJob`).
     func reviewIfDue(manual: Bool = false, now: Date = Date()) {
+        guard Self.scheduledAI else { return }
         // One under way is the answer to a new request too.
         if reviewUnderWaySince != nil {
             if manual { publish(status) }
@@ -1029,6 +1033,14 @@ final class GlucoseInsightManager: ObservableObject {
         return repaired == proposal ? nil : repaired
     }
 
+    /// Turns on a change Kompass proposed, and returns when Loop has done it. The change is first
+    /// moved onto the value in use when the AI read the setting a little off.
+    func activateFromKompass(_ proposal: InsightChatProposal) async throws {
+        let checked = await checkedProposal(proposal) ?? proposal
+        try await applyProposal(checked)
+        shareDayProfiles()
+    }
+
     /// Turns on a change the chat proposed, here in Loop.
     func activateChatProposal(_ proposal: InsightChatProposal) {
         chatProgress[proposal.id] = .working
@@ -1068,7 +1080,7 @@ final class GlucoseInsightManager: ObservableObject {
             return
         }
         do {
-            try await applyProposal(proposal)
+            try await applyProposal(await checkedProposal(proposal) ?? proposal)
             log.default("Chat proposal from LoopFollow turned on: %{public}@", proposal.id)
             finish(true, nil)
         } catch {

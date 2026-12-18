@@ -400,7 +400,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
     private lazy var settingsItem = makeToolbarItem(title: NSLocalizedString("Settings", comment: "The label of the settings button"), image: UIImage(named: "settings"), tintColor: .secondaryLabel, action: #selector(onSettingsTapped))
     private lazy var preMealItem = makeToolbarItem(title: NSLocalizedString("Pre-Meal Targets", comment: "The label of the pre-meal mode toggle button"), image: UIImage.preMealImage(selected: false), tintColor: .carbTintColor, action: #selector(premealButtonTapped(_:)))
     /// In place of the pre-meal button, which was not used: the glucose insight.
-    private lazy var insightItem = makeToolbarItem(title: NSLocalizedString("Insight", comment: "The label of the glucose insight button"), image: UIImage(systemName: "sparkles"), tintColor: .systemPurple, action: #selector(presentGlucoseInsight))
+    private lazy var insightItem = makeToolbarItem(title: Kompass.name, image: UIImage(systemName: "safari"), tintColor: .systemPurple, action: #selector(presentGlucoseInsight))
     private lazy var workoutItem = makeToolbarItem(title: NSLocalizedString("Workout Targets", comment: "The label of the workout mode toggle button"), image: UIImage.workoutImage(selected: false), tintColor: .glucoseTintColor, action: #selector(toggleWorkoutMode(_:)))
     /// In place of the workout presets, which were not used (Julia, 28 November 2026): the high
     /// and low watch, what they are doing and have done, and their settings.
@@ -2659,7 +2659,8 @@ final class StatusTableViewController: LoopChartsTableViewController {
     }
 
     @objc private func presentGlucoseInsight() {
-        let hostingController = UIHostingController(rootView: GlucoseInsightView(manager: .shared))
+        // Since 18 December 2026: Kompass, the insight made again as one assessment by one AI.
+        let hostingController = UIHostingController(rootView: KompassLoop.screen(onDone: { [weak self] in self?.dismiss(animated: true) }))
         present(hostingController, animated: true)
     }
 
