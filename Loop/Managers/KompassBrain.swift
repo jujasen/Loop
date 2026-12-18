@@ -156,18 +156,97 @@ enum KompassBrain {
 
     // MARK: The question
 
+    /// The answer's shape as text for the instructions. The whole page is too much for the API's
+    /// structured output ("The compiled grammar is too large"), so the model is told the shape and
+    /// the app reads the answer forgivingly instead.
+    static func shapeRule(_ schema: [String: Any]) -> String {
+        let data = (try? JSONSerialization.data(withJSONObject: schema, options: [.sortedKeys])) ?? Data()
+        return """
+            Svar med bare JSON-objektet: ingen tekst før eller etter, og ingen kodeblokk. Det skal følge dette JSON-skjemaet nøyaktig, med alle feltene og de samme feltnavnene:
+            \(String(decoding: data, as: UTF8.self))
+            """
+    }
+
     /// The request for one assessment, as Claude's Messages API takes it.
     static func request(journal: String, model: String) -> [String: Any] {
         [
             "model": model,
-            "max_tokens": 16000,
-            "system": [["type": "text", "text": system()]],
+            "max_tokens": 24000,
+            "system": [["type": "text", "text": system() + "\n\n" + shapeRule(schema)]],
             "messages": [["role": "user", "content": "WALTERS JOURNAL\n\n\(journal)\n\nGi din samlede vurdering nå."]],
-            "output_config": ["effort": effort, "format": ["type": "json_schema", "schema": schema] as [String: Any]] as [String: Any],
+            "output_config": ["effort": effort] as [String: Any],
         ]
     }
 
+    /// True when the API turned the request down because of the answer's schema.
+    static func isSchemaRefusal(_ message: String) -> Bool {
+        let lowered = message.lowercased()
+        return lowered.contains("grammar") || lowered.contains("schema")
+    }
+
+    /// `body` without the structured output format, with the shape in the instructions instead.
+    /// Nil when it has no format to take away.
+    static func withoutFormat(_ body: [String: Any]) -> [String: Any]? {
+        guard var output = body["output_config"] as? [String: Any],
+              let schema = (output["format"] as? [String: Any])?["schema"] as? [String: Any] else { return nil }
+        output["format"] = nil
+        var result = body
+        result["output_config"] = output
+        var system = body["system"] as? [[String: Any]] ?? []
+        system.append(["type": "text", "text": shapeRule(schema)])
+        result["system"] = system
+        return result
+    }
+
     // MARK: Reading the answer
+
+    /// Reads one JSON object without giving up on the rest when a field is missing or has the
+    /// wrong type: the answer is no longer held to a schema by the API.
+    struct Loose {
+        struct Key: CodingKey {
+            var stringValue: String
+            var intValue: Int? { nil }
+            init(_ name: String) { stringValue = name }
+            init?(stringValue: String) { self.stringValue = stringValue }
+            init?(intValue _: Int) { nil }
+        }
+
+        private struct Maybe<T: Decodable>: Decodable {
+            var value: T?
+            init(from decoder: Decoder) { value = try? T(from: decoder) }
+        }
+
+        private let box: KeyedDecodingContainer<Key>?
+
+        init(_ decoder: Decoder) {
+            box = try? decoder.container(keyedBy: Key.self)
+        }
+
+        func text(_ name: String) -> String {
+            if let text = try? box?.decode(String.self, forKey: Key(name)) { return text }
+            if let number = try? box?.decode(Double.self, forKey: Key(name)) { return number == number.rounded() ? String(Int(number)) : String(number) }
+            return ""
+        }
+
+        func number(_ name: String) -> Double {
+            if let number = try? box?.decode(Double.self, forKey: Key(name)), number.isFinite { return number }
+            if let text = try? box?.decode(String.self, forKey: Key(name)), let number = Double(text.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)) { return number }
+            return 0
+        }
+
+        func whole(_ name: String) -> Int {
+            Int(max(-100_000, min(100_000, number(name))).rounded())
+        }
+
+        /// The items that can be read; one bad item does not take the others with it.
+        func list<T: Decodable>(_ name: String) -> [T] {
+            ((try? box?.decode([Maybe<T>].self, forKey: Key(name))) ?? nil)?.compactMap(\.value) ?? []
+        }
+
+        func part<T: Decodable>(_ name: String) -> T? {
+            (try? box?.decode(T.self, forKey: Key(name))) ?? nil
+        }
+    }
 
     struct Raw: Decodable {
         struct Now: Decodable {
@@ -175,12 +254,26 @@ enum KompassBrain {
                 var kind: String
                 var label: String
                 var detail: String
+
+                init(from decoder: Decoder) {
+                    let loose = Loose(decoder)
+                    kind = loose.text("kind")
+                    label = loose.text("label")
+                    detail = loose.text("detail")
+                }
             }
 
             struct Ahead: Decodable {
                 var minutes: Int
                 var low: Double
                 var high: Double
+
+                init(from decoder: Decoder) {
+                    let loose = Loose(decoder)
+                    minutes = loose.whole("minutes")
+                    low = loose.number("low")
+                    high = loose.number("high")
+                }
             }
 
             var level: String
@@ -191,6 +284,18 @@ enum KompassBrain {
             var advice: String
             var correction_units: Double
             var explanation: String
+
+            init(from decoder: Decoder) {
+                let loose = Loose(decoder)
+                level = loose.text("level")
+                headline = loose.text("headline")
+                why = loose.list("why")
+                ahead = loose.list("ahead")
+                ahead_text = loose.text("ahead_text")
+                advice = loose.text("advice")
+                correction_units = loose.number("correction_units")
+                explanation = loose.text("explanation")
+            }
         }
 
         struct Pattern: Decodable {
@@ -208,6 +313,24 @@ enum KompassBrain {
             var dates: [String]
             var from_hour: Double
             var to_hour: Double
+
+            init(from decoder: Decoder) {
+                let loose = Loose(decoder)
+                id = loose.text("id")
+                title = loose.text("title")
+                tone = loose.text("tone")
+                horizon = loose.text("horizon")
+                state = loose.text("state")
+                when = loose.text("when")
+                count = loose.text("count")
+                cause = loose.text("cause")
+                explanation = loose.text("explanation")
+                settings = loose.list("settings")
+                foods = loose.list("foods")
+                dates = loose.list("dates")
+                from_hour = loose.number("from_hour")
+                to_hour = loose.number("to_hour")
+            }
         }
 
         struct Settings: Decodable {
@@ -216,17 +339,45 @@ enum KompassBrain {
                 var to_hour: Int
                 var state: String
                 var note: String
+
+                init(from_hour: Int, to_hour: Int, state: String, note: String) {
+                    self.from_hour = from_hour
+                    self.to_hour = to_hour
+                    self.state = state
+                    self.note = note
+                }
+
+                init(from decoder: Decoder) {
+                    let loose = Loose(decoder)
+                    from_hour = loose.whole("from_hour")
+                    to_hour = loose.whole("to_hour")
+                    state = loose.text("state")
+                    note = loose.text("note")
+                }
             }
 
             struct Lane: Decodable {
                 var key: String
                 var segments: [Segment]
+
+                init(from decoder: Decoder) {
+                    let loose = Loose(decoder)
+                    key = loose.text("key")
+                    segments = loose.list("segments")
+                }
             }
 
             struct Other: Decodable {
                 var name: String
                 var state: String
                 var note: String
+
+                init(from decoder: Decoder) {
+                    let loose = Loose(decoder)
+                    name = loose.text("name")
+                    state = loose.text("state")
+                    note = loose.text("note")
+                }
             }
 
             struct Package: Decodable {
@@ -236,6 +387,16 @@ enum KompassBrain {
                 var explanation: String
                 var pattern_ids: [String]
                 var changes: [InsightChat.RawProposal]
+
+                init(from decoder: Decoder) {
+                    let loose = Loose(decoder)
+                    id = loose.text("id")
+                    title = loose.text("title")
+                    why = loose.text("why")
+                    explanation = loose.text("explanation")
+                    pattern_ids = loose.list("pattern_ids")
+                    changes = loose.list("changes")
+                }
             }
 
             var verdict: String
@@ -243,12 +404,31 @@ enum KompassBrain {
             var lanes: [Lane]
             var others: [Other]
             var packages: [Package]
+
+            init(from decoder: Decoder) {
+                let loose = Loose(decoder)
+                verdict = loose.text("verdict")
+                interplay = loose.text("interplay")
+                lanes = loose.list("lanes")
+                others = loose.list("others")
+                packages = loose.list("packages")
+            }
         }
 
         var now: Now
         var summary: String
         var patterns: [Pattern]
         var settings: Settings
+
+        /// The two parts the page can't do without must be there; the rest is read as far as it goes.
+        init(from decoder: Decoder) throws {
+            let box = try decoder.container(keyedBy: Loose.Key.self)
+            now = try box.decode(Now.self, forKey: Loose.Key("now"))
+            settings = try box.decode(Settings.self, forKey: Loose.Key("settings"))
+            let loose = Loose(decoder)
+            summary = loose.text("summary")
+            patterns = loose.list("patterns")
+        }
     }
 
     enum Failure: LocalizedError {
@@ -271,6 +451,11 @@ enum KompassBrain {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// One of the fixed words (a level, a state, a key), however the model cased it.
+    private static func word(_ text: String) -> String {
+        clean(text).lowercased()
+    }
+
     /// The model's JSON as the document the page shows. What can't be right is put right here:
     /// spans that cross, hours outside the day, a correction that is too big, lanes with holes,
     /// and patterns the family has removed.
@@ -283,9 +468,9 @@ enum KompassBrain {
             .sorted { $0.minutes < $1.minutes }
             .map { KompassDocument.Now.Ahead(minutes: $0.minutes, low: max(1.5, min($0.low, $0.high)), high: min(28, max($0.low, $0.high))) }
         let nowPart = KompassDocument.Now(
-            level: KompassDocument.Now.Level(rawValue: raw.now.level) ?? .watch,
+            level: KompassDocument.Now.Level(rawValue: word(raw.now.level)) ?? .watch,
             headline: clean(raw.now.headline),
-            why: raw.now.why.prefix(3).map { .init(kind: $0.kind, label: clean($0.label), detail: clean($0.detail)) },
+            why: raw.now.why.filter { !clean($0.label).isEmpty }.prefix(3).map { .init(kind: word($0.kind), label: clean($0.label), detail: clean($0.detail)) },
             ahead: ahead,
             aheadText: clean(raw.now.ahead_text),
             advice: clean(raw.now.advice),
@@ -299,11 +484,11 @@ enum KompassBrain {
             guard !id.isEmpty, !memory.removed(id), seen.insert(id).inserted, !clean(pattern.title).isEmpty else { return nil }
             return KompassDocument.Pattern(
                 id: id, title: clean(pattern.title),
-                tone: KompassDocument.Pattern.Tone(rawValue: pattern.tone) ?? .high,
-                horizon: pattern.horizon == "days" ? "days" : "weeks",
-                state: ["new", "steady", "fading"].contains(pattern.state) ? pattern.state : "steady",
+                tone: KompassDocument.Pattern.Tone(rawValue: word(pattern.tone)) ?? .high,
+                horizon: word(pattern.horizon) == "days" ? "days" : "weeks",
+                state: ["new", "steady", "fading"].contains(word(pattern.state)) ? word(pattern.state) : "steady",
                 when: clean(pattern.when), count: clean(pattern.count), cause: clean(pattern.cause), explanation: clean(pattern.explanation),
-                settings: pattern.settings.filter { laneKeys.contains($0) },
+                settings: pattern.settings.map(word).filter { laneKeys.contains($0) },
                 foods: pattern.foods.map(clean).filter { !$0.isEmpty },
                 dates: pattern.dates.map(clean).filter { $0.count == 10 },
                 fromHour: max(0, min(24, pattern.from_hour)), toHour: max(0, min(24, pattern.to_hour))
@@ -312,7 +497,7 @@ enum KompassBrain {
         let shown = Set(patterns.map(\.id))
 
         let lanes: [KompassDocument.Settings.Lane] = laneKeys.map { key in
-            let written = raw.settings.lanes.first { $0.key == key }?.segments ?? []
+            let written = raw.settings.lanes.first { word($0.key) == key }?.segments ?? []
             return KompassDocument.Settings.Lane(key: key, segments: segments(written))
         }
         let packages: [KompassDocument.Settings.Package] = raw.settings.packages.prefix(2).compactMap { package in
@@ -327,7 +512,7 @@ enum KompassBrain {
             verdict: clean(raw.settings.verdict),
             interplay: clean(raw.settings.interplay),
             lanes: lanes,
-            others: raw.settings.others.prefix(8).map { .init(name: clean($0.name), state: KompassDocument.Settings.State(rawValue: $0.state) ?? .unsure, note: clean($0.note)) },
+            others: raw.settings.others.filter { !clean($0.name).isEmpty }.prefix(8).map { .init(name: clean($0.name), state: KompassDocument.Settings.State(rawValue: word($0.state)) ?? .unsure, note: clean($0.note)) },
             packages: packages
         )
         return KompassDocument(
@@ -347,7 +532,7 @@ enum KompassBrain {
             if from > hour {
                 result.append(.init(fromHour: hour, toHour: from, state: .unsure, note: ""))
             }
-            result.append(.init(fromHour: from, toHour: to, state: KompassDocument.Settings.State(rawValue: segment.state) ?? .unsure, note: clean(segment.note)))
+            result.append(.init(fromHour: from, toHour: to, state: KompassDocument.Settings.State(rawValue: word(segment.state)) ?? .unsure, note: clean(segment.note)))
             hour = to
         }
         if hour < 24 {
@@ -393,7 +578,14 @@ enum KompassBrain {
                     lastError = Failure.server(message)
                     continue
                 }
+                // A schema the API won't take: ask again with the shape in the instructions.
+                if http.statusCode == 400, isSchemaRefusal(message), let plain = withoutFormat(body) {
+                    return try await ask(plain, apiKey: apiKey, session: session, timeout: timeout)
+                }
                 throw Failure.server(message)
+            }
+            if object["stop_reason"] as? String == "max_tokens" {
+                throw Failure.server("Svaret fra AI-en ble for langt og ble kuttet. Prøv igjen.")
             }
             if object["stop_reason"] as? String == "refusal" {
                 throw Failure.refused(((object["stop_details"] as? [String: Any])?["explanation"] as? String) ?? "AI-en svarte ikke på dette.")
