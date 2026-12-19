@@ -159,11 +159,29 @@ struct KompassDocument: Codable, Equatable {
     /// opening the page again two minutes later shows the same one; after that a newer reading
     /// asks for a new one (Julia, 18 December 2026: "maks oppdatering hvert 5 min (følg dexcom
     /// målinger)").
-    func stands(latestReading: Date?, now: Date) -> Bool {
+    ///
+    /// Food or insulin entered after it was asked for ends it at once, also within the five
+    /// minutes: its advice no longer fits (Julia, 19 December 2026: it asked for fast carbs she
+    /// had just given).
+    func stands(latestReading: Date?, latestAction: Date? = nil, now: Date) -> Bool {
         let age = now.timeIntervalSince(createdAt)
+        if let latestAction, latestAction > asked { return false }
         if age < Self.step { return true }
         if let latestReading, latestReading > readingAt.addingTimeInterval(60) { return false }
         return age < Self.staleWithoutReadings
+    }
+
+    /// When it was asked for: what was entered after this, it did not see.
+    var asked: Date {
+        createdAt.addingTimeInterval(-(seconds ?? 0) - 30)
+    }
+
+    /// How old it is, in words: «4 min», «2 t 10 min».
+    func age(now: Date) -> String {
+        let minutes = max(0, Int(now.timeIntervalSince(createdAt) / 60))
+        if minutes < 60 { return "\(minutes) min" }
+        if minutes < 24 * 60 { return minutes % 60 == 0 ? "\(minutes / 60) t" : "\(minutes / 60) t \(minutes % 60) min" }
+        return "\(minutes / (24 * 60)) d"
     }
 
     static func encoder() -> JSONEncoder {

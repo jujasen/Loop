@@ -49,7 +49,9 @@ enum KompassBrain {
         - level: "calm" (ingenting å gjøre), "watch" (følg med), "act" (noe bør gjøres nå), "low" (lavt eller på vei mot lavt).
         - headline: maks 9 ord. Hva som skjer nå, som du ville sagt det til foreldrene.
         - why: 1–3 grunner til at blodsukkeret er som det er nå. kind er "meal", "insulin", "pattern", "settings", "body" (søvn, sykdom, aktivitet, vekst), "device" (pod eller sensor) eller "other". label: maks 4 ord, det som står på en liten brikke (for eksempel «Pasta kl. 18:10»). detail: én til to setninger som forklarer.
-        - ahead: din egen forventning om 30, 60, 120 og 180 minutter: det laveste og høyeste du tror blodsukkeret ligger på da (low og high i mmol/L). Spennet skal være så bredt som du faktisk er usikker. Forventningen gjelder hvis foreldrene ikke gjør noe mer enn det som alt er gjort (Loop fortsetter som vanlig); rådet ditt står i advice.
+        - ahead: din egen forventning om 30, 60, 120, 180, 240 og 300 minutter: det laveste og høyeste du tror blodsukkeret ligger på da (low og high i mmol/L). Spennet skal være så bredt som du faktisk er usikker. Forventningen gjelder hvis foreldrene ikke gjør noe mer enn det som alt er gjort (Loop fortsetter som vanlig); rådet ditt står i advice.
+        - Mat han har spist de siste timene: se LIGNENDE MÅLTIDER. Har samme slags mat gitt samme forløp før (for eksempel en dupp etter 1–2 timer og en sen stigning etter 4–6 timer, slik pasta ofte gjør), skal ahead, ahead_text og advice bygge på det, med klokkeslett: når duppen ventes og hva de gjør da, og når stigningen kommer og hva som hjelper. Si det før det skjer, ikke etter.
+        - Raske karbo (opptak på 60 min eller mindre, for eksempel smoothie, saft, honning, druesukker, pastill) som er gitt de siste 30 minuttene, virker etter 10–20 minutter. Da ber du aldri om å gi raske karbo igjen. Si i stedet om det ser ut til å virke, når de skal se igjen, og hva de gjør hvis han ikke har snudd da (for eksempel «Ikke snudd kl. 07:45? Gi 3 g til»). Står det at maten er lagt inn etter din forrige vurdering, har foreldrene gjort noe siden sist: ta det med.
         - ahead_text: maks 14 ord om hva det sannsynligvis blir til.
         - advice: maks 12 ord om hva som er lurt nå. «Ingenting å gjøre nå.» er ofte riktig.
         - correction_units: bare når en liten korreksjon nå helt klart er riktig; ellers 0. Aldri over 0,5 E, og 0 når han har spist siste time, faller, eller har mye insulin som fortsatt virker.
@@ -67,6 +69,7 @@ enum KompassBrain {
         - explanation: 3–5 setninger: hva dere ser, hvorfor det sannsynligvis skjer (mat, insulin, innstillinger, kropp), og hva det betyr i praksis.
         - settings: hvilke innstillinger det henger sammen med: "basal", "carb_ratio", "sensitivity", "target", "high_watch". Tom liste om ingen.
         - foods: matnavn fra journalen som hører til mønsteret, ellers tom.
+        - Mat som gir et tydelig forløp (se MATVANER, der måltidene er gruppert etter slags mat), er et eget mønster når det går igjen minst to ganger: hva som skjer og når (for eksempel «dupp etter 1,5 t, så stigning til 12–16 etter 4–6 t»), og hva som hjelper. Gi konkrete grep foreldrene kan bruke neste gang, også innstillinger der det passer: for eksempel å gi en del av bolusen senere, lengre opptakstid når maten legges inn, eller fett- og proteinforsterkningen («🧈 Fett og protein») i Loop.
         - dates: 3–8 datoer (ÅÅÅÅ-MM-DD) fra journalen som viser mønsteret tydeligst. For netter: datoen natten ender. from_hour og to_hour: timene på døgnet bildet skal vise (0–24; går det over midnatt, er from_hour større enn to_hour, for eksempel 20 og 2).
 
         settings – alle innstillingene vurdert samlet, ikke én og én:
@@ -435,6 +438,8 @@ enum KompassBrain {
         case unreadable
         case refused(String)
         case server(String)
+        /// Busy or down for a moment (429, 5xx, 529): worth one more try.
+        case busy(String)
         case noKey
 
         var errorDescription: String? {
@@ -442,6 +447,7 @@ enum KompassBrain {
             case .unreadable: return "Svaret fra AI-en kunne ikke leses."
             case .refused(let why): return why
             case .server(let message): return message
+            case .busy: return "AI-tjenesten er opptatt akkurat nå. Prøv igjen om litt."
             case .noKey: return "Denne versjonen av appen har ingen AI-nøkkel."
             }
         }
@@ -464,7 +470,7 @@ enum KompassBrain {
         guard !clean(raw.now.headline).isEmpty, !clean(raw.summary).isEmpty else { throw Failure.unreadable }
 
         let ahead = raw.now.ahead
-            .filter { $0.minutes > 0 && $0.minutes <= 240 }
+            .filter { $0.minutes > 0 && $0.minutes <= 360 }
             .sorted { $0.minutes < $1.minutes }
             .map { KompassDocument.Now.Ahead(minutes: $0.minutes, low: max(1.5, min($0.low, $0.high)), high: min(28, max($0.low, $0.high))) }
         let nowPart = KompassDocument.Now(
@@ -582,6 +588,7 @@ enum KompassBrain {
                 if http.statusCode == 400, isSchemaRefusal(message), let plain = withoutFormat(body) {
                     return try await ask(plain, apiKey: apiKey, session: session, timeout: timeout)
                 }
+                if http.statusCode == 429 || http.statusCode >= 500 { throw Failure.busy(message) }
                 throw Failure.server(message)
             }
             if object["stop_reason"] as? String == "max_tokens" {
@@ -602,15 +609,47 @@ enum KompassBrain {
         throw lastError
     }
 
-    /// One assessment: the journal in, the document out.
+    /// One assessment: the journal in, the document out. A passing failure (busy, a dropped
+    /// connection, a time-out, an answer that could not be read) is tried once more.
     static func assess(journal: KompassJournal, reading: KompassReading, apiKey: String?, by: String) async throws -> KompassDocument {
         var body = request(journal: journal.text(), model: "")
         body["model"] = nil
-        let answer = try await ask(body, apiKey: apiKey)
-        var document = try document(fromJSON: answer.text, reading: reading, memory: journal.memory, model: answer.model, by: by, now: Date())
-        document.cost = answer.cost
-        document.seconds = answer.seconds
-        return document
+        let started = Date()
+        var tries = 0
+        while true {
+            tries += 1
+            do {
+                let answer = try await ask(body, apiKey: apiKey)
+                var document = try document(fromJSON: answer.text, reading: reading, memory: journal.memory, model: answer.model, by: by, now: Date())
+                document.cost = answer.cost
+                document.seconds = Date().timeIntervalSince(started)
+                return document
+            } catch where tries < 2 && isPassing(error) {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+            }
+        }
+    }
+
+    /// A failure that may well not happen again.
+    static func isPassing(_ error: Error) -> Bool {
+        switch error {
+        case Failure.busy, Failure.unreadable: return true
+        case let error as URLError: return [.timedOut, .networkConnectionLost, .cannotConnectToHost, .dnsLookupFailed, .secureConnectionFailed].contains(error.code)
+        default: return false
+        }
+    }
+
+    /// What a failure is, in words for the page.
+    static func plainMessage(_ error: Error) -> String {
+        if let error = error as? URLError {
+            switch error.code {
+            case .timedOut: return "AI-en brukte for lang tid og ble stoppet. Prøv igjen."
+            case .notConnectedToInternet, .networkConnectionLost: return "Mistet nettet mens AI-en jobbet. Prøv igjen."
+            case .cancelled: return "Ble avbrutt før AI-en var ferdig. Prøv igjen."
+            default: break
+            }
+        }
+        return error.localizedDescription
     }
 
     // MARK: The chat: the same doctor

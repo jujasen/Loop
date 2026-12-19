@@ -264,7 +264,7 @@ struct KompassView: View {
             default:
                 HStack(spacing: 10) {
                     ProgressView()
-                    Text(store.phase == .thinking ? "Ser på Walter for første gang. Det tar opptil et minutt." : "Henter fra Nightscout …")
+                    Text(store.phase == .thinking ? "Ser på Walter for første gang. Det tar ofte 1–2 minutter, og du kan gå fra siden imens." : "Henter fra Nightscout …")
                         .font(.subheadline)
                 }
             }
@@ -307,7 +307,7 @@ struct KompassView: View {
     private var footer: some View {
         if let document = store.document {
             let cost = KompassLook.kroner(document.cost).map { " · \($0)" } ?? ""
-            Text("Én samlet vurdering fra \(document.by) kl. \(KompassLook.clock(document.createdAt))\(cost). Ny når du åpner siden og det har kommet en ny måling, høyst hvert 5. minutt. AI-en ser ikke Loops prognose; vurderingen er dens egen.")
+            Text("Én samlet vurdering fra \(document.by) kl. \(KompassLook.clock(document.createdAt))\(cost). Ny når du åpner siden og det har kommet en ny måling (høyst hvert 5. minutt), og med en gang når mat eller insulin er lagt inn. AI-en ser ikke Loops prognose; vurderingen er dens egen.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -349,8 +349,14 @@ private struct KompassNowCard: View {
         }
     }
 
+    /// Whether what is shown is the current assessment.
+    private var current: Bool {
+        store.phase == .idle && !store.outdated()
+    }
+
     var body: some View {
         KompassCard(title: "Nå", trailing: status) {
+            KompassFreshness(store: store, document: document)
             Button(action: explain) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -374,23 +380,90 @@ private struct KompassNowCard: View {
                 }
             }
             .buttonStyle(.plain)
+            .opacity(current ? 1 : 0.55)
             Divider()
             VStack(alignment: .leading, spacing: 3) {
                 Text("Helhet").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Text(document.summary).font(.subheadline).fixedSize(horizontal: false, vertical: true)
             }
-            if case .failed(let message) = store.phase {
-                Label("Ingen ny vurdering: \(message)", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.secondary)
-            }
             HStack {
                 Text("Vurdert kl. \(KompassLook.clock(document.createdAt)) ved \(Kompass.n(document.glucoseMmol))").font(.caption2).foregroundStyle(.secondary)
                 Spacer()
-                if store.phase == .idle, store.outdated() {
-                    Button("Oppdater") { Task { await store.open() } }.font(.caption.weight(.semibold))
-                }
                 Button("Forklar", action: explain).font(.caption.weight(.semibold))
             }
         }
+    }
+}
+
+/// On top of «Nå»: whether this is the newest assessment, how old it is, and whether a new
+/// one is on its way, so an old one is never taken for the newest (Julia, 19 December 2026).
+private struct KompassFreshness: View {
+    @ObservedObject var store: KompassStore
+    var document: KompassDocument
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            content(now: context.date)
+        }
+    }
+
+    @ViewBuilder
+    private func content(now: Date) -> some View {
+        let made = "kl. \(KompassLook.clock(document.createdAt)), \(document.age(now: now)) siden"
+        switch store.phase {
+        case .thinking:
+            let seconds = Int(now.timeIntervalSince(store.thinkingSince ?? now))
+            strip(color: .blue) {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Lager ny vurdering · \(seconds / 60):\(String(format: "%02d", seconds % 60))").font(.subheadline.weight(.semibold))
+                        Text("Tar ofte 1–2 min, og du kan gå fra siden imens. Under står den forrige, fra \(made).").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        case .loading:
+            strip(color: .blue) {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Henter nye målinger … Under står vurderingen fra \(made).").font(.caption)
+                }
+            }
+        case .failed(let message):
+            strip(color: .orange) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Fikk ikke laget ny vurdering", systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.semibold))
+                    Text("\(message) Under står den forrige, fra \(made).").font(.caption).foregroundStyle(.secondary)
+                    Button("Prøv igjen") { Task { await store.open(force: true) } }
+                        .font(.subheadline.weight(.semibold))
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                }
+            }
+        case .idle where store.outdated(now: now):
+            strip(color: .orange) {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Gammel vurdering, fra \(made)").font(.subheadline.weight(.semibold))
+                        Text(store.actionSinceAssessment ? "Mat eller insulin er lagt inn siden." : "Nye målinger har kommet siden.").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Oppdater") { Task { await store.open() } }
+                        .font(.subheadline.weight(.semibold))
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                }
+            }
+        default:
+            EmptyView()
+        }
+    }
+
+    private func strip(color: Color, @ViewBuilder _ content: () -> some View) -> some View {
+        content()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background(color.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
@@ -447,7 +520,7 @@ private struct FlowLayout: Layout {
     }
 }
 
-/// The last three hours as they were, and the three ahead as the AI itself expects them.
+/// The last three hours as they were, and the hours ahead as the AI itself expects them.
 private struct KompassNowChart: View {
     var readings: [KompassReading]
     var document: KompassDocument
@@ -456,7 +529,8 @@ private struct KompassNowChart: View {
     var body: some View {
         Canvas { context, size in
             let start = document.readingAt.addingTimeInterval(-3 * 3600)
-            let span: TimeInterval = 6 * 3600
+            let ahead = Double(document.now.ahead.map(\.minutes).max() ?? 180) * 60
+            let span: TimeInterval = 3 * 3600 + max(3 * 3600, ahead)
             let values = readings.map(\.mmol) + document.now.ahead.flatMap { [$0.low, $0.high] } + [range.upperBound + 1, 3]
             let top = min(24, (values.max() ?? 14) + 1)
             let bottom = max(1.5, min(3, (values.min() ?? 3) - 0.5))
@@ -501,7 +575,7 @@ private struct KompassNowChart: View {
             nowLine.addLine(to: CGPoint(x: nowX, y: chartHeight))
             context.stroke(nowLine, with: .color(.secondary.opacity(0.5)), lineWidth: 0.7)
 
-            for (text, at, anchor) in [("−3 t", CGFloat(0), UnitPoint.bottomLeading), ("nå", nowX, UnitPoint.bottom), ("+3 t", size.width, UnitPoint.bottomTrailing)] {
+            for (text, at, anchor) in [("−3 t", CGFloat(0), UnitPoint.bottomLeading), ("nå", nowX, UnitPoint.bottom), ("+\(Int(((span - 3 * 3600) / 3600).rounded())) t", size.width, UnitPoint.bottomTrailing)] {
                 context.draw(Text(text).font(.caption2).foregroundColor(.secondary), at: CGPoint(x: at, y: size.height), anchor: anchor)
             }
             for value in [range.lowerBound, range.upperBound] {

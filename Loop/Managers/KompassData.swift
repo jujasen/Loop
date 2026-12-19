@@ -212,6 +212,11 @@ struct KompassHistory: Codable, Equatable {
 
     var carbs: [KompassEvent] { events.filter { $0.kind == .carbs && ($0.carbs ?? 0) >= 1 } }
     var boluses: [KompassEvent] { events.filter { $0.kind == .bolus && ($0.insulin ?? 0) > 0 } }
+
+    /// The newest food or insulin given by hand: what changes the picture.
+    var latestAction: Date? {
+        events.filter { $0.kind == .carbs || ($0.kind == .bolus && !$0.automatic) }.map(\.date).max()
+    }
 }
 
 // MARK: - Nightscout
@@ -313,7 +318,17 @@ struct KompassNightscout {
         }
         history.readings = byBucket.values.sorted { $0.date < $1.date }
         history.readingsThrough = history.readings.last?.date ?? history.readingsThrough
-        if readingsOnly { return history }
+        if readingsOnly {
+            // Food and insulin of the last hours too, so an assessment made before them ends.
+            if let found = try? await get("/api/v1/treatments.json", [
+                ("find[created_at][$gte]", Kompass.iso(now.addingTimeInterval(-6 * 3600))),
+                ("count", "300"),
+            ]) as? [[String: Any]] {
+                let fresh = found.compactMap(KompassParsing.event).filter { $0.kind == .carbs || $0.kind == .bolus }
+                history.events = KompassParsing.unique(history.events + fresh)
+            }
+            return history
+        }
 
         // Food, insulin and the rest.
         var eventsFrom = max(oldest, (history.eventsThrough ?? oldest).addingTimeInterval(-86400))

@@ -10,6 +10,7 @@
 
 import Foundation
 import SwiftUI
+import UIKit
 
 /// What each app gives Kompass.
 struct KompassHost {
@@ -55,9 +56,16 @@ final class KompassStore: ObservableObject {
     @Published private(set) var progress: [String: KompassProgress] = [:]
     @Published var memoryError: String?
 
+    /// When the AI was asked, while it works.
+    @Published private(set) var thinkingSince: Date?
+
     let host: KompassHost
     private var running = false
     private var loadedFromDisk = false
+    /// The question to the AI on its way. Owned here, not by the page, so leaving the page or
+    /// switching tab does not throw the answer away (Julia, 19 December 2026: it failed and had
+    /// to be asked again and again).
+    private var assessing: Task<Void, Never>?
 
     init(host: KompassHost) {
         self.host = host
@@ -97,11 +105,15 @@ final class KompassStore: ObservableObject {
     /// Called every time the page comes on screen. Shows what is at hand at once, reads what is
     /// new, and asks for a new assessment only when the one at hand no longer stands.
     /// `force` is for when the family has just told it something that changes the picture.
+    /// While one is on its way, this waits for it instead of asking again.
     func open(force: Bool = false, now: Date = Date()) async {
         loadFromDisk()
+        if let assessing {
+            await assessing.value
+            return
+        }
         guard !running else { return }
         running = true
-        defer { running = false }
         phase = .loading
         do {
             history = try await host.nightscout.refreshed(history, now: now)
@@ -113,10 +125,12 @@ final class KompassStore: ObservableObject {
                 write(stored, "document.json")
             }
         } catch {
+            running = false
             phase = .failed(error.localizedDescription)
             return
         }
-        if !force, let document, document.stands(latestReading: history.latest?.date, now: now) {
+        running = false
+        if !force, let document, document.stands(latestReading: history.latest?.date, latestAction: history.latestAction, now: now) {
             phase = .idle
             return
         }
@@ -124,32 +138,56 @@ final class KompassStore: ObservableObject {
             phase = .failed("Ingen blodsukkermålinger i Nightscout de siste timene.")
             return
         }
+        let journal = KompassJournal(history: history, memory: memory, previous: document, now: now, range: host.range())
+        let work = Task { @MainActor [weak self] () -> Void in
+            guard let self else { return }
+            await self.assess(journal: journal, reading: reading)
+        }
+        assessing = work
+        await work.value
+    }
+
+    private func assess(journal: KompassJournal, reading: KompassReading) async {
         phase = .thinking
+        thinkingSince = Date()
+        // A little more time if the phone is put away meanwhile.
+        let background = UIApplication.shared.beginBackgroundTask(withName: "Kompass")
+        defer {
+            thinkingSince = nil
+            assessing = nil
+            UIApplication.shared.endBackgroundTask(background)
+        }
         do {
-            let journal = KompassJournal(history: history, memory: memory, previous: document, now: now, range: host.range())
             let new = try await KompassBrain.assess(journal: journal, reading: reading, apiKey: host.apiKey(), by: host.app)
             document = new
             write(new, "document.json")
             phase = .idle
             try? await host.nightscout.put(new.json(), id: KompassDocument.id)
         } catch {
-            phase = .failed(error.localizedDescription)
+            phase = .failed(KompassBrain.plainMessage(error))
         }
     }
 
-    /// While the page stays open: the newest readings for the number and the chart. The AI is
-    /// not asked; that happens when the page is opened or pulled down.
+    /// While the page stays open: the newest readings for the number and the chart, and food
+    /// and insulin of the last hours. The AI is not asked; that happens when the page is opened
+    /// or pulled down, or «Oppdater» is pressed.
     func refreshReadings(now: Date = Date()) async {
         guard !running, phase != .thinking else { return }
-        if let fresh = try? await host.nightscout.refreshed(history, now: now, readingsOnly: true), fresh.readings != history.readings {
+        if let fresh = try? await host.nightscout.refreshed(history, now: now, readingsOnly: true), fresh != history {
             history = fresh
         }
     }
 
-    /// A newer reading has come since the assessment, and it is old enough to be made again.
+    /// The assessment at hand no longer fits: a newer reading, or food or insulin since.
     func outdated(now: Date = Date()) -> Bool {
         guard let document else { return false }
-        return !document.stands(latestReading: history.latest?.date, now: now)
+        return !document.stands(latestReading: history.latest?.date, latestAction: history.latestAction, now: now)
+    }
+
+    /// Food or insulin entered after the assessment was asked for.
+    var actionSinceAssessment: Bool {
+        guard let document, let latest = history.latestAction else { return false }
+        return latest > document.asked
     }
 
     /// What the family has told it, read again from Nightscout (the other phone may have written).

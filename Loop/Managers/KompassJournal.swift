@@ -30,6 +30,8 @@ struct KompassJournal {
         var last: Date
         var carbs: Double
         var foods: [String]
+        /// Grams per food name.
+        var parts: [String: Double] = [:]
     }
 
     // MARK: Small tools
@@ -65,12 +67,71 @@ struct KompassJournal {
                 meal.last = entry.date
                 meal.carbs += entry.carbs ?? 0
                 if !meal.foods.contains(name) { meal.foods.append(name) }
+                meal.parts[name, default: 0] += entry.carbs ?? 0
                 meals[meals.count - 1] = meal
             } else {
-                meals.append(Meal(start: entry.date, last: entry.date, carbs: entry.carbs ?? 0, foods: [name]))
+                meals.append(Meal(start: entry.date, last: entry.date, carbs: entry.carbs ?? 0, foods: [name], parts: [name: entry.carbs ?? 0]))
             }
         }
         return meals
+    }
+
+    // MARK: Kinds of food
+
+    /// Words that make a food one kind, whatever else the name says («30 penne pasta i
+    /// tomatsaus», «🍝 Pasta med kjøttdeig» and «Penne pasta» are all pasta).
+    static let kinds: [(kind: String, words: [String])] = [
+        ("pasta", ["pasta", "penne", "spagetti", "spaghetti", "makaroni", "lasagne", "tagliatelle", "fusilli"]),
+        ("pizza", ["pizza"]),
+        ("ris", ["ris", "risotto", "risengrynsgrøt"]),
+        ("potet", ["potet", "pommes", "mos"]),
+        ("grøt", ["grøt", "havregryn"]),
+        ("pannekake", ["pannekake", "lapper", "vaffel"]),
+        ("brød", ["skive", "brød", "rundstykke", "lompe", "knekkebrød", "bagel", "toast"]),
+        ("smoothie", ["smoothie"]),
+        ("yoghurt", ["yoghurt", "youghurt", "jogurt"]),
+        ("melk", ["melk"]),
+    ]
+
+    /// The kind of food a name is, in small letters without emoji or numbers.
+    static func kind(of name: String) -> String {
+        let letters = String(name.lowercased().unicodeScalars.filter { CharacterSet.letters.contains($0) || $0 == " " })
+        let words = letters.split(separator: " ").map(String.init)
+        for (kind, keys) in kinds where words.contains(where: { word in keys.contains { word == $0 || word.hasPrefix($0) || word.hasSuffix($0) } }) {
+            return kind
+        }
+        return words.joined(separator: " ")
+    }
+
+    /// The kind of a meal: the kind most of its carbs came from (a pastille before the pasta
+    /// does not make it a pastille meal), milk on the side only when there is nothing else.
+    func kind(of meal: Meal) -> String {
+        var grams: [String: Double] = [:]
+        for food in meal.foods {
+            let kind = Self.kind(of: food)
+            guard !kind.isEmpty, kind != "mat" else { continue }
+            grams[kind, default: 0] += meal.parts[food] ?? 0
+        }
+        let ranked = grams.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.map(\.key)
+        return ranked.first { $0 != "melk" } ?? ranked.first ?? "mat"
+    }
+
+    /// How a meal went over six hours, in short: the curve at set times after it, the lowest in
+    /// the first two and a half hours and the highest after that.
+    func course(of meal: Meal) -> String? {
+        guard let before = history.mmol(at: meal.start) else { return nil }
+        let marks = [30, 60, 90, 120, 180, 240, 300, 360].filter { meal.start.addingTimeInterval(Double($0) * 60) <= now }
+        let curve = marks.map { minutes in "\(minutes): \(n(history.mmol(at: meal.start.addingTimeInterval(Double(minutes) * 60))))" }
+        var text = "før \(n(before)) → " + curve.joined(separator: " · ")
+        let early = history.readings(meal.start, min(now, meal.start.addingTimeInterval(150 * 60)))
+        if let low = early.min(by: { $0.mmol < $1.mmol }) {
+            text += " · laveste første 2,5 t \(n(low.mmol)) etter \(Int(low.date.timeIntervalSince(meal.start) / 60)) min"
+        }
+        let late = history.readings(meal.start.addingTimeInterval(150 * 60), min(now, meal.start.addingTimeInterval(6 * 3600)))
+        if let high = late.max(by: { $0.mmol < $1.mmol }) {
+            text += " · høyeste 2,5–6 t \(n(high.mmol)) etter \(n(high.date.timeIntervalSince(meal.start) / 3600)) t"
+        }
+        return text
     }
 
     // MARK: Insulin and carbs at work
@@ -310,35 +371,48 @@ struct KompassJournal {
         for meal in all { byHour[calendar.component(.hour, from: meal.start)] += 1 }
         lines.append("Når han spiser (antall måltider som starter i hver time): " + (5..<24).compactMap { byHour[$0] > 0 ? "\(String(format: "%02d", $0)): \(byHour[$0])" : nil }.joined(separator: " · "))
 
-        // What he eats: each food on its own, with what followed the meals it was the biggest part of.
+        // What he eats, by kind (all pasta together), with what followed over six hours: some
+        // food drops him first and lifts him late, which three hours can't show.
         struct Tally {
+            var names = Set<String>()
             var times: [Double] = []
             var carbs: [Double] = []
             var rises: [Double] = []
-            var after3: [Double] = []
+            var dips: [Double] = []
+            var dipMinutes: [Double] = []
+            var lateRises: [Double] = []
+            var lateHours: [Double] = []
             var lows = 0
         }
-        var byFood: [String: Tally] = [:]
+        var byKind: [String: Tally] = [:]
         for meal in all where meal.start.addingTimeInterval(3 * 3600) <= now {
-            guard let name = meal.foods.first, name != "mat", let before = history.mmol(at: meal.start) else { continue }
-            let key = meal.foods.count > 1 ? meal.foods.prefix(2).joined(separator: " + ") : name
-            var tally = byFood[key] ?? Tally()
+            let key = kind(of: meal)
+            guard key != "mat", let before = history.mmol(at: meal.start) else { continue }
+            var tally = byKind[key] ?? Tally()
+            meal.foods.forEach { tally.names.insert($0) }
             let parts = calendar.dateComponents([.hour, .minute], from: meal.start)
             tally.times.append(Double(parts.hour ?? 0) + Double(parts.minute ?? 0) / 60)
             tally.carbs.append(meal.carbs)
-            let three = history.values(meal.start, meal.start.addingTimeInterval(3 * 3600))
-            if let peak = three.max() { tally.rises.append(peak - before) }
-            if let after = history.mmol(at: meal.start.addingTimeInterval(3 * 3600)) { tally.after3.append(after - before) }
+            if let peak = history.values(meal.start, meal.start.addingTimeInterval(150 * 60)).max() { tally.rises.append(peak - before) }
+            if let low = history.readings(meal.start, meal.start.addingTimeInterval(150 * 60)).min(by: { $0.mmol < $1.mmol }) {
+                tally.dips.append(low.mmol - before)
+                tally.dipMinutes.append(low.date.timeIntervalSince(meal.start) / 60)
+            }
+            if let high = history.readings(meal.start.addingTimeInterval(150 * 60), min(now, meal.start.addingTimeInterval(6 * 3600))).max(by: { $0.mmol < $1.mmol }) {
+                tally.lateRises.append(high.mmol - before)
+                tally.lateHours.append(high.date.timeIntervalSince(meal.start) / 3600)
+            }
             if (history.values(meal.start, meal.start.addingTimeInterval(4 * 3600)).min() ?? 10) < 3.9 { tally.lows += 1 }
-            byFood[key] = tally
+            byKind[key] = tally
         }
-        let common = byFood.filter { $0.value.carbs.count >= 3 }.sorted { $0.value.carbs.count > $1.value.carbs.count }.prefix(18)
+        let common = byKind.filter { $0.value.carbs.count >= 2 }.sorted { $0.value.carbs.count > $1.value.carbs.count }.prefix(20)
         if !common.isEmpty {
-            lines.append("Mat han ofte får (måltid · antall · vanlig tid · karbo i snitt · stigning til topp innen 3 t i snitt · endring etter 3 t i snitt · antall ganger under 3,9 innen 4 t):")
-            for (name, tally) in common {
+            lines.append("Mat han ofte får, gruppert etter slags mat (slag · navnene den er lagt inn med · antall måltider · vanlig tid · karbo i snitt · fra før måltidet: høyeste første 2,5 t · laveste første 2,5 t og når · høyeste 2,5–6 t og når · antall ganger under 3,9 innen 4 t). Alt er snitt; se etter mat som gir dupp først og stigning sent:")
+            for (kind, tally) in common {
                 let time = mean(tally.times) ?? 0
                 func signed(_ value: Double?) -> String { value.map { ($0 >= 0 ? "+" : "−") + n(abs($0)) } ?? "–" }
-                lines.append("- \(name) · \(tally.carbs.count) · ca. kl. \(Kompass.clock(seconds: time * 3600)) · \(n(mean(tally.carbs), 0)) g · \(signed(mean(tally.rises))) · \(signed(mean(tally.after3))) · \(tally.lows)")
+                let names = tally.names.sorted().prefix(4).joined(separator: ", ")
+                lines.append("- \(kind) (\(names)) · \(tally.carbs.count) · ca. kl. \(Kompass.clock(seconds: time * 3600)) · \(n(mean(tally.carbs), 0)) g · \(signed(mean(tally.rises))) · \(signed(mean(tally.dips))) etter ca. \(n(mean(tally.dipMinutes), 0)) min · \(signed(mean(tally.lateRises))) etter ca. \(n(mean(tally.lateHours))) t · \(tally.lows)")
             }
         }
         return lines
@@ -396,8 +470,18 @@ struct KompassJournal {
             lines.append(line)
         }
         let carbDates = history.carbs.map(\.date)
-        for meal in meals(start, now) {
-            lines.append("Mat \(clock(meal.start)): \(meal.foods.joined(separator: ", ")), \(n(meal.carbs, 0)) g")
+        let entries = history.carbs.filter { $0.date >= start && $0.date <= now.addingTimeInterval(60) }
+        if !entries.isEmpty {
+            lines.append("Mat lagt inn, hver for seg: " + entries.map { entry in
+                let minutes = Int(now.timeIntervalSince(entry.date) / 60)
+                let speed = (entry.absorptionMinutes ?? 180) <= 60 ? "rask" : "opptak \(n((entry.absorptionMinutes ?? 180) / 60)) t"
+                let after = previous.map { entry.date > $0.asked } == true ? ", lagt inn etter din forrige vurdering" : ""
+                return "\(clock(entry.date)) (\(minutes) min siden) \(entry.food ?? "mat") \(n(entry.carbs, 0)) g, \(speed)\(after)"
+            }.joined(separator: " · "))
+        }
+        let fast = entries.filter { ($0.absorptionMinutes ?? 180) <= 60 && $0.date >= now.addingTimeInterval(-30 * 60) }
+        if !fast.isEmpty {
+            lines.append("RASKE KARBO GITT SISTE 30 MIN: \(n(fast.compactMap(\.carbs).reduce(0, +), 0)) g (" + fast.map { "kl. \(clock($0.date)), \(Int(now.timeIntervalSince($0.date) / 60)) min siden" }.joined(separator: "; ") + "). De virker etter 10–20 min: ikke be om mer nå, si hva de ser etter og når.")
         }
         let hand = boluses.filter { $0.date >= start && !$0.automatic }
         if !hand.isEmpty {
@@ -415,6 +499,33 @@ struct KompassJournal {
         lines.append("Aktivt insulin fra bolus nå (for hånd og automatisk; basal er ikke med): \(n(insulinOnBoard(at: now), 2)) E · for 1 t siden \(n(insulinOnBoard(at: now.addingTimeInterval(-3600)), 2)) E · karbo som ikke er tatt opp ennå (grovt regnet): \(n(carbsOnBoard(at: now), 0)) g")
         if let pod = history.events.last(where: { $0.kind == .podChange }) {
             lines.append("Poden er \(n(now.timeIntervalSince(pod.date) / 3600, 0)) timer gammel.")
+        }
+        return lines
+    }
+
+    /// Every earlier meal of the same kind as one in the last six hours, with how it went: the
+    /// AI's best guide to what comes next (Julia, 19 December 2026: after pasta he drops hard and
+    /// rises late, and it should have said so before it happened).
+    func similarMeals() -> [String] {
+        let recent = meals(now.addingTimeInterval(-6 * 3600), now)
+        let earlier = meals(now.addingTimeInterval(-Double(KompassHistory.days) * 86400), now.addingTimeInterval(-6 * 3600))
+        var lines: [String] = []
+        var done = Set<String>()
+        for meal in recent {
+            let key = kind(of: meal)
+            guard key != "mat", done.insert(key).inserted else { continue }
+            let same = earlier.filter { kind(of: $0) == key && history.mmol(at: $0.start) != nil }.suffix(6)
+            guard !same.isEmpty else { continue }
+            if lines.isEmpty {
+                lines.append("LIGNENDE MÅLTIDER (samme slags mat som han har spist de siste 6 timene, slik det gikk de gangene; minutter etter måltidet: blodsukker):")
+            }
+            lines.append("\(key), spist nå kl. \(clock(meal.start)) (\(n(meal.carbs, 0)) g). Tidligere:")
+            let carbDates = history.carbs.map(\.date)
+            for old in same {
+                let hand = boluses.filter { abs($0.date.timeIntervalSince(old.start)) <= 40 * 60 && isMealBolus($0, carbDates: carbDates) }.compactMap(\.insulin).reduce(0, +)
+                let auto = units(old.start, old.start.addingTimeInterval(3 * 3600)) { $0.automatic }
+                lines.append("- \(day(old.start)) kl. \(clock(old.start)): \(old.foods.joined(separator: ", ")), \(n(old.carbs, 0)) g · bolus for hånd \(n(hand, 2)) E · Loop selv første 3 t \(n(auto, 2)) E · \(course(of: old) ?? "ingen målinger")")
+            }
         }
         return lines
     }
@@ -466,6 +577,7 @@ struct KompassJournal {
             patternMemory(),
             previousText(),
             timeLine(),
+            similarMeals(),
             lastHours(),
         ]
         return sections.filter { !$0.isEmpty }.map { $0.joined(separator: "\n") }.joined(separator: "\n\n")
