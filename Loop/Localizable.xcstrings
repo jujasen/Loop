@@ -1,6 +1,150 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%1$@ U by pen %2$@" : {
+      "comment" : "Bolus screen warning title after insulin given by pen (1: units, 2: how long ago)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ E med penn %2$@"
+          }
+        }
+      }
+    },
+    "A pen dose above the maximum bolus (%@ U) must be logged on the phone with Loop." : {
+      "comment" : "Remote pen dose error: above the maximum bolus (1: maximum bolus)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En penndose over maks bolus (%@ E) må logges på telefonen med Loop."
+          }
+        }
+      }
+    },
+    "Authenticate to change the settings back" : {
+      "comment" : "Face ID prompt when undoing a settings change from the history",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bekreft for å sette innstillingene tilbake"
+          }
+        }
+      }
+    },
+    "Authenticate to turn off Closed Loop" : {
+      "comment" : "Face ID prompt when turning off closed loop",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bekreft for å slå av lukket loop"
+          }
+        }
+      }
+    },
+    "Authenticate to turn on Closed Loop" : {
+      "comment" : "Face ID prompt when turning on closed loop",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bekreft for å slå på lukket loop"
+          }
+        }
+      }
+    },
+    "Check the pod and cannula, measure ketones, and consider insulin by pen and a new pod. Log pen insulin under Bolus, so Loop counts it." : {
+      "comment" : "Advice in the pump delivery alert",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sjekk pod og kanyle, mål ketoner, og vurder insulin med penn og ny pod. Logg penninsulinet under Bolus, så Loop regner det med."
+          }
+        }
+      }
+    },
+    "Gave insulin with a pen?" : {
+      "comment" : "Bolus screen: button to log insulin given by pen",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gitt insulin med penn?"
+          }
+        }
+      }
+    },
+    "It was given by pen at %@ and counts as insulin on board. Check before you give more." : {
+      "comment" : "Bolus screen warning caption after insulin given by pen (1: time)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den ble gitt med penn kl. %@ og regnes som insulin om bord. Sjekk før du gir mer."
+          }
+        }
+      }
+    },
+    "Log it here, so Loop counts it and does not give it again." : {
+      "comment" : "Bolus screen: what logging insulin given by pen does",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logg det her, så Loop regner det med og ikke gir det igjen."
+          }
+        }
+      }
+    },
+    "Nothing was given: %1$@ U was given by pen at %2$@, and the sender had not seen it." : {
+      "comment" : "Why a remote bolus was stopped, when insulin was given by pen (1: units, 2: time)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingenting ble gitt: %1$@ E ble gitt med penn kl. %2$@, og det hadde ikke avsenderen sett."
+          }
+        }
+      }
+    },
+    "The pen dose must be more than 0 U." : {
+      "comment" : "Remote pen dose error: no amount",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Penndosen må være mer enn 0 E."
+          }
+        }
+      }
+    },
+    "The pen dose must have been given in the last six hours." : {
+      "comment" : "Remote pen dose error: time too far back or in the future",
+      "extractionState" : "manual",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Penndosen må være gitt i løpet av de siste seks timene."
+          }
+        }
+      }
+    },
     "The set today" : {
       "comment" : "Insight settings: which set Loop uses today",
       "extractionState" : "manual",
@@ -5423,18 +5567,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "BS-måling"
-          }
-        }
-      }
-    },
-    "Check the pod and cannula, measure ketones, and consider insulin by pen and a new pod." : {
-      "comment" : "Advice in the pump delivery alert",
-      "extractionState" : "manual",
-      "localizations" : {
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sjekk pod og kanyle, mål ketoner, og vurder insulin med penn og ny pod."
           }
         }
       }

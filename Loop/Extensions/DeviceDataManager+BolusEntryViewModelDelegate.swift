@@ -38,8 +38,11 @@ extension DeviceDataManager: CarbEntryViewModelDelegate {
 
 extension DeviceDataManager: BolusEntryViewModelDelegate, ManualDoseViewModelDelegate {
     
+    /// Insulin given outside the pump, from «Log Dose». It also goes in the log of doses given by
+    /// hand, so the bolus screen and LoopFollow know of it and nobody gives it again.
     func addManuallyEnteredDose(startDate: Date, units: Double, insulinType: InsulinType?) {
         loopManager.addManuallyEnteredDose(startDate: startDate, units: units, insulinType: insulinType)
+        ManualDoseLog.shared.logged(units: units, source: .pen, givenAt: startDate)
     }
     
     func withLoopState(do block: @escaping (LoopState) -> Void) {

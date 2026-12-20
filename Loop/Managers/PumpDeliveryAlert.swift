@@ -232,7 +232,7 @@ enum PumpDeliveryText {
     }
 
     static var advice: String {
-        String(localized: "Check the pod and cannula, measure ketones, and consider insulin by pen and a new pod.", comment: "Advice in the pump delivery alert")
+        String(localized: "Check the pod and cannula, measure ketones, and consider insulin by pen and a new pod. Log pen insulin under Bolus, so Loop counts it.", comment: "Advice in the pump delivery alert")
     }
 
     static func body(_ assessment: PumpDeliveryCheck.Assessment, unit: HKUnit) -> String {

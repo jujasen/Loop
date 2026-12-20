@@ -20,6 +20,10 @@ public struct SettingsView: View {
     @Environment(\.carbTintColor) private var carbTintColor
     @Environment(\.glucoseTintColor) private var glucoseTintColor
     @Environment(\.insulinTintColor) private var insulinTintColor
+    @Environment(\.authenticate) private var authenticate
+
+    /// Bumped when Face ID is cancelled, so the closed loop switch slides back.
+    @State private var closedLoopToggleRefresh = 0
 
     @ObservedObject var viewModel: SettingsViewModel
     @ObservedObject var versionUpdateViewModel: VersionUpdateViewModel
@@ -163,10 +167,23 @@ public struct SettingsView: View {
         }
     }
     
+    /// Turning automatic dosing off or on is as serious as changing a therapy setting,
+    /// so it asks for Face ID (or the passcode) the same way the settings editors do.
     private var closedLoopToggleState: Binding<Bool> {
         Binding(
             get: { self.viewModel.isClosedLoopAllowed && self.viewModel.closedLoopPreference },
-            set: { self.viewModel.closedLoopPreference = $0 }
+            set: { newValue in
+                let reason = newValue
+                    ? String(localized: "Authenticate to turn on Closed Loop", comment: "Face ID prompt when turning on closed loop")
+                    : String(localized: "Authenticate to turn off Closed Loop", comment: "Face ID prompt when turning off closed loop")
+                authenticate(reason) { result in
+                    if case .success = result {
+                        self.viewModel.closedLoopPreference = newValue
+                    } else {
+                        self.closedLoopToggleRefresh += 1
+                    }
+                }
+            }
         )
     }
 }
@@ -212,6 +229,7 @@ extension SettingsView {
                 .fixedSize(horizontal: false, vertical: true)
             }
             .disabled(!viewModel.isOnboardingComplete || !viewModel.isClosedLoopAllowed)
+            .id(closedLoopToggleRefresh)
         }
     }
     

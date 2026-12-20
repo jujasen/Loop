@@ -2010,6 +2010,11 @@ extension DeviceDataManager: ServicesManagerDosingDelegate {
         }
     }
 
+    func logPenDose(amountInUnits: Double, givenAt: Date) {
+        loopManager.addManuallyEnteredDose(startDate: givenAt, units: amountInUnits, insulinType: pumpInsulinType)
+        ManualDoseLog.shared.logged(units: amountInUnits, source: .pen, givenAt: givenAt)
+    }
+
     func remoteTherapySettingsPumpIncrements() -> RemoteTherapySettingsPumpIncrements? {
         return pumpManager.map {
             RemoteTherapySettingsPumpIncrements(basalRates: $0.supportedBasalRates,

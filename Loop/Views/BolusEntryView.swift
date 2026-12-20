@@ -19,12 +19,15 @@ struct BolusEntryView: View {
     @Environment(\.dismissAction) var dismiss
     @Environment(\.appName) var appName
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.insulinTintColor) private var insulinTintColor
 
     @ObservedObject var viewModel: BolusEntryViewModel
 
     @State private var enteredBolusString = ""
     @State private var isInteractingWithChart = false
     @State private var editedBolusAmount = false
+    /// «Log Dose», opened from the pen insulin row.
+    @State private var showingPenDose = false
 
     @FocusState private var bolusFieldFocused: Bool
 
@@ -41,6 +44,9 @@ struct BolusEntryView: View {
                     if viewModel.isAIDoseAdviceAvailable {
                         self.aiDoseAdviceSection
                     }
+                    if viewModel.manualDoseDelegate != nil {
+                        self.penDoseSection
+                    }
                 }
                 .insetGroupedListStyle()
                 // Dragging the list takes the keyboard down, as does "Done" above it.
@@ -50,6 +56,7 @@ struct BolusEntryView: View {
             .navigationBarTitle(self.title)
             .supportedInterfaceOrientations(.portrait)
             .alert(item: self.$viewModel.activeAlert, content: self.alert(for:))
+            .sheet(isPresented: $showingPenDose) { penDoseSheet }
             .onAppear {
                 // Opened for a suggestion: its dose is in the field, ready to change.
                 if let suggestion = viewModel.bolusSuggestion, !editedBolusAmount {
@@ -222,6 +229,56 @@ struct BolusEntryView: View {
         }
     }
     
+    /// Insulin given with a pen while the pod may not be delivering: written down, so Loop counts
+    /// it as active insulin and does not give it again.
+    private var penDoseSection: some View {
+        Section {
+            Button {
+                bolusFieldFocused = false
+                showingPenDose = true
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "syringe")
+                        .font(.title3)
+                        .foregroundColor(insulinTintColor)
+                        .frame(width: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Gave insulin with a pen?", comment: "Bolus screen: button to log insulin given by pen")
+                            .foregroundColor(.primary)
+                        Text("Log it here, so Loop counts it and does not give it again.", comment: "Bolus screen: what logging insulin given by pen does")
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundColor(Color(.tertiaryLabel))
+                }
+                .padding(.vertical, 4)
+            }
+            .accessibilityIdentifier("penDoseButton")
+        }
+    }
+
+    @ViewBuilder
+    private var penDoseSheet: some View {
+        if let delegate = viewModel.manualDoseDelegate {
+            NavigationView {
+                ManualEntryDoseView(viewModel: ManualEntryDoseViewModel(delegate: delegate))
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(String(localized: "Cancel", comment: "Button to close the pen insulin screen without logging")) {
+                                showingPenDose = false
+                            }
+                        }
+                    }
+            }
+            .environmentObject(displayGlucosePreference)
+            // Logged: back to the bolus screen, which now counts the insulin.
+            .environment(\.dismissAction, { showingPenDose = false })
+        }
+    }
+
     /// Its own section, so it sits apart from Loop's recommendation and the bolus field.
     private var aiDoseAdviceSection: some View {
         AIDoseAdviceSection(viewModel: viewModel) { advice in

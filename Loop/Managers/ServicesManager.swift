@@ -253,6 +253,9 @@ public protocol ServicesManagerDosingDelegate: AnyObject {
     func roundDownToSupportedBolusVolume(units: Double) -> Double?
     /// What the current pump can deliver, or nil without a pump.
     func remoteTherapySettingsPumpIncrements() -> RemoteTherapySettingsPumpIncrements?
+    /// Writes down insulin given outside the pump (pen or syringe) with the pump's insulin type,
+    /// so Loop counts it as insulin on board. Nothing is given.
+    func logPenDose(amountInUnits: Double, givenAt: Date)
     /// Through the same preflight (cancelling a temp basal above a lowered maximum) and pump sync as Loop's delivery limits editor.
     func syncRemoteDeliveryLimits(_ deliveryLimits: DeliveryLimits) async throws -> DeliveryLimits
     /// Through the same pump sync as Loop's basal rate editor.
@@ -409,6 +412,48 @@ extension ServicesManager: ServiceDelegate {
         }
     }
     
+    /// Insulin given by pen, logged from LoopFollow. Only written down, so the limits are about
+    /// typing mistakes: no more than the maximum bolus, given in the last six hours.
+    func logRemotePenDose(amountInUnits: Double, givenAt: Date?) async throws {
+        let now = Date()
+        let givenAt = givenAt ?? now
+        guard amountInUnits > 0 else {
+            throw PenDoseActionError.invalidAmount
+        }
+        guard let maximumBolus = settingsManager.loopSettings.maximumBolus else {
+            throw BolusActionError.missingMaxBolus
+        }
+        guard amountInUnits <= maximumBolus else {
+            throw PenDoseActionError.exceedsMaxBolus(maximumBolus)
+        }
+        guard givenAt <= now.addingTimeInterval(.minutes(5)), now.timeIntervalSince(givenAt) <= .hours(6) else {
+            throw PenDoseActionError.timeOutOfRange
+        }
+        guard let dosing = servicesManagerDosingDelegate else {
+            throw LoopError.configurationError(.pumpManager)
+        }
+        dosing.logPenDose(amountInUnits: amountInUnits, givenAt: min(givenAt, now))
+        log.default("Logged remote pen dose of %{public}@ U", String(describing: amountInUnits))
+        await remoteDataServicesManager.triggerUpload(for: .dose)
+    }
+
+    enum PenDoseActionError: LocalizedError {
+        case invalidAmount
+        case exceedsMaxBolus(Double)
+        case timeOutOfRange
+
+        var errorDescription: String? {
+            switch self {
+            case .invalidAmount:
+                return NSLocalizedString("The pen dose must be more than 0 U.", comment: "Remote pen dose error: no amount")
+            case .exceedsMaxBolus(let maximum):
+                return String(format: NSLocalizedString("A pen dose above the maximum bolus (%@ U) must be logged on the phone with Loop.", comment: "Remote pen dose error: above the maximum bolus (1: maximum bolus)"), ManualDoseText.units(maximum))
+            case .timeOutOfRange:
+                return NSLocalizedString("The pen dose must have been given in the last six hours.", comment: "Remote pen dose error: time too far back or in the future")
+            }
+        }
+    }
+
     func deliverRemoteMealBolus(_ mealBolus: RemoteMealBolus) async throws -> RemoteMealBolusOutcome {
         let nothingDone = RemoteMealBolusOutcome(carbsSaved: false, carbsInGrams: mealBolus.carbsInGrams, approvedUnits: mealBolus.approvedUnits, recommendedUnits: nil, deliveredUnits: 0)
         guard let loop = servicesManagerDelegate, let dosing = servicesManagerDosingDelegate else {

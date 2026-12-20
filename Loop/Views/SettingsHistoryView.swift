@@ -92,6 +92,7 @@ struct SettingsHistoryEntryView: View {
     let entry: SettingsHistoryEntry
     @ObservedObject private var history = SettingsHistoryManager.shared
     @EnvironmentObject private var displayGlucosePreference: DisplayGlucosePreference
+    @Environment(\.authenticate) private var authenticate
     @State private var asking: Action?
     @State private var working = false
     @State private var message: String?
@@ -155,9 +156,16 @@ struct SettingsHistoryEntryView: View {
             return Alert(
                 title: Text(action == .undo ? String(localized: "Undo This Change?", comment: "Settings history: confirm undo") : String(localized: "Go Back to Here?", comment: "Settings history: confirm restore")),
                 message: Text(String(format: String(localized: "Changes: %@", comment: "Settings history: what a revert will change (1: setting names)"), what)),
-                primaryButton: plan.keys.isEmpty ? .cancel() : .destructive(Text(String(localized: "Change", comment: "Settings history: confirm the revert"))) { run(action) },
+                primaryButton: plan.keys.isEmpty ? .cancel() : .destructive(Text(String(localized: "Change", comment: "Settings history: confirm the revert"))) { authenticateAndRun(action) },
                 secondaryButton: .cancel()
             )
+        }
+    }
+
+    /// Undo changes therapy settings (closed loop too), so it asks for Face ID like the settings editors.
+    private func authenticateAndRun(_ action: Action) {
+        authenticate(String(localized: "Authenticate to change the settings back", comment: "Face ID prompt when undoing a settings change from the history")) { result in
+            if case .success = result { run(action) }
         }
     }
 

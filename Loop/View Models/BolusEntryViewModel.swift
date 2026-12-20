@@ -208,6 +208,8 @@ final class BolusEntryViewModel: ObservableObject {
 
     // MARK: - Seams
     private(set) weak var delegate: BolusEntryViewModelDelegate?
+    /// Logs insulin given outside the pump (by pen), from the bolus screen.
+    var manualDoseDelegate: ManualDoseViewModelDelegate? { delegate as? ManualDoseViewModelDelegate }
     private let manualDoseLog: ManualDoseLog
     private let now: () -> Date
     private let screenWidth: CGFloat

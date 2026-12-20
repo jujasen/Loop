@@ -33,6 +33,9 @@ struct ManualDose: Codable, Equatable, Identifiable {
         /// A remote command, from LoopFollow.
         case remote
         case eveningWatch
+        /// Insulin given outside the pump, by pen or syringe, logged on this phone or from
+        /// LoopFollow. Nothing went through the pump; it is in the log so nobody gives it again.
+        case pen
     }
 
     var id = UUID().uuidString
@@ -44,6 +47,11 @@ struct ManualDose: Codable, Equatable, Identifiable {
     /// The pump took it. False while it is being sent, and kept false when the pump's answer was
     /// lost, since it may have been given.
     var delivered = false
+    /// For a pen dose: when it was given, which can be before it was logged (`date`).
+    var givenAt: Date?
+
+    /// When the insulin went in, for what people read.
+    var shownDate: Date { givenAt ?? date }
 }
 
 /// Nothing was given: the sender of a remote bolus had not seen these doses.
@@ -57,7 +65,7 @@ struct RemoteBolusStopped: LocalizedError, RemoteActionRejection, Equatable {
     var errorDescription: String? {
         guard let newest = doses.last else { return nil }
         let amount = ManualDoseText.units(newest.units)
-        let time = ManualDoseText.time(newest.date)
+        let time = ManualDoseText.time(newest.shownDate)
         switch newest.source {
         case .phone:
             return String(format: NSLocalizedString("Nothing was given: %1$@ U was given on this phone at %2$@, and the sender had not seen it.", comment: "Why a remote bolus was stopped, when a bolus was given on the phone with Loop (1: units, 2: time)"), amount, time)
@@ -65,6 +73,8 @@ struct RemoteBolusStopped: LocalizedError, RemoteActionRejection, Equatable {
             return String(format: NSLocalizedString("Nothing was given: another remote bolus of %1$@ U was given at %2$@, and the sender had not seen it.", comment: "Why a remote bolus was stopped, when another remote bolus was given (1: units, 2: time)"), amount, time)
         case .eveningWatch:
             return String(format: NSLocalizedString("Nothing was given: the high watch gave %1$@ U at %2$@, and the sender had not seen it.", comment: "Why a remote bolus was stopped, when the high watch gave a dose (1: units, 2: time)"), amount, time)
+        case .pen:
+            return String(format: NSLocalizedString("Nothing was given: %1$@ U was given by pen at %2$@, and the sender had not seen it.", comment: "Why a remote bolus was stopped, when insulin was given by pen (1: units, 2: time)"), amount, time)
         }
     }
 
@@ -168,6 +178,17 @@ final class ManualDoseLog {
         }
     }
 
+    /// Records insulin given outside the pump. It is already in, so it is delivered at once.
+    func logged(units: Double, source: ManualDose.Source, givenAt: Date, at now: Date = Date()) {
+        lock.lock()
+        var dose = ManualDose(date: now, units: units, source: source, delivered: true)
+        dose.givenAt = givenAt
+        stored = stored.filter { now.timeIntervalSince($0.date) <= Self.keeps } + [dose]
+        save()
+        lock.unlock()
+        announce()
+    }
+
     /// The pump's answer. A dose that was definitely not given is forgotten; one whose answer was
     /// lost stays, since it may have been given.
     func finished(_ id: String, error: Error?) {
@@ -229,8 +250,10 @@ enum ManualDoseText {
     }
 
     static func warningTitle(_ dose: ManualDose, now: Date) -> String {
-        let ago = minutesAgo(dose.date, now: now)
+        let ago = minutesAgo(dose.shownDate, now: now)
         switch dose.source {
+        case .pen:
+            return String(format: NSLocalizedString("%1$@ U by pen %2$@", comment: "Bolus screen warning title after insulin given by pen (1: units, 2: how long ago)"), units(dose.units), ago)
         case .eveningWatch:
             return String(format: NSLocalizedString("The high watch gave %1$@ U %2$@", comment: "Bolus screen warning title after a dose by the high watch (1: units, 2: how long ago)"), units(dose.units), ago)
         case .remote, .phone:
@@ -240,6 +263,8 @@ enum ManualDoseText {
 
     static func warningCaption(_ dose: ManualDose) -> String {
         switch dose.source {
+        case .pen:
+            return String(format: NSLocalizedString("It was given by pen at %@ and counts as insulin on board. Check before you give more.", comment: "Bolus screen warning caption after insulin given by pen (1: time)"), time(dose.shownDate))
         case .eveningWatch:
             return String(format: NSLocalizedString("It was given at %@. Check the insulin on board before you give more.", comment: "Bolus screen warning caption after a dose by the evening watch (1: time)"), time(dose.date))
         case .remote, .phone:
@@ -257,8 +282,8 @@ enum ManualDoseText {
 ///
 /// One "Manual Dose Log" treatment, replaced whenever the log changes: `source: "manualDoseLog"`
 /// and `doses`, the last six hours oldest first, each with `id`, `date` (ISO 8601 with
-/// milliseconds, when the dose was requested), `units`, `source` ("phone", "remote" or
-/// "eveningWatch") and `delivered`. It has no `insulin` field, so it never counts as a dose; the
+/// milliseconds, when the dose was requested), `units`, `source` ("phone", "remote",
+/// "eveningWatch" or "pen") and `delivered`; a pen dose also has `givenAt`. It has no `insulin` field, so it never counts as a dose; the
 /// boluses themselves are uploaded as always.
 enum ManualDoseLogNightscout {
     static let eventType = "Manual Dose Log"
@@ -276,13 +301,17 @@ enum ManualDoseLogNightscout {
     }()
 
     static func document(_ dose: ManualDose) -> [String: Any] {
-        [
+        var document: [String: Any] = [
             "id": dose.id,
             "date": formatter.string(from: dose.date),
             "units": dose.units,
             "source": dose.source.rawValue,
             "delivered": dose.delivered,
         ]
+        if let givenAt = dose.givenAt {
+            document["givenAt"] = formatter.string(from: givenAt)
+        }
+        return document
     }
 
     static func document(doses: [ManualDose], now: Date) -> [String: Any] {
