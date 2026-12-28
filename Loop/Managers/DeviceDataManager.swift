@@ -793,9 +793,9 @@ final class DeviceDataManager {
         }
         let carbs = (try? await carbStore.getCarbEntries(start: now.addingTimeInterval(-6 * 3600), end: now.addingTimeInterval(2 * 3600))) ?? []
         let settings = loopManager.settings
-        var reducedInsulin = false
-        if let override = settings.scheduleOverride, override.isActive(at: now), let scale = override.settings.insulinNeedsScaleFactor, scale < 1 {
-            reducedInsulin = true
+        var insulinNeeds = 1.0
+        if let override = settings.scheduleOverride, override.isActive(at: now), let scale = override.settings.insulinNeedsScaleFactor {
+            insulinNeeds = scale
         }
         let status = pumpManager?.status
         var bolusing = false
@@ -827,7 +827,8 @@ final class DeviceDataManager {
             lowestForecast: loop.lowest,
             maximumBolus: settings.maximumBolus,
             canDose: canDose,
-            reducedInsulin: reducedInsulin,
+            reducedInsulin: insulinNeeds < 1,
+            insulinNeeds: max(insulinNeeds, 1),
             ai: await MainActor.run { GlucoseInsightManager.shared.highWatchAdvice },
             aiCanAnswer: await MainActor.run { GlucoseInsightManager.shared.canAssess },
             aiFailedAt: await MainActor.run { GlucoseInsightManager.shared.assessmentFailedAt }

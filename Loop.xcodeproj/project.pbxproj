@@ -16,8 +16,11 @@
 		FB00D0013012000000000104 /* KompassJournal.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00D0013012000000000105 /* KompassJournal.swift */; };
 		FB00D0013012000000000106 /* KompassBrain.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00D0013012000000000107 /* KompassBrain.swift */; };
 		FB00D0013012000000000108 /* KompassStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00D0013012000000000109 /* KompassStore.swift */; };
+		FB00D0013015000000000200 /* InsulinNeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00D0013015000000000201 /* InsulinNeed.swift */; };
 		FB00D0013012000000000110 /* KompassLoop.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00D0013012000000000111 /* KompassLoop.swift */; };
+		FB00D0013015000000000202 /* InsulinNeedLoop.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00D0013015000000000203 /* InsulinNeedLoop.swift */; };
 		FB00D0013012000000000112 /* KompassView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00D0013012000000000113 /* KompassView.swift */; };
+		FB00D0013015000000000204 /* InsulinNeedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00D0013015000000000205 /* InsulinNeedView.swift */; };
 		FB00C0013011000000000903 /* InsightJournal.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0013011000000000904 /* InsightJournal.swift */; };
 		FB00C0013011000000000101 /* InsightBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0013011000000000102 /* InsightBoard.swift */; };
 		FB00C0010000000000000725 /* SettingsHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000726 /* SettingsHistoryTests.swift */; };
@@ -51,6 +54,7 @@
 		FB00C0010000000000000811 /* PodExpiryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000812 /* PodExpiryTests.swift */; };
 		FB00C0010000000000000651 /* CareAlertTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0010000000000000652 /* CareAlertTests.swift */; };
 		FB0090010000000000000401 /* ManualDoseLogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0090010000000000000402 /* ManualDoseLogTests.swift */; };
+		FB00D0013015000000000206 /* InsulinNeedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00D0013015000000000207 /* InsulinNeedTests.swift */; };
 		FB00A0010000000000000401 /* BGChartDeviceChangeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00A0010000000000000402 /* BGChartDeviceChangeTests.swift */; };
 		FA0060010000000000000009 /* GlucoseInsightTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA006001000000000000000A /* GlucoseInsightTests.swift */; };
 		FB00C0012811000000000701 /* InsightAnalysisTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00C0012811000000000702 /* InsightAnalysisTests.swift */; };
@@ -865,8 +869,11 @@
 		FB00D0013012000000000105 /* KompassJournal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KompassJournal.swift; sourceTree = "<group>"; };
 		FB00D0013012000000000107 /* KompassBrain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KompassBrain.swift; sourceTree = "<group>"; };
 		FB00D0013012000000000109 /* KompassStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KompassStore.swift; sourceTree = "<group>"; };
+		FB00D0013015000000000201 /* InsulinNeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsulinNeed.swift; sourceTree = "<group>"; };
 		FB00D0013012000000000111 /* KompassLoop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KompassLoop.swift; sourceTree = "<group>"; };
+		FB00D0013015000000000203 /* InsulinNeedLoop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsulinNeedLoop.swift; sourceTree = "<group>"; };
 		FB00D0013012000000000113 /* KompassView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KompassView.swift; sourceTree = "<group>"; };
+		FB00D0013015000000000205 /* InsulinNeedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsulinNeedView.swift; sourceTree = "<group>"; };
 		FB00C0013011000000000904 /* InsightJournal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightJournal.swift; sourceTree = "<group>"; };
 		FB00C0013011000000000102 /* InsightBoard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightBoard.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000726 /* SettingsHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsHistoryTests.swift; sourceTree = "<group>"; };
@@ -900,6 +907,7 @@
 		FB00C0010000000000000812 /* PodExpiryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PodExpiryTests.swift; sourceTree = "<group>"; };
 		FB00C0010000000000000652 /* CareAlertTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CareAlertTests.swift; sourceTree = "<group>"; };
 		FB0090010000000000000402 /* ManualDoseLogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualDoseLogTests.swift; sourceTree = "<group>"; };
+		FB00D0013015000000000207 /* InsulinNeedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsulinNeedTests.swift; sourceTree = "<group>"; };
 		FB00A0010000000000000402 /* BGChartDeviceChangeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BGChartDeviceChangeTests.swift; sourceTree = "<group>"; };
 		FA006001000000000000000A /* GlucoseInsightTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlucoseInsightTests.swift; sourceTree = "<group>"; };
 		FB00C0012811000000000702 /* InsightAnalysisTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightAnalysisTests.swift; sourceTree = "<group>"; };
@@ -1770,6 +1778,7 @@
 				FB00C0010000000000000652 /* CareAlertTests.swift */,
 				FB00C0010000000000000726 /* SettingsHistoryTests.swift */,
 				FB0090010000000000000402 /* ManualDoseLogTests.swift */,
+				FB00D0013015000000000207 /* InsulinNeedTests.swift */,
 				FB0090010000000000000702 /* RemoteMealBolusTests.swift */,
 				FB00A0010000000000000402 /* BGChartDeviceChangeTests.swift */,
 				FA006001000000000000000A /* GlucoseInsightTests.swift */,
@@ -2202,6 +2211,7 @@
 				FB00C0012911000000000202 /* DayProfilesSection.swift */,
 				FB00C0013011000000000106 /* InsightBoardView.swift */,
 				FB00D0013012000000000113 /* KompassView.swift */,
+				FB00D0013015000000000205 /* InsulinNeedView.swift */,
 				FA0060010000000000000008 /* GlucoseInsightView.swift */,
 				431A8C3F1EC6E8AB00823B9C /* CircleMaskView.swift */,
 				A9A056B224B93C62007CF06D /* CriticalEventLogExportView.swift */,
@@ -2292,7 +2302,9 @@
 				FB00D0013012000000000105 /* KompassJournal.swift */,
 				FB00D0013012000000000107 /* KompassBrain.swift */,
 				FB00D0013012000000000109 /* KompassStore.swift */,
+				FB00D0013015000000000201 /* InsulinNeed.swift */,
 				FB00D0013012000000000111 /* KompassLoop.swift */,
+				FB00D0013015000000000203 /* InsulinNeedLoop.swift */,
 				FB00C0013011000000000904 /* InsightJournal.swift */,
 				FB00C0013011000000000102 /* InsightBoard.swift */,
 				FB00C0012811000000000602 /* InsightAnalysis.swift */,
@@ -3694,8 +3706,11 @@
 				FB00D0013012000000000104 /* KompassJournal.swift in Sources */,
 				FB00D0013012000000000106 /* KompassBrain.swift in Sources */,
 				FB00D0013012000000000108 /* KompassStore.swift in Sources */,
+				FB00D0013015000000000200 /* InsulinNeed.swift in Sources */,
 				FB00D0013012000000000110 /* KompassLoop.swift in Sources */,
+				FB00D0013015000000000202 /* InsulinNeedLoop.swift in Sources */,
 				FB00D0013012000000000112 /* KompassView.swift in Sources */,
+				FB00D0013015000000000204 /* InsulinNeedView.swift in Sources */,
 				FB00C0013011000000000903 /* InsightJournal.swift in Sources */,
 				FB00C0013011000000000101 /* InsightBoard.swift in Sources */,
 				0E7581AAE73F45918914D143 /* PlaceholderDataSeeder.swift in Sources */,
@@ -4117,6 +4132,7 @@
 				FB00C0010000000000000651 /* CareAlertTests.swift in Sources */,
 				FB00C0010000000000000725 /* SettingsHistoryTests.swift in Sources */,
 				FB0090010000000000000401 /* ManualDoseLogTests.swift in Sources */,
+				FB00D0013015000000000206 /* InsulinNeedTests.swift in Sources */,
 				FB0090010000000000000701 /* RemoteMealBolusTests.swift in Sources */,
 				FB00A0010000000000000401 /* BGChartDeviceChangeTests.swift in Sources */,
 				FA0060010000000000000009 /* GlucoseInsightTests.swift in Sources */,

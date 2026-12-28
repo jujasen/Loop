@@ -218,8 +218,8 @@ struct KompassView: View {
         .refreshable { await store.open() }
         .task {
             await store.open()
-            // While the page stays open the number and the chart follow the sensor; the
-            // assessment is made again when the page is opened or pulled down.
+            // While the page stays open the number and the chart follow the sensor. The AI is
+            // asked only with the buttons.
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 60 * 1_000_000_000)
                 await store.refreshReadings()
@@ -258,10 +258,20 @@ struct KompassView: View {
     private var firstTime: some View {
         KompassCard(title: "Nå") {
             switch store.phase {
-            case .failed(let message):
+            case .offline(let message):
                 Label(message, systemImage: "exclamationmark.triangle").font(.subheadline)
                 Button("Prøv igjen") { Task { await store.open() } }
-            default:
+            case .failed(let message):
+                Label(message, systemImage: "exclamationmark.triangle").font(.subheadline)
+                Button("Prøv igjen") { Task { await store.assess(force: true) } }
+            case .idle:
+                Text("Ingen vurdering ennå. En vurdering tar ofte 1–2 minutter og koster et par kroner, så den lages bare når du ber om den.")
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Lag vurdering") { Task { await store.assess(force: true) } }
+                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(.borderedProminent)
+            case .loading, .thinking:
                 HStack(spacing: 10) {
                     ProgressView()
                     Text(store.phase == .thinking ? "Ser på Walter for første gang. Det tar ofte 1–2 minutter, og du kan gå fra siden imens." : "Henter fra Nightscout …")
@@ -307,7 +317,7 @@ struct KompassView: View {
     private var footer: some View {
         if let document = store.document {
             let cost = KompassLook.kroner(document.cost).map { " · \($0)" } ?? ""
-            Text("Én samlet vurdering fra \(document.by) kl. \(KompassLook.clock(document.createdAt))\(cost). Ny når du åpner siden og det har kommet en ny måling (høyst hvert 5. minutt), og med en gang når mat eller insulin er lagt inn. AI-en ser ikke Loops prognose; vurderingen er dens egen.")
+            Text("Én samlet vurdering fra \(document.by) kl. \(KompassLook.clock(document.createdAt))\(cost). Ny lages bare når du trykker «Ny vurdering», eller når høyvakten trenger en. AI-en ser ikke Loops prognose; vurderingen er dens egen.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -429,12 +439,23 @@ private struct KompassFreshness: View {
                     Text("Henter nye målinger … Under står vurderingen fra \(made).").font(.caption)
                 }
             }
+        case .offline(let message):
+            strip(color: .orange) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Fikk ikke hentet nye målinger", systemImage: "wifi.exclamationmark").font(.subheadline.weight(.semibold))
+                    Text("\(message) Under står vurderingen fra \(made).").font(.caption).foregroundStyle(.secondary)
+                    Button("Prøv igjen") { Task { await store.open() } }
+                        .font(.subheadline.weight(.semibold))
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
+            }
         case .failed(let message):
             strip(color: .orange) {
                 VStack(alignment: .leading, spacing: 6) {
                     Label("Fikk ikke laget ny vurdering", systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.semibold))
                     Text("\(message) Under står den forrige, fra \(made).").font(.caption).foregroundStyle(.secondary)
-                    Button("Prøv igjen") { Task { await store.open(force: true) } }
+                    Button("Prøv igjen") { Task { await store.assess(force: true) } }
                         .font(.subheadline.weight(.semibold))
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
@@ -445,10 +466,10 @@ private struct KompassFreshness: View {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Gammel vurdering, fra \(made)").font(.subheadline.weight(.semibold))
-                        Text(store.actionSinceAssessment ? "Mat eller insulin er lagt inn siden." : "Nye målinger har kommet siden.").font(.caption).foregroundStyle(.secondary)
+                        Text((store.actionSinceAssessment ? "Mat eller insulin er lagt inn siden." : "Nye målinger har kommet siden.") + " En ny tar ofte 1–2 min og koster et par kroner.").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Oppdater") { Task { await store.open() } }
+                    Button("Ny vurdering") { Task { await store.assess() } }
                         .font(.subheadline.weight(.semibold))
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
@@ -735,7 +756,7 @@ struct KompassPatternSheet: View {
                     if let saying {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(saying == .remove ? "Hvorfor er dette ikke relevant?" : "Hva bør AI-en vite om dette?").font(.subheadline.weight(.semibold))
-                            Text(saying == .remove ? "AI-en husker det, tar ikke mønsteret med igjen og ser på helheten på nytt uten det." : "AI-en ser på mønsteret og helheten på nytt med det du skriver.").font(.caption).foregroundStyle(.secondary)
+                            Text(saying == .remove ? "Mønsteret blir borte med en gang. AI-en husker det og tar det ikke med i neste vurdering." : "AI-en lager en ny vurdering med det du skriver. Det tar ofte 1–2 minutter og koster et par kroner.").font(.caption).foregroundStyle(.secondary)
                             TextField(saying == .remove ? "For eksempel: han var syk de dagene" : "For eksempel: de kveldene fikk han grøt før leggetid", text: $text, axis: .vertical)
                                 .lineLimit(2...5)
                                 .textFieldStyle(.roundedBorder)

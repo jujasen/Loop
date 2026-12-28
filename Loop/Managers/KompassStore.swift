@@ -2,10 +2,11 @@
 //  KompassStore.swift
 //  Loop and LoopFollow (the same file in both apps)
 //
-//  What the Kompass page holds on to and when it asks for something new. Nothing is made in the
-//  background: a new assessment is asked for when someone opens the page and the one at hand no
-//  longer stands (see `KompassDocument.stands`). The assessment and the family's words live in
-//  Nightscout, so both phones show the same.
+//  What the Kompass page holds on to and when it asks for something new. Opening the page only
+//  reads Nightscout and shows the latest assessment; the AI is asked when someone presses a
+//  button for it (Julia, 28 December 2026: "for treg og for dyr. trenger ikke å bli trigget hver
+//  gang man går inn der"). The assessment and the family's words live in Nightscout, so both
+//  phones show the same.
 //
 
 import Foundation
@@ -43,6 +44,9 @@ final class KompassStore: ObservableObject {
         case loading
         /// Waiting for the AI.
         case thinking
+        /// Nightscout could not be read when the page was opened.
+        case offline(String)
+        /// The assessment someone asked for did not come.
         case failed(String)
     }
 
@@ -102,34 +106,20 @@ final class KompassStore: ObservableObject {
 
     // MARK: Opening the page
 
-    /// Called every time the page comes on screen. Shows what is at hand at once, reads what is
-    /// new, and asks for a new assessment only when the one at hand no longer stands.
-    /// `force` is for when the family has just told it something that changes the picture.
-    /// While one is on its way, this waits for it instead of asking again.
-    func open(force: Bool = false, now: Date = Date()) async {
-        loadFromDisk()
-        if let assessing {
-            await assessing.value
-            return
-        }
-        guard !running else { return }
-        running = true
-        phase = .loading
-        do {
-            history = try await host.nightscout.refreshed(history, now: now)
-            write(history, "history.json")
-            await readMemory()
-            if let stored = try? await host.nightscout.document(type: KompassDocument.type).flatMap(KompassDocument.init(json:)),
-               stored.createdAt > (document?.createdAt ?? .distantPast) {
-                document = withoutRemoved(stored)
-                write(stored, "document.json")
-            }
-        } catch {
-            running = false
-            phase = .failed(error.localizedDescription)
-            return
-        }
-        running = false
+    /// Called every time the page comes on screen, and when it is pulled down. Shows what is at
+    /// hand at once and reads what is new: readings, food, insulin, and an assessment made on the
+    /// other phone. Never asks the AI, so it is quick and costs nothing.
+    func open(now: Date = Date()) async {
+        guard await readNightscout(now: now, failure: Phase.offline) else { return }
+        phase = .idle
+    }
+
+    /// Asks the AI for a new assessment: only when someone presses a button for it, or the high
+    /// watch needs one. `force` also when the one at hand still stands, for when the family has
+    /// just told it something that changes the picture. While one is on its way, this waits for
+    /// it instead of asking again.
+    func assess(force: Bool = false, now: Date = Date()) async {
+        guard await readNightscout(now: now, failure: Phase.failed) else { return }
         if !force, let document, document.stands(latestReading: history.latest?.date, latestAction: history.latestAction, now: now) {
             phase = .idle
             return
@@ -145,6 +135,35 @@ final class KompassStore: ObservableObject {
         }
         assessing = work
         await work.value
+    }
+
+    /// Reads what is new. False when it could not, or when an assessment was on its way: then that
+    /// one has been waited for, and there is nothing more to do.
+    private func readNightscout(now: Date, failure: (String) -> Phase) async -> Bool {
+        loadFromDisk()
+        if let assessing {
+            await assessing.value
+            return false
+        }
+        guard !running else { return false }
+        running = true
+        phase = .loading
+        do {
+            history = try await host.nightscout.refreshed(history, now: now)
+            write(history, "history.json")
+            await readMemory()
+            if let stored = try? await host.nightscout.document(type: KompassDocument.type).flatMap(KompassDocument.init(json:)),
+               stored.createdAt > (document?.createdAt ?? .distantPast) {
+                document = withoutRemoved(stored)
+                write(stored, "document.json")
+            }
+        } catch {
+            running = false
+            phase = failure(error.localizedDescription)
+            return false
+        }
+        running = false
+        return true
     }
 
     private func assess(journal: KompassJournal, reading: KompassReading) async {
@@ -169,8 +188,8 @@ final class KompassStore: ObservableObject {
     }
 
     /// While the page stays open: the newest readings for the number and the chart, and food
-    /// and insulin of the last hours. The AI is not asked; that happens when the page is opened
-    /// or pulled down, or «Oppdater» is pressed.
+    /// and insulin of the last hours. The AI is not asked; that happens when «Ny vurdering» is
+    /// pressed.
     func refreshReadings(now: Date = Date()) async {
         guard !running, phase != .thinking else { return }
         if let fresh = try? await host.nightscout.refreshed(history, now: now, readingsOnly: true), fresh != history {
@@ -272,15 +291,16 @@ final class KompassStore: ObservableObject {
         await save(memory)
     }
 
-    /// Takes a pattern away for good, with the family's reason, and has the whole picture looked
-    /// at again without it.
+    /// Takes a pattern away for good, with the family's reason. The AI hears of it the next time
+    /// someone asks for an assessment.
     func remove(_ pattern: KompassDocument.Pattern, reason: String) async {
         await note(pattern, kind: .removed, text: reason)
     }
 
-    /// Has a pattern looked at again with what the family adds.
+    /// Has a pattern looked at again with what the family adds: here the button asks the AI.
     func reconsider(_ pattern: KompassDocument.Pattern, info: String) async {
         await note(pattern, kind: .info, text: info)
+        await assess(force: true)
     }
 
     private func note(_ pattern: KompassDocument.Pattern, kind: KompassMemory.PatternNote.Kind, text: String) async {
@@ -293,7 +313,6 @@ final class KompassStore: ObservableObject {
         if kind == .removed, let document {
             self.document = withoutRemoved(document)
         }
-        await open(force: true)
     }
 
     func restore(_ note: KompassMemory.PatternNote) async {

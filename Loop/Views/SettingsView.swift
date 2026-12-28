@@ -60,6 +60,7 @@ public struct SettingsView: View {
             case eveningWatch
             case lowWatch
             case timeInRange
+            case kompass
         }
     }
     
@@ -143,6 +144,10 @@ public struct SettingsView: View {
                     LowWatchSettingsView()
                 case .timeInRange:
                     TimeInRangeSettingsView()
+                case .kompass:
+                    // Moved here from the home screen (Julia, 28 December 2026): too slow and too
+                    // expensive to be asked on every visit.
+                    KompassLoop.screen(onDone: { self.sheet = nil })
                 }
             }
         }
@@ -444,6 +449,11 @@ extension SettingsView {
                             imageView: Image(systemName: "sparkles").resizable().scaledToFit().frame(width: 34, height: 34).foregroundColor(.purple),
                             label: String(localized: "AI Dose Advice", comment: "Title of the AI dose advice settings row"),
                             descriptiveText: String(localized: "A second opinion on the bolus", comment: "Descriptive text for the AI dose advice settings row"))
+                LargeButton(action: { sheet = .kompass },
+                            includeArrow: true,
+                            imageView: Image(systemName: "safari").resizable().scaledToFit().frame(width: 30, height: 30).foregroundColor(.purple),
+                            label: Kompass.name,
+                            descriptiveText: "AI-vurdering når du ber om den")
             }
         }
     }

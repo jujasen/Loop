@@ -82,8 +82,8 @@ enum KompassLoop {
         return EveningWatch.AIAdvice(id: document.id, date: document.createdAt, units: document.now.correctionUnits, reason: document.now.advice.isEmpty ? document.now.headline : document.now.advice)
     }
 
-    /// The high watch would correct and has no fresh assessment: Kompass is opened for it, the
-    /// same way as when someone opens the page. True while an answer is on its way.
+    /// The high watch would correct and has no fresh assessment: Kompass makes one for it, the
+    /// same way as when someone asks for one on the page. True while an answer is on its way.
     static func assessForHighWatch(now: Date = Date()) -> Bool {
         guard AIChat.shared != nil else {
             failedAt = now
@@ -92,7 +92,7 @@ enum KompassLoop {
         guard watchTask == nil else { return true }
         let background = UIApplication.shared.beginBackgroundTask(withName: "Kompass")
         watchTask = Task {
-            await store.open()
+            await store.assess()
             if highWatchAdvice() == nil {
                 failedAt = Date()
                 log.error("Kompass gave the high watch no assessment")

@@ -315,6 +315,9 @@ enum EveningWatch {
         var canDose: Bool
         /// An override that lowers insulin needs (activity) is on.
         var reducedInsulin: Bool
+        /// Insulin needs raised by an override (1.3 for 130 %): the dose is raised as much, within
+        /// the same limits, like everything else Loop works out. Never under 1; see `reducedInsulin`.
+        var insulinNeeds = 1.0
         /// The insight AI's latest assessment, when it is fresh enough to follow.
         var ai: AIAdvice? = nil
         /// Whether the AI can be asked for an assessment at all.
@@ -563,8 +566,10 @@ enum EveningWatch {
         let automatic = givesItself(now, settings: settings, calendar: calendar)
         if automatic, !input.canDose { return no(.cannotDose) }
 
-        let scale = advice != nil ? 1 : self.scale(glucose: glucose, late: late)
-        var units = advice.map { $0.units * (late ? Rule.lateScale : 1) } ?? (state.learnedUnits ?? settings.startUnits) * scale
+        // Kept in the action's scale too, so nothing is learned from the raise itself.
+        let needs = max(input.insulinNeeds, 1)
+        let scale = (advice != nil ? 1 : self.scale(glucose: glucose, late: late)) * needs
+        var units = advice.map { $0.units * (late ? Rule.lateScale : 1) * needs } ?? (state.learnedUnits ?? settings.startUnits) * scale
         units = min(units, Rule.maximumUnits, settings.maximumPerEvening - unitsTonight)
         if let maximumBolus = input.maximumBolus, maximumBolus > 0 { units = min(units, maximumBolus) }
         units = ((units * 20) + 1e-9).rounded(.down) / 20

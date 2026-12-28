@@ -399,8 +399,9 @@ final class StatusTableViewController: LoopChartsTableViewController {
     private lazy var bolusItem = makeToolbarItem(title: NSLocalizedString("Bolus", comment: "The label of the bolus entry button"), image: UIImage(named: "bolus"), tintColor: .insulinTintColor, action: #selector(presentBolusScreen))
     private lazy var settingsItem = makeToolbarItem(title: NSLocalizedString("Settings", comment: "The label of the settings button"), image: UIImage(named: "settings"), tintColor: .secondaryLabel, action: #selector(onSettingsTapped))
     private lazy var preMealItem = makeToolbarItem(title: NSLocalizedString("Pre-Meal Targets", comment: "The label of the pre-meal mode toggle button"), image: UIImage.preMealImage(selected: false), tintColor: .carbTintColor, action: #selector(premealButtonTapped(_:)))
-    /// In place of the pre-meal button, which was not used: the glucose insight.
-    private lazy var insightItem = makeToolbarItem(title: Kompass.name, image: UIImage(systemName: "safari"), tintColor: .systemPurple, action: #selector(presentGlucoseInsight))
+    /// In place of the insight, which moved to the settings (Julia, 28 December 2026): insulin
+    /// needs in percent, for a while or until turned off.
+    private lazy var insulinNeedItem = makeToolbarItem(title: InsulinNeed.name, image: UIImage(systemName: "percent"), tintColor: .systemPurple, action: #selector(presentInsulinNeed))
     private lazy var workoutItem = makeToolbarItem(title: NSLocalizedString("Workout Targets", comment: "The label of the workout mode toggle button"), image: UIImage.workoutImage(selected: false), tintColor: .glucoseTintColor, action: #selector(toggleWorkoutMode(_:)))
     /// In place of the workout presets, which were not used (Julia, 28 November 2026): the high
     /// and low watch, what they are doing and have done, and their settings.
@@ -419,12 +420,12 @@ final class StatusTableViewController: LoopChartsTableViewController {
         }
 
         if #available(iOS 26, *) {
-            toolbarItems = [carbsItem, insightItem, bolusItem, watchItem, settingsItem]
+            toolbarItems = [carbsItem, insulinNeedItem, bolusItem, watchItem, settingsItem]
         } else {
             toolbarItems = [
                 carbsItem,
                 flexibleSpace(),
-                insightItem,
+                insulinNeedItem,
                 flexibleSpace(),
                 bolusItem,
                 flexibleSpace(),
@@ -435,7 +436,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
         }
 #if compiler(>=6.4)
         if #available(iOS 27, *) {
-            for item in [carbsItem, insightItem, bolusItem, watchItem, settingsItem] {
+            for item in [carbsItem, insulinNeedItem, bolusItem, watchItem, settingsItem] {
                 item.isPaddingRemoved = true
             }
             settingsItem.visibilityPriority = .high
@@ -454,6 +455,15 @@ final class StatusTableViewController: LoopChartsTableViewController {
         let workoutSelected = workoutMode == true && workoutModeAllowed
         updateToggleItem(workoutItem, image: UIImage.workoutImage(selected: workoutSelected), selected: workoutSelected, isEnabled: workoutModeAllowed)
         updateWatchItem()
+        updateInsulinNeedItem()
+    }
+
+    /// The button is orange while an override is on or waits to start; the row above the chart
+    /// says which and until when.
+    private func updateInsulinNeedItem() {
+        let current = InsulinNeed.current(deviceManager.loopManager.settings.scheduleOverride)
+        insulinNeedItem.tintColor = current == nil ? .systemPurple : .systemOrange
+        insulinNeedItem.accessibilityValue = current.map { "\(InsulinNeed.text($0.percent)) \($0.when())" }
     }
 
     /// A dot on the watch button while either watch has a suggestion waiting.
@@ -2071,8 +2081,10 @@ final class StatusTableViewController: LoopChartsTableViewController {
                             let endTimeText = DateFormatter.localizedString(from: override.activeInterval.end, dateStyle: .none, timeStyle: .short)
                             cell.subtitleLabel.text = String(format: NSLocalizedString("until %@", comment: "The format for the description of a custom preset end date"), endTimeText)
                         case .indefinite:
-                            cell.subtitleLabel.text = nil
+                            cell.subtitleLabel.text = InsulinNeed.isInsulinNeed(override) ? InsulinNeed.current(override)?.when() : nil
                         }
+                    } else if InsulinNeed.isInsulinNeed(override) {
+                        cell.subtitleLabel.text = InsulinNeed.current(override)?.when()
                     } else {
                         let startTimeText = DateFormatter.localizedString(from: override.startDate, dateStyle: .none, timeStyle: .short)
                         cell.subtitleLabel.text = String(format: NSLocalizedString("starting at %@", comment: "The format for the description of a custom preset start date"), startTimeText)
@@ -2293,6 +2305,8 @@ final class StatusTableViewController: LoopChartsTableViewController {
                     switch override.context {
                     case .preMeal, .legacyWorkout:
                         break
+                    case .preset where InsulinNeed.isInsulinNeed(override):
+                        presentInsulinNeed()
                     default:
                         let vc = AddEditOverrideTableViewController(glucoseUnit: statusCharts.glucose.glucoseUnit)
                         vc.inputMode = .editOverride(override)
@@ -2658,9 +2672,21 @@ final class StatusTableViewController: LoopChartsTableViewController {
         present(hostingController, animated: true)
     }
 
-    @objc private func presentGlucoseInsight() {
-        // Since 18 December 2026: Kompass, the insight made again as one assessment by one AI.
-        let hostingController = UIHostingController(rootView: KompassLoop.screen(onDone: { [weak self] in self?.dismiss(animated: true) }))
+    @objc private func presentInsulinNeed() {
+        let close: () -> Void = { [weak self] in
+            self?.updateInsulinNeedItem()
+            self?.dismiss(animated: true)
+        }
+        let hostingController = UIHostingController(rootView: InsulinNeedScreen(
+            model: .forLoop(deviceManager.loopManager),
+            openPresets: FeatureFlags.sensitivityOverridesEnabled ? { [weak self] in
+                self?.dismiss(animated: true) {
+                    self?.performSegue(withIdentifier: OverrideSelectionViewController.className, sender: self?.insulinNeedItem)
+                }
+            } : nil,
+            onChanged: close,
+            onDone: close
+        ))
         present(hostingController, animated: true)
     }
 

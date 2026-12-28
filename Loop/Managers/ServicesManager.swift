@@ -278,6 +278,7 @@ public struct RemoteTherapySettingsPumpIncrements: Equatable {
 public protocol ServicesManagerDelegate: AnyObject {
     func enactOverride(name: String, duration: TemporaryScheduleOverride.Duration?, remoteAddress: String) async throws
     func cancelCurrentOverride() async throws
+    func enactOverride(_ override: TemporaryScheduleOverride?) async
     func deliverCarbs(amountInGrams: Double, absorptionTime: TimeInterval?, foodType: String?, startDate: Date?) async throws
     /// The carb entry a remote carb command would save, held to the same limits; throws when it is outside them.
     func validateRemoteCarbs(amountInGrams: Double, absorptionTime: TimeInterval?, foodType: String?, startDate: Date?) throws -> NewCarbEntry
@@ -363,6 +364,21 @@ extension ServicesManager: ServiceDelegate {
         await remoteDataServicesManager.triggerUpload(for: .overrides)
     }
     
+    /// Insulin needs in percent, set from LoopFollow; held to the same limits as Loop's own screen.
+    func setRemoteInsulinNeeds(_ needs: RemoteInsulinNeeds) async throws {
+        guard needs.percent.isFinite, let percent = Int(exactly: needs.percent.rounded()) else {
+            throw InsulinNeed.Problem.percentOutOfRange
+        }
+        let request = InsulinNeed.Request(percent: percent, start: needs.start, end: needs.end)
+        let override = try InsulinNeed.override(for: request, trigger: .remote(needs.remoteAddress))
+        guard let delegate = servicesManagerDelegate else {
+            throw RemoteInsulinNeedsNotSupported()
+        }
+        await delegate.enactOverride(override)
+        log.default("Insulin needs set remotely to %{public}d %%", percent)
+        await remoteDataServicesManager.triggerUpload(for: .overrides)
+    }
+
     func deliverRemoteCarbs(amountInGrams: Double, absorptionTime: TimeInterval?, foodType: String?, startDate: Date?) async throws {
         do {
             try await servicesManagerDelegate?.deliverCarbs(amountInGrams: amountInGrams, absorptionTime: absorptionTime, foodType: foodType, startDate: startDate)

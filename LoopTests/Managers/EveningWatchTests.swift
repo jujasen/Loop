@@ -35,8 +35,8 @@ final class EveningWatchTests: XCTestCase {
         }
     }
 
-    private func input(_ glucose: [EveningWatch.Reading], boluses: [EveningWatch.Dose] = [], carbs: [EveningWatch.Carbs] = [], iob: Double? = 0.3, forecast: Double? = 6.5, canDose: Bool = true, reducedInsulin: Bool = false) -> EveningWatch.Input {
-        EveningWatch.Input(glucose: glucose, manualBoluses: boluses, carbs: carbs, iob: iob, lowestForecast: forecast, maximumBolus: 2, canDose: canDose, reducedInsulin: reducedInsulin)
+    private func input(_ glucose: [EveningWatch.Reading], boluses: [EveningWatch.Dose] = [], carbs: [EveningWatch.Carbs] = [], iob: Double? = 0.3, forecast: Double? = 6.5, canDose: Bool = true, reducedInsulin: Bool = false, insulinNeeds: Double = 1) -> EveningWatch.Input {
+        EveningWatch.Input(glucose: glucose, manualBoluses: boluses, carbs: carbs, iob: iob, lowestForecast: forecast, maximumBolus: 2, canDose: canDose, reducedInsulin: reducedInsulin, insulinNeeds: insulinNeeds)
     }
 
     /// Flat at 7 for a while, then up to the last values.
@@ -44,8 +44,8 @@ final class EveningWatchTests: XCTestCase {
     private let rising11: [Double] = [9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9.9, 10.1, 10.4, 10.6, 10.9, 11.2]
     private let high: [Double] = [9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 12.4, 12.5, 12.6, 12.5, 12.4, 12.5, 12.6, 12.5]
 
-    private func decide(_ values: [Double], at now: Date, state: EveningWatchState = EveningWatchState(), settings: EveningWatchSettings? = nil, boluses: [EveningWatch.Dose] = [], carbs: [EveningWatch.Carbs] = [], iob: Double? = 0.3, forecast: Double? = 6.5, canDose: Bool = true, reducedInsulin: Bool = false) -> (decision: EveningWatchDecision, action: EveningWatchAction?) {
-        EveningWatch.decide(state, input: input(readings(values, until: now), boluses: boluses, carbs: carbs, iob: iob, forecast: forecast, canDose: canDose, reducedInsulin: reducedInsulin), settings: settings ?? self.settings(), now: now, calendar: calendar)
+    private func decide(_ values: [Double], at now: Date, state: EveningWatchState = EveningWatchState(), settings: EveningWatchSettings? = nil, boluses: [EveningWatch.Dose] = [], carbs: [EveningWatch.Carbs] = [], iob: Double? = 0.3, forecast: Double? = 6.5, canDose: Bool = true, reducedInsulin: Bool = false, insulinNeeds: Double = 1) -> (decision: EveningWatchDecision, action: EveningWatchAction?) {
+        EveningWatch.decide(state, input: input(readings(values, until: now), boluses: boluses, carbs: carbs, iob: iob, forecast: forecast, canDose: canDose, reducedInsulin: reducedInsulin, insulinNeeds: insulinNeeds), settings: settings ?? self.settings(), now: now, calendar: calendar)
     }
 
     // MARK: - A dose answers the suggestion
@@ -337,6 +337,17 @@ final class EveningWatchTests: XCTestCase {
         XCTAssertEqual(decide(rising, at: at(21, 30), reducedInsulin: true).decision.kind, .reducedInsulin)
         XCTAssertEqual(decide(rising, at: at(21, 30), canDose: false).decision.kind, .cannotDose)
         XCTAssertEqual(decide(rising, at: at(21, 30), settings: settings(.suggest), canDose: false).decision.kind, .suggested)
+    }
+
+    /// Insulin needs set to 130 % raise the dose as much, within the limits, and the raise is kept
+    /// in the scale so the learned dose does not take it for its own.
+    func testRaisedInsulinNeedsRaiseTheDose() throws {
+        let usual = try XCTUnwrap(decide(rising11, at: at(21, 30)).action)
+        let raised = try XCTUnwrap(decide(rising11, at: at(21, 30), insulinNeeds: 1.3).action)
+        XCTAssertEqual(usual.units, 0.4, accuracy: 1e-9)
+        XCTAssertEqual(raised.units, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(raised.scale, usual.scale * 1.3, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(decide(high, at: at(21, 30), insulinNeeds: 2).action).units, EveningWatch.Rule.maximumUnits, accuracy: 1e-9)
     }
 
     func testSensorJumpAndMissingReadings() {
